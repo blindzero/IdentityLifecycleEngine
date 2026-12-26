@@ -36,3 +36,8 @@ updates:
         update-types:
           - "minor"
           - "patch"
+      # Bundle security updates into one PR instead of one PR per advisory.
+      website-npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
