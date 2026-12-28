@@ -1,0 +1,6 @@
+extends: occurrence
+message: "Shorten the sentence to 25 words or less."
+level: warning
+scope: sentence
+max: 25
+token: '\b[\w''-]+\b'

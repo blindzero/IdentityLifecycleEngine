@@ -16,7 +16,7 @@ comments are in the [style guide](../../STYLEGUIDE.md).
    follows.
 4. **Reference pages are complete, all other pages are short.** Generate reference content from the code where possible.
 5. **Every example runs.** A test plans it.
-6. **Short sentences, active voice, one term per thing.**
+6. **Short sentences, active voice, one term per thing.** A sentence has 25 words or less.
 
 ## Page types
 
@@ -98,6 +98,8 @@ The sections between `Summary` and `Example` depend on the subject. Provider pag
 
 ## Terms
 
+<!-- vale IdLE.Terms = NO -->
+
 | Use | For | Do not use |
 | --- | --- | --- |
 | planning, during planning | The phase in which `New-IdlePlan` builds the plan | plan time, planning time, plan build |
@@ -109,6 +111,8 @@ The sections between `Summary` and `Example` depend on the subject. Provider pag
 | context resolver, condition, precondition, template | The concepts, in lower case. For the key, write `Condition`. | template substitution |
 | quick start | The first tutorial | quickstart, QuickStart |
 | PowerShell 7 | The required version, with a minor version only if it matters | PowerShell Core, PowerShell 7.x |
+
+<!-- vale IdLE.Terms = YES -->
 
 Names of commands, parameters, files and URLs stay as they are.
 
@@ -131,6 +135,27 @@ If one workflow uses Active Directory and Entra ID, the aliases are `AD` and `En
 - Workflow examples are indented with 2 spaces. Paths use `/`.
 - If the address of a page changes, add a redirect in `website/docusaurus.config.js`.
 
+## Vale
+
+[Vale](https://vale.sh/) checks how a page is written. It does not check if the content is correct, complete or
+duplicated. The rules are in `tools/vale/styles/IdLE/`.
+
+| Rule | Finds |
+| --- | --- |
+| `Terms` | Words from the column "Do not use" |
+| `Filler` | Filler words and announcements |
+| `SentenceLength` | Sentences with more than 25 words |
+| `Sections` | An unknown `doc_type`, missing fixed sections or a wrong order |
+
+All findings are warnings. CI checks the changed pages in `docs/` and shows the findings as annotations.
+To check locally, [install Vale](https://vale.sh/docs/install) and run:
+
+```powershell
+vale docs README.md examples/README.md
+```
+
+If a finding is wrong, change the rule.
+
 ## Generated references
 
 Do not edit these files. Change the comment-based help, run the generator and commit the result in the same pull request.
@@ -145,8 +170,8 @@ pwsh -NoProfile -File ./tools/Generate-IdleCmdletReference.ps1
 pwsh -NoProfile -File ./tools/Generate-IdleStepReference.ps1
 ```
 
-The CI jobs "Verify cmdlet reference is up to date" and "Verify step reference is up to date" run the generators and fail
-if a file changes.
+CI also runs the generators. The jobs "Verify cmdlet reference is up to date" and "Verify step reference is up to date"
+fail if a file changes.
 
 The cmdlet reference needs the module `platyPS`. The generator installs it with `-InstallPlatyPS`. CI uses the version
 that is pinned in `.github/workflows/ci.yml`, because another version can format the pages differently. To upgrade it,
