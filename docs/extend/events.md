@@ -165,6 +165,7 @@ The engine sets the property `EventSink` of a provider, if it has one, for the d
 | `IdLE.Provider.AD.AttributeChanged` | Information | `IdentityKey`, `AttributeName`, `OldValue`, `NewValue` (no values for `OtherAttributes`) |
 | `IdLE.Provider.ExchangeOnline.PermissionsEvaluated` | Information | `MailboxSmtp`, `Right`, `CurrentUsers` |
 | `IdLE.Provider.ExchangeOnline.PermissionChanging` | Information | `MailboxSmtp`, `Right`, `User`, `Action` |
+| `IdLE.Provider.ExchangeOnline.DelegateNotResolved` | Warning | `MailboxSmtp`, `Right`, `Delegate` |
 | `IdLE.Provider.ExchangeOnline.PermissionsEnsured` | Information | `MailboxSmtp`, `Changed` |
 
 #### Migration from earlier versions

@@ -301,8 +301,12 @@ function New-IdleExchangeOnlineAdapter {
             # - NT AUTHORITY\*: built-in system accounts (e.g. NT AUTHORITY\SELF from inheritance)
             # - *\SELF: owner self-permission added automatically by Exchange
             # - S-1-*: unresolved SIDs that should not be managed as named delegates
+            # Deny entries are skipped too: they do not grant access.
             $result = @()
             foreach ($perm in $permissions) {
+                if ($perm.Deny) {
+                    continue
+                }
                 $user = [string]$perm.User
                 if ($user -match '^NT AUTHORITY\\|\\SELF$|^S-1-') {
                     continue
@@ -418,8 +422,12 @@ function New-IdleExchangeOnlineAdapter {
             # Normalize output: filter out NT AUTHORITY entries.
             # Get-RecipientPermission only returns NT AUTHORITY\SELF for built-in system entries;
             # unlike Get-MailboxPermission it does not return unresolved SIDs or \SELF owner entries.
+            # Deny entries are skipped too: they do not grant access.
             $result = @()
             foreach ($perm in $permissions) {
+                if ([string]$perm.AccessControlType -eq 'Deny') {
+                    continue
+                }
                 $trustee = [string]$perm.Trustee
                 if ($trustee -match '^NT AUTHORITY\\') {
                     continue
@@ -547,7 +555,7 @@ function New-IdleExchangeOnlineAdapter {
         }
     } -Force
 
-    # SetMailboxSendOnBehalf: Set the GrantSendOnBehalfTo list for a mailbox
+    # SetMailboxSendOnBehalf: Add and remove delegates in the GrantSendOnBehalfTo list, other entries are not touched
     $adapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
@@ -555,9 +563,13 @@ function New-IdleExchangeOnlineAdapter {
             [ValidateNotNullOrEmpty()]
             [string] $MailboxIdentity,
 
-            [Parameter(Mandatory)]
-            [AllowEmptyCollection()]
-            [string[]] $Delegates,
+            [Parameter()]
+            [AllowNull()]
+            [string[]] $Add,
+
+            [Parameter()]
+            [AllowNull()]
+            [string[]] $Remove,
 
             [Parameter()]
             [AllowNull()]
@@ -567,13 +579,65 @@ function New-IdleExchangeOnlineAdapter {
         # AccessToken is reserved for future Graph API integration
         $null = $AccessToken
 
+        $changes = @{}
+        if ($null -ne $Add -and $Add.Count -gt 0) { $changes['Add'] = $Add }
+        if ($null -ne $Remove -and $Remove.Count -gt 0) { $changes['Remove'] = $Remove }
+
         $params = @{
-            Identity              = $MailboxIdentity
-            GrantSendOnBehalfTo   = $Delegates
-            ErrorAction           = 'Stop'
+            Identity            = $MailboxIdentity
+            GrantSendOnBehalfTo = $changes
+            ErrorAction         = 'Stop'
         }
 
         $null = $this.InvokeSafely('Set-Mailbox', $params)
+    } -Force
+
+    # ResolveRecipient: Get the identifiers of a recipient, or $null if it is not found or not unique
+    $adapter | Add-Member -MemberType ScriptMethod -Name ResolveRecipient -Value {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
+        param(
+            [Parameter(Mandatory)]
+            [ValidateNotNullOrEmpty()]
+            [string] $RecipientIdentity,
+
+            [Parameter()]
+            [AllowNull()]
+            [string] $AccessToken
+        )
+
+        # AccessToken is reserved for future Graph API integration
+        $null = $AccessToken
+
+        try {
+            # Exchange can return all recipients for an identity that does not exist, so more than one result means
+            # "not found". ResultSize limits the output and causes a warning in this case.
+            $params = @{
+                Identity      = $RecipientIdentity
+                ResultSize    = 2
+                WarningAction = 'SilentlyContinue'
+                ErrorAction   = 'Stop'
+            }
+
+            $recipients = @($this.InvokeSafely('Get-Recipient', $params))
+            if ($recipients.Count -ne 1 -or $null -eq $recipients[0]) {
+                return $null
+            }
+
+            $identifiers = @{}
+            foreach ($name in 'Guid', 'ExternalDirectoryObjectId', 'PrimarySmtpAddress', 'WindowsLiveID') {
+                $property = $recipients[0].PSObject.Properties[$name]
+                if ($null -ne $property -and -not [string]::IsNullOrEmpty([string]$property.Value)) {
+                    $identifiers[$name] = [string]$property.Value
+                }
+            }
+            return $identifiers
+        }
+        catch {
+            if ($_.Exception.Message -match 'couldn''t be found|not found|does not exist') {
+                return $null
+            }
+            throw
+        }
     } -Force
 
     return $adapter
