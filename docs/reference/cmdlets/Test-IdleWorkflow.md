@@ -18,8 +18,17 @@ Test-IdleWorkflow [-WorkflowPath] &lt;String&gt; [[-Request] &lt;Object&gt;] [-P
 ```
 
 ## DESCRIPTION
-Loads and strictly validates a workflow definition (PSD1).
-Throws on validation errors.
+Loads and strictly validates a workflow definition (PSD1): its structure and the With keys of all steps in Steps and
+OnFailureSteps.
+Unknown and missing With keys are errors, including nested keys.
+All findings are reported in one
+exception.
+
+The check is static.
+It does not check With values and does not resolve templates; New-IdlePlan does this for a
+concrete request.
+Step types without loaded metadata (for example from a step pack that is not imported) write a
+warning, and their With keys are not checked.
 
 ## EXAMPLES
 
@@ -27,6 +36,14 @@ Throws on validation errors.
 ```
 Test-IdleWorkflow -WorkflowPath ./workflows/joiner.psd1 -Request $request
 ```
+
+### EXAMPLE 2
+```
+Import-Module IdLE, Contoso.IdLE.Steps
+Test-IdleWorkflow -WorkflowPath ./workflows/joiner.psd1
+```
+
+Imports a custom step pack first, so that the With keys of its steps are checked too.
 
 ## PARAMETERS
 

@@ -150,6 +150,10 @@ The following are **not contracts** and may change in minor/patch versions:
 
 **Workflow authoring contract** (PSD1):
 - Format: PSD1 workflow definitions validated by `Test-IdleWorkflow`
+- `Test-IdleWorkflow` checks the structure and the `With` keys of all steps against the step metadata, without a request
+  and without providers. Unknown and missing keys are errors. Values are checked by `New-IdlePlan`.
+- Import custom step packs before you call `Test-IdleWorkflow`. Step types without loaded metadata write a warning, and
+  their `With` keys are not checked. Metadata from `Providers.StepMetadata` is only used by `New-IdlePlan`.
 - Unknown keys: **FAIL** (strict validation)
 - Required fields (Name, LifecycleEvent, Steps[].Name, Steps[].Type): **FAIL** if null/empty
 - `With` payload values: allow `null` and empty strings (supports "clear attribute" scenarios)
