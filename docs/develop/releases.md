@@ -26,6 +26,7 @@ The Release workflow enforces additional guardrails for tagged releases:
 
 - **Tag must point to `origin/main` HEAD** (fail-fast).
 - **CI must be green for the tag commit** (`ci.yml` must have a successful run for the same SHA).
+  Every commit on `main` gets a full CI run: no path filters, no skipped jobs, and a newer commit does not cancel it.
 - **Tag base version must match all shipped module manifests**.
 
 These checks prevent "broken" releases (e.g., tagging the wrong commit or forgetting the version bump).
@@ -158,7 +159,7 @@ Pre-release tags do **not** publish to PowerShell Gallery.
      ```
 
 4. Commit and push the changes.
-5. Open a Pull Request to `main` and wait for CI to pass.
+5. Open a Pull Request to `main` and wait for the required checks **"CI Gate"** and **"Claude review"** to pass.
 6. Merge the Pull Request.
 
 > Tip: Avoid editing module manifests manually. Use `Set-IdleModuleVersion.ps1` to reduce mistakes and keep changes deterministic.

@@ -1,24 +1,62 @@
 name: CI
 
+# No path filters on purpose: a required check whose workflow never starts blocks the PR forever, and the release
+# workflow needs a CI run for every commit on main. The "changes" job decides what runs, "CI Gate" is the only
+# required check of this workflow.
 on:
   pull_request:
-    paths-ignore:
-      - 'website/**'
   push:
     branches: [ main ]
-    paths-ignore:
-      - 'website/**'
 
+# Pull requests: a new push cancels the previous run.
+# main: one group per commit, because a shared group would also cancel waiting runs.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      reference: ${{ steps.scope.outputs.reference }}
+      site: ${{ steps.scope.outputs.site }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Pull requests check out the merge commit. Its first parent is the base, so depth 2 is enough for the diff.
+          fetch-depth: 2
+
+      - name: Determine CI scope
+        id: scope
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $scope = if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            ./tools/Get-IdleCiScope.ps1 -BaseRef 'HEAD^1' -HeadRef 'HEAD'
+          }
+          else {
+            ./tools/Get-IdleCiScope.ps1 -All
+          }
+
+          $lines = foreach ($area in 'Code', 'Reference', 'Site') {
+            '{0}={1}' -f $area.ToLowerInvariant(), ([bool] $scope.$area).ToString().ToLowerInvariant()
+          }
+          $lines | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $lines | Write-Host
+
   test:
     name: Pester (${{ matrix.os }})
+    needs: [ changes ]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
 
     permissions:
@@ -123,6 +161,8 @@ jobs:
 
   lint:
     name: PSScriptAnalyzer
+    needs: [ changes ]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     permissions:
@@ -155,6 +195,8 @@ jobs:
 
   docs-cmdlet-reference:
     name: Verify cmdlet reference is up to date
+    needs: [ changes ]
+    if: needs.changes.outputs.reference == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -205,6 +247,8 @@ jobs:
 
   docs-step-reference:
     name: Verify step reference is up to date
+    needs: [ changes ]
+    if: needs.changes.outputs.reference == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -228,3 +272,60 @@ jobs:
           git diff | sed -n '1,200p' || true
 
           git diff --exit-code
+
+  docs-build:
+    name: Docs
+    needs: [ changes ]
+    if: needs.changes.outputs.site == 'true'
+    uses: ./.github/workflows/docs-build.yml
+
+  gate:
+    name: CI Gate
+    runs-on: ubuntu-latest
+    needs: [ changes, test, lint, docs-cmdlet-reference, docs-step-reference, docs-build ]
+    if: always()
+
+    permissions: {}
+
+    steps:
+      - name: Verify job results
+        shell: bash
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          REFERENCE: ${{ needs.changes.outputs.reference }}
+          SITE: ${{ needs.changes.outputs.site }}
+          TEST_RESULT: ${{ needs.test.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          CMDLET_REFERENCE_RESULT: ${{ needs.docs-cmdlet-reference.result }}
+          STEP_REFERENCE_RESULT: ${{ needs.docs-step-reference.result }}
+          DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+
+          # A skipped job is only valid if its area is not affected.
+          check() {
+            local name="$1" affected="$2" result="$3" expected
+            case "$affected" in
+              true) expected="success" ;;
+              false) expected="skipped" ;;
+              *) expected="unknown scope" ;;
+            esac
+
+            if [ "$result" = "$expected" ]; then
+              echo "OK: $name: $result"
+            else
+              echo "::error title=CI Gate::$name: expected '$expected', got '$result'."
+              failed=1
+            fi
+          }
+
+          check "Detect changes" "true" "$CHANGES_RESULT"
+          check "Pester" "$CODE" "$TEST_RESULT"
+          check "PSScriptAnalyzer" "$CODE" "$LINT_RESULT"
+          check "Cmdlet reference" "$REFERENCE" "$CMDLET_REFERENCE_RESULT"
+          check "Step reference" "$REFERENCE" "$STEP_REFERENCE_RESULT"
+          check "Docs" "$SITE" "$DOCS_BUILD_RESULT"
+
+          exit "$failed"
