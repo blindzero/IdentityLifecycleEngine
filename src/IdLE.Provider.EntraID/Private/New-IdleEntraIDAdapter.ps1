@@ -72,14 +72,16 @@ function New-IdleEntraIDAdapter {
             $requestId = $null
             $retryAfter = $null
 
-            if ($_.Exception.Response) {
-                $statusCode = [int]$_.Exception.Response.StatusCode
-                if ($_.Exception.Response.Headers) {
+            # Connection errors have no 'Response' property, and strict mode does not allow reading a missing property.
+            $response = Get-IdleEntraIDGraphResponseProperty -InputObject $_.Exception -PropertyName 'Response'
+            if ($null -ne $response) {
+                $statusCode = [int]$response.StatusCode
+                if ($response.Headers) {
                     # HttpResponseHeaders (PowerShell 7 / HttpClient) does not support
                     # indexer-style access. Use GetValues() with a safety catch for the
                     # case where the header is absent (GetValues throws in that case).
-                    try { $requestId = $_.Exception.Response.Headers.GetValues('request-id') | Select-Object -First 1 } catch { $requestId = $null }
-                    try { $retryAfter = $_.Exception.Response.Headers.GetValues('Retry-After') | Select-Object -First 1 } catch { $retryAfter = $null }
+                    try { $requestId = $response.Headers.GetValues('request-id') | Select-Object -First 1 } catch { $requestId = $null }
+                    try { $retryAfter = $response.Headers.GetValues('Retry-After') | Select-Object -First 1 } catch { $retryAfter = $null }
                 }
             }
 
@@ -89,10 +91,33 @@ function New-IdleEntraIDAdapter {
                 $isTransient = $true
             }
 
-            # Check for network/timeout errors
-            if ($_.Exception.InnerException -is [System.Net.WebException] -or
-                $_.Exception.Message -match 'timeout|timed out') {
+            # No response: the connection failed (DNS, refused, interrupted) or the request timed out.
+            # Certificate errors also have no response, but a retry does not fix them.
+            if ($null -eq $response -and (
+                    $_.Exception.InnerException -is [System.Net.Sockets.SocketException] -or
+                    $_.Exception.InnerException -is [System.IO.IOException] -or
+                    $_.Exception -is [System.OperationCanceledException] -or
+                    $_.Exception.Message -match 'timeout|timed out')) {
                 $isTransient = $true
+            }
+
+            # Callers must not search for a status in the message, because the request ID can contain the same digits.
+            $errorKind = 'Other'
+            if ($statusCode -eq 404) {
+                $errorKind = 'NotFound'
+            }
+            elseif ($statusCode -eq 400 -and $null -ne $_.ErrorDetails) {
+                try {
+                    $details = $_.ErrorDetails.Message | ConvertFrom-Json -ErrorAction Stop
+                    $graphError = Get-IdleEntraIDGraphResponseProperty -InputObject $details -PropertyName 'error'
+                    $graphMessage = Get-IdleEntraIDGraphResponseProperty -InputObject $graphError -PropertyName 'message'
+                    if (Test-IdleEntraIDAlreadyMemberMessage -Message $graphMessage) {
+                        $errorKind = 'AlreadyMember'
+                    }
+                }
+                catch {
+                    Write-Verbose 'The Graph error response is not valid JSON.'
+                }
             }
 
             # Build error message without exposing sensitive data
@@ -111,6 +136,7 @@ function New-IdleEntraIDAdapter {
             # Only include safe error details
 
             $ex = [System.Exception]::new($errorMessage, $_.Exception)
+            $ex.Data['IdLE.EntraID.ErrorKind'] = $errorKind
             if ($isTransient) {
                 $ex.Data['Idle.IsTransient'] = $true
             }
@@ -179,11 +205,34 @@ function New-IdleEntraIDAdapter {
             return $user
         }
         catch {
-            if ($_.Exception.Message -match '404|not found|does not exist') {
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'NotFound') {
                 return $null
             }
             throw
         }
+    } -Force
+
+    # The other user methods return a fixed set of properties. This one reads any other property of the user.
+    $adapter | Add-Member -MemberType ScriptMethod -Name GetUserProperty -Value {
+        param(
+            [Parameter(Mandatory)]
+            [ValidateNotNullOrEmpty()]
+            [string] $ObjectId,
+
+            [Parameter(Mandatory)]
+            [ValidateNotNullOrEmpty()]
+            [string] $PropertyName,
+
+            [Parameter(Mandatory)]
+            [ValidateNotNullOrEmpty()]
+            [string] $AccessToken
+        )
+
+        $uri = "$($this.BaseUri)/users/$ObjectId"
+        $uri += "?`$select=$([System.Uri]::EscapeDataString($PropertyName))"
+
+        $user = $this.InvokeGraphRequest('GET', $uri, $AccessToken, $null)
+        return Get-IdleEntraIDGraphResponseProperty -InputObject $user -PropertyName $PropertyName
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByUpn -Value {
@@ -197,8 +246,7 @@ function New-IdleEntraIDAdapter {
             [string] $AccessToken
         )
 
-        # URL encode the UPN for the filter
-        $encodedUpn = [System.Net.WebUtility]::UrlEncode($Upn)
+        $encodedUpn = ConvertTo-IdleEntraIDFilterValue -Value $Upn
         $uri = "$($this.BaseUri)/users?`$filter=userPrincipalName eq '$encodedUpn'"
         $uri += '&$select=id,userPrincipalName,mail,displayName,givenName,surname,accountEnabled,department,jobTitle,officeLocation,companyName'
 
@@ -222,8 +270,7 @@ function New-IdleEntraIDAdapter {
             [string] $AccessToken
         )
 
-        # URL encode the mail for the filter
-        $encodedMail = [System.Net.WebUtility]::UrlEncode($Mail)
+        $encodedMail = ConvertTo-IdleEntraIDFilterValue -Value $Mail
         $uri = "$($this.BaseUri)/users?`$filter=mail eq '$encodedMail'"
         $uri += '&$select=id,userPrincipalName,mail,displayName,givenName,surname,accountEnabled,department,jobTitle,officeLocation,companyName'
 
@@ -300,8 +347,7 @@ function New-IdleEntraIDAdapter {
         $uri += '?$select=id,userPrincipalName,mail'
 
         if ($null -ne $Filter -and $Filter.ContainsKey('Search') -and -not [string]::IsNullOrWhiteSpace($Filter['Search'])) {
-            $searchValue = [string]$Filter['Search']
-            $encodedSearch = [System.Net.WebUtility]::UrlEncode($searchValue)
+            $encodedSearch = ConvertTo-IdleEntraIDFilterValue -Value ([string]$Filter['Search'])
             $uri += "&`$filter=startswith(userPrincipalName,'$encodedSearch') or startswith(displayName,'$encodedSearch')"
         }
 
@@ -329,7 +375,7 @@ function New-IdleEntraIDAdapter {
             return $group
         }
         catch {
-            if ($_.Exception.Message -match '404|not found|does not exist') {
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'NotFound') {
                 return $null
             }
             throw
@@ -347,9 +393,7 @@ function New-IdleEntraIDAdapter {
             [string] $AccessToken
         )
 
-        # Escape single quotes for OData string literals (doubling), then URL-encode for the URI
-        $odataEscapedName = $DisplayName.Replace("'", "''")
-        $encodedName = [System.Net.WebUtility]::UrlEncode($odataEscapedName)
+        $encodedName = ConvertTo-IdleEntraIDFilterValue -Value $DisplayName
         $uri = "$($this.BaseUri)/groups?`$filter=displayName eq '$encodedName'"
         $uri += '&$select=id,displayName,mail,mailNickname'
 
@@ -403,7 +447,7 @@ function New-IdleEntraIDAdapter {
             return $au
         }
         catch {
-            if ($_.Exception.Message -match '404|not found|does not exist') {
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'NotFound') {
                 return $null
             }
             throw
@@ -421,9 +465,7 @@ function New-IdleEntraIDAdapter {
             [string] $AccessToken
         )
 
-        # Escape single quotes for OData string literals (doubling), then URL-encode for the URI
-        $odataEscapedName = $DisplayName.Replace("'", "''")
-        $encodedName = [System.Net.WebUtility]::UrlEncode($odataEscapedName)
+        $encodedName = ConvertTo-IdleEntraIDFilterValue -Value $DisplayName
         $uri = "$($this.BaseUri)/directory/administrativeUnits?`$filter=displayName eq '$encodedName'"
         $uri += '&$select=id,displayName'
 
@@ -483,7 +525,7 @@ function New-IdleEntraIDAdapter {
             return $true
         }
         catch {
-            if ($_.Exception.Message -match 'already exists|already a member') {
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'AlreadyMember') {
                 return $false
             }
             throw
@@ -512,7 +554,7 @@ function New-IdleEntraIDAdapter {
             return $true
         }
         catch {
-            if ($_.Exception.Message -match '404|not found|does not exist') {
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'NotFound') {
                 return $false
             }
             throw
@@ -545,7 +587,7 @@ function New-IdleEntraIDAdapter {
         }
         catch {
             # Idempotency: if already a member, treat as no-op
-            if ($_.Exception.Message -match 'already exists|already a member') {
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'AlreadyMember') {
                 return $false
             }
             throw
@@ -575,7 +617,7 @@ function New-IdleEntraIDAdapter {
         }
         catch {
             # Idempotency: if not a member, treat as no-op
-            if ($_.Exception.Message -match '404|not found|does not exist') {
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'NotFound') {
                 return $false
             }
             throw
@@ -637,7 +679,7 @@ function New-IdleEntraIDAdapter {
                 }
                 elseif ($resp.status -eq 400 -and $op.Action -eq 'add') {
                     $msg = if ($resp.body -and $resp.body.error) { $resp.body.error.message } else { '' }
-                    if ($msg -match 'already exists|already a member') {
+                    if (Test-IdleEntraIDAlreadyMemberMessage -Message $msg) {
                         $changed = $false
                     }
                     else {
