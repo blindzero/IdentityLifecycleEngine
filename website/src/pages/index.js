@@ -57,8 +57,8 @@ export default function Home() {
   const {siteConfig} = useDocusaurusContext();
   return (
     <Layout
-      title={`Hello from ${siteConfig.title}`}
-      description="Description will go into a meta tag in <head />">
+      title={siteConfig.tagline}
+      description="IdLE is a generic, headless, configuration-driven engine for identity lifecycle automation (Joiner, Mover, Leaver), built for PowerShell 7+.">
       <HomepageHeader />
       <main>
         <HomepageFeatures />

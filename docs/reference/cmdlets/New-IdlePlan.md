@@ -77,7 +77,7 @@ Accept wildcard characters: False
 ```
 
 ### -ProgressAction
-TODO: ProgressAction Description
+Common parameter (PowerShell 7.4 and later). Controls how PowerShell responds to progress updates of this command.
 
 ```yaml
 Type: ActionPreference

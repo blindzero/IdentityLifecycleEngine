@@ -47,7 +47,7 @@ Create a temporary workflow file with two steps:
 - `IdLE.Step.EnsureAttributes` (runs against the mock provider)
 
 ```powershell
-$workflowPath = Join-Path $env:TEMP 'idle-quickstart-joiner.psd1'
+$workflowPath = Join-Path ([System.IO.Path]::GetTempPath()) 'idle-quickstart-joiner.psd1'
 
 $workflowContent = @'
 @{
@@ -180,6 +180,6 @@ Only run examples you fully understand and only in safe environments.
 :::
 
 ```powershell
-# List all demos - also run templates
+# List all workflows, including the templates
 .\examples\Invoke-IdleDemo.ps1 -List -Category All
 ```

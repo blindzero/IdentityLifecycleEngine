@@ -104,7 +104,7 @@ const config = {
   themeConfig:
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
-      // Replace with your project's social card
+      // 1200 x 630 px, created from docs/assets/logos/idle_logo_flat_white_text.png
       image: 'img/idle-social-card.jpg',
       navbar: {
         title: 'IdLE',
@@ -127,13 +127,13 @@ const config = {
 
       footer: {
         style: 'dark',
-        /*
         links: [
           {
-            title: 'Docs',
+            title: 'Documentation',
             items: [
-              { label: 'User Guide', to: '/docs/user/intro' },
-              { label: 'Developer Guide', to: '/docs/developer/intro' },
+              { label: 'Quick Start', to: '/docs/use/quickstart' },
+              { label: 'Use IdLE', to: '/docs/use/intro-use' },
+              { label: 'Reference', to: '/docs/reference/intro-reference' },
             ],
           },
           {
@@ -141,10 +141,11 @@ const config = {
             items: [
               { label: 'GitHub', href: `https://github.com/${repoOwner}/${repoName}` },
               { label: 'Releases', href: `https://github.com/${repoOwner}/${repoName}/releases` },
+              { label: 'Issues', href: `https://github.com/${repoOwner}/${repoName}/issues` },
+              { label: 'Security Policy', href: `https://github.com/${repoOwner}/${repoName}/security/policy` },
             ],
           },
         ],
-        */
         copyright: `Copyright © ${new Date().getFullYear()} IdLE Project, Built with Docusaurus.`,
       },
 
