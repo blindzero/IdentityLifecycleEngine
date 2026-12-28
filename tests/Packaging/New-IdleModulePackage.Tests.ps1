@@ -38,6 +38,14 @@ Describe 'New-IdleModulePackage (bundled IdLE package)' {
             $nested | Should -Be @($script:BundledNames | ForEach-Object { ".\Modules\$_\$_.psd1" })
         }
 
+        It 'Contains the license of the repository' {
+            $license = Join-Path -Path $script:PackageRoot -ChildPath 'LICENSE.md'
+
+            $license | Should -Exist
+            (Get-FileHash -LiteralPath $license).Hash |
+                Should -Be (Get-FileHash -LiteralPath (Join-Path -Path $script:RepoRoot -ChildPath 'LICENSE.md')).Hash
+        }
+
         It 'Produces a valid module manifest' {
             { Test-ModuleManifest -Path $script:PackageManifest -ErrorAction Stop } | Should -Not -Throw
         }

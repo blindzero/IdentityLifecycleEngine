@@ -65,12 +65,13 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Documentation files that Pester reads. A change can break a test, so they count as code.
-$testedDocumentation = @(
+# Markdown files that Pester reads. A change can break a test, so they count as code.
+$testedMarkdown = @(
     'docs/extend/events.md'
     'docs/reference/capabilities.md'
     'docs/use/quickstart.md'
     'examples/README.md'
+    'LICENSE.md'
 )
 
 $referencePrefixes = @('src/', 'tools/', 'docs/reference/')
@@ -102,7 +103,7 @@ function Test-IdleCodePath {
         [string] $Path
     )
 
-    if ($testedDocumentation -ccontains $Path) {
+    if ($testedMarkdown -ccontains $Path) {
         return $true
     }
 

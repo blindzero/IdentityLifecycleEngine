@@ -252,6 +252,7 @@ The tool:
 
 - copies `src/IdLE/` to `artifacts/IdLE/` (package root),
 - copies every module listed in `NestedModules` to `artifacts/IdLE/Modules/<Name>/`,
+- copies `LICENSE.md` to the package root,
 - rewrites the staged `NestedModules` entries from `..\<Name>\<Name>.psd1` to `.\Modules\<Name>\<Name>.psd1`.
 
 The repository layout stays unchanged: every module keeps its own folder and manifest under `src/`, so contributors can
