@@ -159,6 +159,10 @@ The host injects an **AuthSessionBroker** into the providers map:
 
 - `Providers.AuthSessionBroker`
 
+The broker is required as soon as a step calls a provider method with an `AuthSession` parameter. Without it the step
+fails, also if `With.AuthSessionName` is not set. A broker can return `$null`; the provider then receives no session.
+Context resolvers call the provider without a session if there is no broker and `With.AuthSessionName` is not set.
+
 During execution, steps and providers may acquire sessions via the execution context:
 
 - `Context.AcquireAuthSession(Name, Options)`

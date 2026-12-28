@@ -48,10 +48,13 @@ Import-Module IdLE
 
 ## Quickstart
 
-Minimal provider creation (safe defaults):
+Minimal provider map (safe defaults):
 
 ```powershell
-$provider = New-IdleADIdentityProvider
+$providers = @{
+  Identity          = New-IdleADIdentityProvider
+  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession (Get-Credential) -AuthSessionType 'Credential'
+}
 ```
 
 Typical workflow usage:
@@ -61,10 +64,9 @@ Typical workflow usage:
 
 ## Authentication
 
-- By default, the AD provider uses the **run-as** identity (integrated authentication).
-- For explicit runtime credential selection, use the **AuthSessionBroker** and pass an `AuthSession` via step configuration:
-  - `With.AuthSessionName`
-  - `With.AuthSessionOptions` (optional)
+- An **AuthSessionBroker** is required. It returns a `[PSCredential]`, or `$null` for the **run-as** identity
+  (integrated authentication), see [Use the identity of the host process](../../use/providers.md#use-the-identity-of-the-host-process).
+- To select a credential per step, set `With.AuthSessionName` and optionally `With.AuthSessionOptions`.
 
 > Keep credentials/secrets **out of** workflow files. Use the broker/host to resolve them at runtime.
 

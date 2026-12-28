@@ -69,12 +69,17 @@ Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
 # 2) Provider instance
 $provider = New-IdleExchangeOnlineProvider
 
-# 3) Provider map (alias used in workflow files)
+# 3) Broker that returns no session object: the provider uses the connection from step 1
+$authSessionBroker = [pscustomobject]@{}
+$authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+
+# 4) Provider map (alias used in workflow files)
 $providers = @{
-  ExchangeOnline = $provider
+  ExchangeOnline    = $provider
+  AuthSessionBroker = $authSessionBroker
 }
 
-# 4) Plan + execute
+# 5) Plan + execute
 $plan   = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers $providers
 $result = Invoke-IdlePlan -Plan $plan -Providers $providers
 ```
@@ -84,6 +89,7 @@ $result = Invoke-IdlePlan -Plan $plan -Providers $providers
 ## Authentication
 
 This provider does **not** authenticate by itself. Your host/runtime must establish the Exchange Online session before IdLE runs.
+An **AuthSessionBroker** is required. It returns an access token, or `$null` to use the existing connection.
 
 - **Auth session name:** `ExchangeOnline`
 - **Auth session options:** `@{ Role = 'Admin' }` (optional routing key)
@@ -169,7 +175,8 @@ This provider does not advertise these capabilities, so it cannot be used in the
 
 ```powershell
 $providers = @{
-  ExchangeOnline = New-IdleExchangeOnlineProvider
+  ExchangeOnline    = New-IdleExchangeOnlineProvider
+  AuthSessionBroker = $authSessionBroker
 }
 ```
 

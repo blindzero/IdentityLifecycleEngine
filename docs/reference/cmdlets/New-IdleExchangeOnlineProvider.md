@@ -55,9 +55,12 @@ Prerequisites:
 # Basic usage with delegated auth
 # Host establishes connection first
 Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
-$provider = New-IdleExchangeOnlineProvider
+# The broker returns no session object: the provider uses this connection
+$authSessionBroker = [pscustomobject]@{}
+$authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
-    ExchangeOnline = $provider
+    ExchangeOnline = New-IdleExchangeOnlineProvider
+    AuthSessionBroker = $authSessionBroker
 }
 ```
 
@@ -66,10 +69,7 @@ $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Provider
 # Certificate-based app-only auth (Windows only)
 # Host establishes connection first
 Connect-ExchangeOnline -CertificateThumbprint $thumbprint -AppId $appId -Organization $tenantId
-$provider = New-IdleExchangeOnlineProvider
-$plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
-    ExchangeOnline = $provider
-}
+# Use the broker and the plan from the first example
 ```
 
 ## PARAMETERS

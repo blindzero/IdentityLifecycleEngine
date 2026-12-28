@@ -159,3 +159,53 @@ Describe 'Invoke-IdleStepEnsureAttributes (auth session routing)' {
         }
     }
 }
+
+Describe 'AuthSessionBroker requirement (Invoke-IdlePlan)' {
+    BeforeAll {
+        $script:WorkflowPath = New-IdleTestWorkflowFile -FileName 'broker.psd1' -Content @'
+@{
+  Name           = 'Broker'
+  LifecycleEvent = 'Leaver'
+  Steps          = @(
+    @{ Name = 'Disable'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'user1' } }
+  )
+}
+'@
+    }
+
+    BeforeEach {
+        # Calls has one entry per call: the received session.
+        $script:Calls = [System.Collections.Generic.List[object]]::new()
+        $script:DirectoryProvider = [pscustomobject]@{ Calls = $script:Calls }
+        $script:DirectoryProvider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value { @('IdLE.Identity.Disable') }
+        $script:DirectoryProvider | Add-Member -MemberType ScriptMethod -Name DisableIdentity -Value {
+            param($IdentityKey, $AuthSession)
+            $this.Calls.Add($AuthSession)
+            return [pscustomobject]@{ PSTypeName = 'IdLE.ProviderResult'; Changed = $true }
+        }
+    }
+
+    It 'fails the step without a broker, also if With.AuthSessionName is not set' {
+        $providers = @{ Identity = $script:DirectoryProvider }
+        $plan = New-IdlePlan -WorkflowPath $script:WorkflowPath -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers
+
+        $result = Invoke-IdlePlan -Plan $plan -Providers $providers
+
+        $result.Steps[0].Status | Should -Be 'Failed'
+        $result.Steps[0].Error | Should -BeLike '*No AuthSessionBroker configured*'
+        $script:Calls.Count | Should -Be 0
+    }
+
+    It 'calls the provider without a session if the broker returns $null' {
+        $broker = [pscustomobject]@{}
+        $broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+        $providers = @{ Identity = $script:DirectoryProvider; AuthSessionBroker = $broker }
+        $plan = New-IdlePlan -WorkflowPath $script:WorkflowPath -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers
+
+        $result = Invoke-IdlePlan -Plan $plan -Providers $providers
+
+        $result.Steps[0].Status | Should -Be 'Completed'
+        $script:Calls.Count | Should -Be 1
+        $script:Calls[0] | Should -BeNullOrEmpty
+    }
+}

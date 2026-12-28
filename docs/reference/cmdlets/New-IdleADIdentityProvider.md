@@ -40,18 +40,22 @@ This enables multi-role scenarios (e.g.,
 Tier0 vs.
 Admin) without embedding credentials in the provider or workflow.
 
-By default, the provider uses integrated authentication (run-as credentials).
-For runtime credential selection, configure an AuthSessionBroker and use
+Steps need an AuthSessionBroker in Providers.
+If the broker returns $null, the provider
+uses integrated authentication (run-as credentials).
+To select a credential per step, use
 With.AuthSessionName and With.AuthSessionOptions in step definitions.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 ```
-# Use integrated authentication (run-as)
-$provider = New-IdleADIdentityProvider
+# Use integrated authentication (run-as): the broker returns no session
+$authSessionBroker = [pscustomobject]@{}
+$authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
-    Identity = $provider
+    Identity = New-IdleADIdentityProvider
+    AuthSessionBroker = $authSessionBroker
 }
 ```
 
@@ -59,20 +63,17 @@ $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Provider
 ```
 # Custom password generation fallback configuration
 $provider = New-IdleADIdentityProvider -PasswordGenerationFallbackMinLength 32 -PasswordGenerationSpecialCharSet '!@#$%^&*()'
-$plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
-    Identity = $provider
-}
 ```
 
 ### EXAMPLE 3
 ```
-# Multi-role scenario with New-IdleAuthSessionBroker (recommended)
+# Multi-role scenario with New-IdleAuthSession (recommended)
 $tier0Credential = Get-Credential -Message "Enter Tier0 admin credentials"
 $adminCredential = Get-Credential -Message "Enter regular admin credentials"
-$authSessionBroker = New-IdleAuthSessionBroker -SessionMap @{
+$authSessionBroker = New-IdleAuthSession -SessionMap @{
     @{ Role = 'Tier0' } = $tier0Credential
     @{ Role = 'Admin' } = $adminCredential
-} -DefaultCredential $adminCredential
+} -DefaultAuthSession $adminCredential -AuthSessionType 'Credential'
 $provider = New-IdleADIdentityProvider
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
     Identity = $provider

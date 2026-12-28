@@ -16,14 +16,14 @@ Providers and authentication are **host responsibilities**. Workflows and reques
 ## Goal
 
 - **Understand how workflow steps reference** providers by alias (`With.Provider`)
-- Understand how steps **acquire authentication sessions** at runtime (optional)
+- Understand how steps **acquire authentication sessions** at runtime
 - **Build a provider registry** that works for both plan build and execution
 
 ## You will have
 
 - A provider registry hashtable that contains:
   - at least one system provider (for example: `Identity`)
-  - optionally an `AuthSessionBroker` for runtime credential selection
+  - an `AuthSessionBroker` (not needed for the mock provider)
 
 ---
 
@@ -86,13 +86,13 @@ $result = Invoke-IdlePlan -Plan $plan -Providers $providers
 
 ---
 
-## 3) Authentication is optional, but always host-owned
+## 3) Authentication is host-owned
 
 IdLE workflows ***must not* contain secrets**.
 
-If a step needs credentials at runtime, it can request an auth session via:
+Steps get their auth session from an `AuthSessionBroker` that the host supplies. A step can select a session via:
 
-- `With.AuthSessionName` (string)
+- `With.AuthSessionName` (optional string; without it the broker returns its default session)
 - `With.AuthSessionOptions` (optional hashtable)
 
 Example (step requests a named session):
@@ -166,8 +166,8 @@ $providers = @{
 ```
 
 :::info
-Providers can also work without a broker (for example: integrated authentication / run-as credentials).
-The broker is the recommended mechanism when you need runtime selection without embedding secrets.
+All providers for real systems need a broker. For integrated authentication, see
+[Use the identity of the host process](../providers.md#use-the-identity-of-the-host-process).
 :::
 
 
@@ -188,7 +188,7 @@ You now have the full end-to-end flow:
 2. Request object
 3. Plan build (fail-fast)
 4. Invoke and inspect results/events
-5. Providers & (optional) authentication
+5. Providers and authentication
 
 ## Next
 

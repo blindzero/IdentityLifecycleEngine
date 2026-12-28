@@ -20,7 +20,7 @@ A provider typically:
 
 - translates generic IdLE **operations to a system API**
 - **exposes capabilities** used during plan validation
-- **uses an AuthSessionBroker** (or equivalent host-provided authentication) to access systems
+- **uses an AuthSessionBroker** (supplied by the host) to access systems
 - supports mocking for tests
 
 See the big-picture responsibility model in [Concepts](../about/concepts.md#responsibilities).
@@ -94,13 +94,15 @@ An exported plan (JSON) cannot be executed. See [Plan Export](./plan-export.md).
 
 IdLE workflows **shall not** contain secrets.
 
-Authentication is provided by your host, typically via an **AuthSessionBroker** (or another host-managed mechanism), and then used by providers and/or steps.
+Authentication is provided by your host via an **AuthSessionBroker**. Steps that use the Active Directory, Entra ID,
+Exchange Online or Entra Connect provider fail without one, also if they do not set `With.AuthSessionName`. The mock
+provider does not need a broker.
 
 At a high level, the host is responsible for:
 
 - choosing the auth mechanism (token, certificate, managed identity, workload identity, etc.)
 - acquiring and caching sessions as needed
-- injecting the broker or session factory into provider instances
+- supplying the broker as `AuthSessionBroker` in the provider map
 
 Generic example (host-managed auth, provider-agnostic):
 
@@ -140,6 +142,17 @@ Invoke-IdlePlan -Plan $plan
 ```
 
 During execution, the step will call `Context.AcquireAuthSession(AuthSessionName, AuthSessionOptions)` and pass the returned `AuthSession` to the provider method (if the provider supports an `AuthSession` parameter).
+
+### Use the identity of the host process
+
+The Active Directory and Exchange Online providers can work without a session object: Active Directory then uses the
+account that runs the process, Exchange Online the connection opened with `Connect-ExchangeOnline`. Supply a broker
+that returns `$null`:
+
+```powershell
+$authSessionBroker = [pscustomobject]@{}
+$authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+```
 
 :::warning
 Do not store credentials, tokens, or executable ScriptBlocks in workflow files.

@@ -79,7 +79,8 @@ $provider = <New-IdleXxxProvider ...>
 
 # 2) Provider map (alias used in workflows)
 $providers = @{
-  <AliasName> = $provider
+  <AliasName>       = $provider
+  AuthSessionBroker = <broker, if provider methods have an AuthSession parameter>
 }
 
 # 3) Plan + execute (example shape)
