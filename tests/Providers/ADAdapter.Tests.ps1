@@ -29,7 +29,7 @@ namespace Microsoft.ActiveDirectory.Management {
         function script:Get-ADUser { [CmdletBinding()] param($Filter, $Identity, $Properties, $Credential) }
         function script:Get-ADGroup { [CmdletBinding()] param($Identity, $Properties, $Credential) }
         function script:Get-ADPrincipalGroupMembership { [CmdletBinding()] param($Identity, $Credential) }
-        function script:New-ADUser { [CmdletBinding()] param($Name, $SamAccountName, $Enabled, $Credential, [switch] $PassThru) }
+        function script:New-ADUser { [CmdletBinding()] param($Name, $SamAccountName, $Enabled, $AccountPassword, $ChangePasswordAtLogon, $Credential, [switch] $PassThru) }
         function script:Remove-ADUser { [CmdletBinding()] param($Identity, $Confirm, $Credential) }
     }
 
@@ -114,5 +114,27 @@ Describe 'AD provider: errors of a lookup' {
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Remove-ADUser -MockWith { throw $script:NotFound }
 
         $script:Provider.DeleteIdentity('ann', $null).Changed | Should -BeFalse
+    }
+}
+
+Describe 'AD provider: create a user without a generated password (regression)' {
+    It 'reports the created user for <Name>' -ForEach @(
+        @{ Name = 'a disabled account'; Attributes = @{ Enabled = $false } }
+        @{ Name = 'a given password'; Attributes = @{ AccountPasswordAsPlainText = 'Aa1!example' } }
+    ) {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
+            [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
+        }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -MockWith {
+            # Objects of the ActiveDirectory module return an empty property for every name.
+            [pscustomobject]@{ DistinguishedName = 'CN=ann' } |
+                Add-Member -MemberType ScriptProperty -Name '_GeneratedPasswordInfo' -Value { @() } -PassThru
+        }
+
+        $result = (New-IdleADIdentityProvider).CreateIdentity('ann', $Attributes, $null)
+
+        $result.Changed | Should -BeTrue
+        $result.PSObject.Properties.Name | Should -Not -Contain 'PasswordGenerated'
     }
 }
