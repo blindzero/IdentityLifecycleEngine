@@ -218,7 +218,7 @@ jobs:
           }
 
           # platyPS is pinned for deterministic Markdown output.
-          # See CONTRIBUTING.md for upgrade procedure.
+          # See docs/develop/documentation.md for the upgrade procedure.
           Install-Module -Name platyPS -RequiredVersion 0.14.2 -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
 
       - name: Debug platyPS version

@@ -1,0 +1,171 @@
+---
+title: Writing documentation
+sidebar_label: Documentation
+---
+
+## Summary
+
+Rules for the Markdown files in `docs/`, `README.md` and `examples/README.md`. Rules for comment-based help and inline
+comments are in the [style guide](../../STYLEGUIDE.md).
+
+## Principles
+
+1. **One fact, one place.** Other pages link to it.
+2. **One page, one purpose.** Each page has one of the [page types](#page-types).
+3. **Write what the reader needs to act.** Delete text that repeats the heading, gives general advice or announces what
+   follows.
+4. **Reference pages are complete, all other pages are short.** Generate reference content from the code where possible.
+5. **Every example runs.** A test plans it.
+6. **Short sentences, active voice, one term per thing.**
+
+## Page types
+
+The types follow [Diátaxis](https://diataxis.fr/). The front matter field `doc_type` names the type.
+
+| `doc_type` | Reader's question | Fixed sections | Not allowed |
+| --- | --- | --- | --- |
+| `tutorial` | "Show me how it works" | Goal, Steps, Result, Next | Options, alternatives |
+| `how-to` | "How do I do X?" | Goal, Before you start (optional), Steps, Result (with a check) | Background, complete lists of options |
+| `reference` | "What exactly is Y?" | Summary, table or schema, example | Advice, reasons |
+| `explanation` | "Why is it like this?", "How does it fit together?" | Free, one topic | Steps, option tables |
+| `navigation` | "Where do I go?" | List of links with one line each | Own content |
+
+- The title of a how-to names a task: "Skip a step for protected accounts", not "Conditions".
+- Split, move or delete a page that fits no type. Explanation is not the place for everything else.
+- A page without `doc_type` is not converted yet. Exceptions: generated pages and this page.
+
+## Templates
+
+### How-to
+
+````markdown
+---
+title: Skip a step for protected accounts
+doc_type: how-to
+---
+
+## Goal
+
+One or two sentences: the result, not the way.
+
+## Before you start
+
+- What must exist. Leave the section out if there is nothing.
+
+## Steps
+
+1. Do this.
+
+   ```powershell
+   # Complete example
+   ```
+
+2. Do that.
+
+## Result
+
+How to check that it worked, with the command and the expected output.
+````
+
+A tutorial has the sections `Goal`, `Steps`, `Result` and `Next`. `Next` is a list of links.
+
+### Reference
+
+````markdown
+---
+title: Conditions
+doc_type: reference
+---
+
+## Summary
+
+One to three sentences: what it is and where it is used.
+
+## Operators
+
+| Key | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+
+## Example
+
+```powershell
+# Complete example
+```
+````
+
+The sections between `Summary` and `Example` depend on the subject. Provider pages use their
+[own template](../reference/providers/_provider-name_template.md).
+
+## Terms
+
+| Use | For | Do not use |
+| --- | --- | --- |
+| planning, during planning | The phase in which `New-IdlePlan` builds the plan | plan time, planning time, plan build |
+| execution, during execution | The phase in which `Invoke-IdlePlan` runs the steps | run time, runtime, execution time, invoke time |
+| request | The object from `New-IdleRequest` | lifecycle request |
+| step type | The value of `Type`, for example `IdLE.Step.EmitEvent` | StepType |
+| provider alias | The key of a provider in the map for `-Providers` | provider name |
+| target system | The system that a provider changes | endpoint, external system |
+| context resolver, condition, precondition, template | The concepts, in lower case. For the key, write `Condition`. | template substitution |
+| quick start | The first tutorial | quickstart, QuickStart |
+| PowerShell 7 | The required version, with a minor version only if it matters | PowerShell Core, PowerShell 7.x |
+
+Names of commands, parameters, files and URLs stay as they are.
+
+Names in examples:
+
+| Target system | Provider alias | Auth session name |
+| --- | --- | --- |
+| Active Directory | `Identity` | `AD` |
+| Entra ID | `Identity` | `MicrosoftGraph` |
+| Exchange Online | `ExchangeOnline` | `ExchangeOnline` |
+| Entra Connect | `DirectorySync` | `DirectorySync` |
+
+If one workflow uses Active Directory and Entra ID, the aliases are `AD` and `Entra`.
+
+## Format
+
+- The title is in the front matter. Do not repeat it as a heading.
+- Notes use the Docusaurus syntax (`:::note`, `:::warning`).
+- No emoji, no `---` between sections.
+- Workflow examples are indented with 2 spaces. Paths use `/`.
+- If the address of a page changes, add a redirect in `website/docusaurus.config.js`.
+
+## Generated references
+
+Do not edit these files. Change the comment-based help, run the generator and commit the result in the same pull request.
+
+| Files | Source | Generator | Run it after a change to |
+| --- | --- | --- | --- |
+| `docs/reference/cmdlets.md`, `docs/reference/cmdlets/` | Help of the exported commands | `tools/Generate-IdleCmdletReference.ps1` | Exported commands, their parameters or help |
+| `docs/reference/steps.md`, `docs/reference/steps/` | Help and metadata of the step types | `tools/Generate-IdleStepReference.ps1` | Step types, their `With` keys, metadata or help |
+
+```powershell
+pwsh -NoProfile -File ./tools/Generate-IdleCmdletReference.ps1
+pwsh -NoProfile -File ./tools/Generate-IdleStepReference.ps1
+```
+
+The CI jobs "Verify cmdlet reference is up to date" and "Verify step reference is up to date" run the generators and fail
+if a file changes.
+
+The cmdlet reference needs the module `platyPS`. The generator installs it with `-InstallPlatyPS`. CI uses the version
+that is pinned in `.github/workflows/ci.yml`, because another version can format the pages differently. To upgrade it,
+change the pin and commit the regenerated pages in the same pull request.
+
+A new page also needs an entry in `website/sidebars.js`.
+
+## Docs audit
+
+```powershell
+pwsh -NoProfile -File ./tools/Test-DocsConsistency.ps1 -DocsPath ./docs -WebsitePath ./website
+```
+
+| Check | Finds | Result in CI |
+| --- | --- | --- |
+| Orphan docs | Pages that are not in `website/sidebars.js` | Error |
+| Internal links | Relative links and `/docs/...` links without a target file. Anchors are not checked. | Error |
+| MDX risks | Text that MDX reads as code, for example `<name>` or braces outside of code | Error |
+| Long pages | Pages with 350 lines or more | Warning |
+
+Pages that `website/docusaurus.config.js` excludes from the website are not checked. With
+`-IncludeExcludedDocs` they are checked too, but each of them is also reported as an orphan. The report is written to `artifacts/docs-audit.json`.
