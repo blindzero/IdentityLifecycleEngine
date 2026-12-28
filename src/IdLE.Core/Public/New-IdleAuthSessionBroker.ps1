@@ -271,7 +271,7 @@ function New-IdleAuthSessionBroker {
         # 4. Fail with clear error
 
         $authSessionNameMatches = @()
-        $legacyMatches = @()
+        $optionsOnlyMatches = @()
         
         # Framework metadata keys that are automatically injected by the execution context.
         # These keys should be excluded when matching AuthSessionName-only patterns,
@@ -330,7 +330,7 @@ function New-IdleAuthSessionBroker {
                 }
             }
             else {
-                # Legacy: pattern without AuthSessionName - match based on Options only
+                # Pattern without AuthSessionName: match based on Options only
                 if ($null -eq $Options -or $Options.Count -eq 0) {
                     continue  # No options to match
                 }
@@ -344,17 +344,17 @@ function New-IdleAuthSessionBroker {
                 }
                 
                 if ($matches) {
-                    $legacyMatches += $entry
+                    $optionsOnlyMatches += $entry
                 }
             }
         }
 
-        # Prioritize AuthSessionName-based matches over legacy matches
+        # Prioritize AuthSessionName-based matches over options-only matches
         $matchingEntries = @()
         if (@($authSessionNameMatches).Count -gt 0) {
             $matchingEntries = @($authSessionNameMatches)
         } else {
-            $matchingEntries = @($legacyMatches)
+            $matchingEntries = @($optionsOnlyMatches)
         }
 
         # Return first match if exactly one found

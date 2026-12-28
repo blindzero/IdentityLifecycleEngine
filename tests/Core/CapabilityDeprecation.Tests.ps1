@@ -12,15 +12,28 @@ BeforeAll {
 }
 
 Describe 'Capability Deprecation and Migration' {
-    Context 'IdLE.Mailbox.Read deprecation' {
-        It 'Maps deprecated IdLE.Mailbox.Read to IdLE.Mailbox.Info.Read with warning' {
+    Context 'Mapping of a deprecated capability' {
+        BeforeAll {
+            # Test-only mapping: 1.0 ships without deprecated capabilities, but 1.x needs the mechanism.
+            InModuleScope 'IdLE.Core' {
+                (Get-IdleReservedNamespaces).Capability.Deprecated['IdLE.Test.Mailbox.Read'] = 'IdLE.Mailbox.Info.Read'
+            }
+        }
+
+        AfterAll {
+            InModuleScope 'IdLE.Core' {
+                (Get-IdleReservedNamespaces).Capability.Deprecated.Remove('IdLE.Test.Mailbox.Read')
+            }
+        }
+
+        It 'Maps the deprecated capability to its replacement with a warning' {
             # Create a mock provider that advertises the old capability
             $mockProvider = [PSCustomObject]@{
                 PSTypeName = 'IdLE.MockProvider'
             }
             $mockProvider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value {
                 return @(
-                    'IdLE.Mailbox.Read'
+                    'IdLE.Test.Mailbox.Read'
                     'IdLE.Mailbox.Type.Ensure'
                     'IdLE.Mailbox.OutOfOffice.Ensure'
                 )
@@ -58,7 +71,7 @@ Describe 'Capability Deprecation and Migration' {
 
             # Assert deprecation warning was emitted
             $warnings | Should -Not -BeNullOrEmpty
-            ($warnings | Out-String) | Should -Match "DEPRECATED.*IdLE\.Mailbox\.Read.*IdLE\.Mailbox\.Info\.Read" -Because "Should emit deprecation warning for IdLE.Mailbox.Read"
+            ($warnings | Out-String) | Should -Match "DEPRECATED.*IdLE\.Test\.Mailbox\.Read.*IdLE\.Mailbox\.Info\.Read" -Because 'a deprecated capability must emit a warning'
         }
 
         It 'New capability IdLE.Mailbox.Info.Read does not emit warning' {

@@ -106,9 +106,6 @@ Ensure out-of-office / automatic replies configuration matches desired state.
 #### `IdLE.Mailbox.Permissions.Ensure`
 Ensure mailbox delegate permissions (e.g., FullAccess, SendAs, SendOnBehalf) match desired state.
 
-> Compatibility note: `IdLE.Mailbox.Read` is a deprecated alias of `IdLE.Mailbox.Info.Read`. It is still accepted
-> (with a warning) and mapped to `IdLE.Mailbox.Info.Read`.
-
 ### Directory synchronization
 
 #### `IdLE.DirectorySync.Status`
