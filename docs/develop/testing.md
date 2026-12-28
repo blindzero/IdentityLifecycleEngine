@@ -68,6 +68,7 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 | Provider-specific behavior (identity lookup, attributes, permissions) | `Providers/` | step tests |
 | Requests of an adapter and its handling of errors | `Providers/`, real adapter with a stub for the external command | provider tests with a mock adapter |
 | Manifests, exported commands, bundle content | `Packaging/` | all other tests |
+| Behavior of the real `ActiveDirectory` cmdlets | `Integration/` | provider tests with stubs |
 
 - Use `-ForEach` tables for variants of the same rule.
 - Test error messages by their code or key words, not by the full text.
@@ -78,6 +79,23 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 systems. Tests can replace the external command, but they do not show how the real system behaves. This is a known gap, and
 no release check closes it. Test changes to an adapter by hand against a test environment. The live validation for 1.0 is
 tracked in [#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
+
+## Integration tests
+
+`tests/Integration` runs the Active Directory provider with the real `ActiveDirectory` module against AD LDS, a
+lightweight directory service of Windows Server. The workflow `integration.yml` sets it up on a GitHub-hosted runner, on
+every push to `main` and on demand. It is not a check of pull requests, so look at the result after you merge a change to
+the provider.
+
+The normal test run does not include these tests. To run them locally, you need a Windows Server that you can throw away:
+
+```powershell
+$env:IDLE_TEST_AD_SERVER = ./tests/Integration/Start-IdleAdLds.ps1
+./tools/Invoke-IdlePesterTests.ps1 -Integration
+```
+
+AD LDS is not a domain controller. Not covered: lookup by `sAMAccountName`, "change password at next logon", password
+policies of the domain and primary groups.
 
 ## Provider contract tests
 

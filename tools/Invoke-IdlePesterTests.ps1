@@ -15,6 +15,9 @@ The script ensures Pester is available and imports it before running tests.
 .PARAMETER TestPath
 Path to the tests folder. Defaults to 'tests' relative to the repository root.
 
+.PARAMETER Integration
+Runs only the integration tests (*.IntegrationTests.ps1). They need a prepared system, see docs/develop/testing.md.
+
 .PARAMETER CI
 Enables CI mode:
 - Writes JUnitXml test results to -TestResultsPath
@@ -59,6 +62,9 @@ param(
     [Parameter()]
     [ValidateNotNullOrEmpty()]
     [string] $TestPath = 'tests',
+
+    [Parameter()]
+    [switch] $Integration,
 
     [Parameter()]
     [switch] $CI,
@@ -210,6 +216,9 @@ Initialize-Pester -RequiredVersion $PesterVersion
 $config = New-PesterConfiguration
 $config.Run.Path = $resolvedTestPath
 $config.Run.Exit = $true
+if ($Integration) {
+    $config.Run.TestExtension = '.IntegrationTests.ps1'
+}
 $config.Output.Verbosity = 'Detailed'
 
 if ($emitTestResults -and $resolvedTestResultsPath) {
