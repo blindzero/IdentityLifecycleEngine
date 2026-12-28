@@ -60,7 +60,7 @@ function Export-IdlePlanObject {
 
     begin {
         # Keep JSON output stable and review-friendly.
-        # Depth must be sufficient for nested step inputs/expectedState.
+        # Depth must be sufficient for nested step inputs and conditions.
         $jsonDepth = 20
 
         # Prefer UTF-8 without BOM for deterministic artifacts across platforms.
