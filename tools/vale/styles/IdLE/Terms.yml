@@ -10,7 +10,7 @@ swap:
   'lifecycle ?request': request
   'steptypes?': step type
   'provider names?': provider alias
-  '(?:external|endpoint) systems?': target system
+  '(?:external systems?|endpoints?(?: systems?)?)': target system
   'template substitutions?': template
   'quickstart': quick start
   'PowerShell (?:Core|7\.x)': PowerShell 7
