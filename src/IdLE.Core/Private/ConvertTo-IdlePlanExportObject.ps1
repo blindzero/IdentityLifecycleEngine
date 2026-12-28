@@ -323,11 +323,13 @@ function ConvertTo-IdlePlanExportObject {
     }
 
     # ---- Provider sources (provenance) --------------------------------------
-    # Ordered by alias (as recorded at planning time); provider configuration is never exported.
+    # Ordered by alias (ordinal, so that the culture of the host does not matter); provider configuration is never exported.
     $rawProviderSources = Get-FirstPropertyValue -Object $Plan -Names @('ProviderSources')
     $providerList = @()
     if ($rawProviderSources -is [System.Collections.IDictionary]) {
-        foreach ($alias in $rawProviderSources.Keys) {
+        $aliases = [string[]]@($rawProviderSources.PSBase.Keys)
+        [System.Array]::Sort($aliases, [System.StringComparer]::Ordinal)
+        foreach ($alias in $aliases) {
             $providerMap = New-OrderedMap
             $providerMap.alias = [string]$alias
             $sourceMap = ConvertTo-IdleSourceExportMap -Source $rawProviderSources[$alias]

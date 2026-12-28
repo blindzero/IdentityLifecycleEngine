@@ -262,6 +262,15 @@ Describe 'Export-IdlePlan' {
             $export.plan.steps[0].provider | Should -Be 'Directory'
         }
 
+        It 'orders providers by the ordinal value of the alias' {
+            $source = @{ Module = 'M'; Version = '1.0.0' }
+            $genericPlan = [pscustomobject]@{ Id = 'p1'; ProviderSources = [ordered]@{ b = $source; a = $source; B2 = $source; 'A-1' = $source } }
+
+            $export = Export-IdlePlan -Plan $genericPlan | ConvertFrom-Json
+
+            $export.plan.providers.alias | Should -BeExactly @('A-1', 'B2', 'a', 'b')
+        }
+
         It 'produces identical JSON in different processes' {
             # Hashtable enumeration order is random per process, so this cannot be tested in one process.
             $manifest = Get-IdleModuleManifestPath
