@@ -76,9 +76,10 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 - Start a new process (`Invoke-IdleIsolatedPwsh`) only if the test needs a clean session.
 
 **Coverage** shows where tests are missing. It is not a target. The provider adapters (`New-Idle*Adapter.ps1`) call real
-systems. Tests can replace the external command, but they do not show how the real system behaves. This is a known gap, and
-no release check closes it. Test changes to an adapter by hand against a test environment. The live validation for 1.0 is
-tracked in [#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
+systems. Tests can replace the external command, but they do not show how the real system behaves. For Active Directory,
+the integration tests cover this in part. For the other providers it is a known gap: test changes to their adapters by hand
+against a test environment. The live validation for 1.0 is tracked in
+[#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
 
 ## Integration tests
 
