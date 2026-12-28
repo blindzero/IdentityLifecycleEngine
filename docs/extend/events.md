@@ -157,7 +157,7 @@ Rules:
 
 #### Provider events
 
-Providers emit events only when the host passes an event sink to the provider.
+The engine passes the event sink of the run to every provider that has a property `EventSink`.
 
 | Type | Level | Data |
 | --- | --- | --- |

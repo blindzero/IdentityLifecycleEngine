@@ -260,6 +260,8 @@ function New-IdleADIdentityProvider {
         Name        = 'ADIdentityProvider'
         Adapter     = $Adapter
         AllowDelete = [bool]$AllowDelete
+        # The engine sets this property for each run. Without it, the provider writes no events.
+        EventSink   = $null
         PasswordGenerationFallbackMinLength = $PasswordGenerationFallbackMinLength
         PasswordGenerationRequireUpper = $PasswordGenerationRequireUpper
         PasswordGenerationRequireLower = $PasswordGenerationRequireLower
@@ -464,12 +466,12 @@ function New-IdleADIdentityProvider {
         $user = $adapter.NewUser($IdentityKey, $Attributes, $enabled)
 
         # Emit observability event
-        if ($this.PSObject.Properties.Name -contains 'EventSink' -and $null -ne $this.EventSink) {
+        if ($null -ne $this.EventSink) {
             $eventData = @{
                 IdentityKey = $IdentityKey
                 Requested   = $validationResult.Requested
             }
-            $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributesRequested', 'Attributes requested during identity creation', 'CreateIdentity', $eventData)
+            $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributesRequested', 'Attributes requested during identity creation', 'CreateIdentity', $eventData)
         }
 
         # Build result with optional password generation info
@@ -626,14 +628,14 @@ function New-IdleADIdentityProvider {
                 $changed = $true
 
                 # Emit observability event
-                if ($this.PSObject.Properties.Name -contains 'EventSink' -and $null -ne $this.EventSink) {
+                if ($null -ne $this.EventSink) {
                     $eventData = @{
                         IdentityKey  = $IdentityKey
                         AttributeName = $Name
                         OldValue     = $currentValue
                         NewValue     = $Value
                     }
-                    $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributeChanged', "Attribute '$Name' changed", 'EnsureAttribute', $eventData)
+                    $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributeChanged', "Attribute '$Name' changed", 'EnsureAttribute', $eventData)
                 }
             }
         }
