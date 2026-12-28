@@ -66,7 +66,7 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 | Behavior of a step (what it calls, `Changed`, events) and rules that only this step has | `Steps/` | provider tests |
 | Common provider behavior | `ProviderContracts/` | provider tests |
 | Provider-specific behavior (identity lookup, attributes, permissions) | `Providers/` | step tests |
-| Requests of the Entra ID adapter and handling of Graph errors | `Providers/EntraIDAdapter.FakeGraph.Tests.ps1` | provider tests with a mock adapter |
+| Requests of an adapter and its handling of errors | `Providers/`, real adapter with a stub for the external command | provider tests with a mock adapter |
 | Manifests, exported commands, bundle content | `Packaging/` | all other tests |
 
 - Use `-ForEach` tables for variants of the same rule.
@@ -74,12 +74,9 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 - Do not wait in real time. Mock `Start-Sleep`.
 - Start a new process (`Invoke-IdleIsolatedPwsh`) only if the test needs a clean session.
 
-The Entra ID tests start a fake Microsoft Graph server on localhost (`Providers/_testHelpers.FakeGraph.ps1`). It checks the
-requests that the real adapter sends, and can simulate errors. If the adapter sends a new request, add it to the server.
-
-**Coverage** shows where tests are missing. It is not a target. The adapters for Active Directory and Exchange Online call
-real cmdlets, so automated tests cover only small parts of them. The fake Graph server also does not prove how the real
-Microsoft Graph responds. Test changes to an adapter by hand against a test environment. The live validation for 1.0 is tracked in
+**Coverage** shows where tests are missing. It is not a target. The provider adapters (`New-Idle*Adapter.ps1`) call real
+systems. Tests can replace the external command, but they do not show how the real system behaves. This is a known gap, and no release check closes it. Test
+changes to an adapter by hand against a test environment. The live validation for 1.0 is tracked in
 [#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
 
 ## Provider contract tests
