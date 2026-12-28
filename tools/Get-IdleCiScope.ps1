@@ -72,6 +72,8 @@ $testedMarkdown = @(
     'docs/use/quickstart.md'
     'examples/README.md'
     'LICENSE.md'
+    'tests/Live/README.md'
+    'tests/Live/results-template.md'
 )
 
 $referencePrefixes = @('src/', 'tools/', 'docs/reference/')

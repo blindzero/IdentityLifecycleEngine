@@ -225,6 +225,8 @@ Use this when you want a GitHub-only preview build.
    - Run the local publish test
    - Skip PowerShell Gallery publishing
 
+For a release candidate, run the live tests in `tests/Live/` and record the results in the release issue.
+
 If you need another preview, repeat with `preview.2`, etc. (no version bump required as long as base version stays the same).
 
 ## Cut a stable release (GitHub Release + optional PSGallery publish)

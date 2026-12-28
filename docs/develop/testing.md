@@ -16,6 +16,7 @@ Tests are organized by domain under `tests/`:
 - **`tests/Providers/`** — Provider implementations (AD, EntraID, ExchangeOnline, Mock, DirectorySync)
 - **`tests/Packaging/`** — Module manifests, public API surface, release artifacts
 - **`tests/Examples/`** — Workflow samples and demo smoke tests
+- **`tests/Live/`** — Workflows, runner and results template for manual live tests of a release candidate (never executed in CI)
 - **`tests/fixtures/`** — Test data and workflow definitions for tests
 - **`tests/_testHelpers.ps1`** — Shared test infrastructure (single entry point for all tests)
 
