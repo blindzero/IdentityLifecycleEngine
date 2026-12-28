@@ -15,7 +15,7 @@ import ExoLeaverMailboxOffboarding from '@site/../examples/workflows/templates/e
 | **Provider name** | `ExchangeOnlineProvider` |
 | **Module** | `IdLE.Provider.ExchangeOnline` |
 | **Provider role** | Messaging |
-| **Targets** | Exchange Online via `ExchangeOnlineManagement` v3+ (PowerShell 7+) |
+| **Targets** | Exchange Online via `ExchangeOnlineManagement` v3.1.0 or later (PowerShell 7+) |
 | **Status** | Built-in |
 | **PowerShell** | PowerShell 7+ |
 
@@ -43,11 +43,11 @@ import ExoLeaverMailboxOffboarding from '@site/../examples/workflows/templates/e
 
 ### Requirements
 
-- **Module:** `ExchangeOnlineManagement` v3.0+ installed on the execution host
+- **Module:** `ExchangeOnlineManagement` v3.1.0 or later installed on the execution host
 - **Session:** An Exchange Online session must be established **before** IdLE runs (call `Connect-ExchangeOnline` in your host/runtime)
 - **Permissions:** The session identity must have rights for the mailbox operations you intend to run
 
-> **PowerShell 7+ compatibility:** `ExchangeOnlineManagement` v3.0+ supports PowerShell 7+ on Windows, macOS, and Linux via REST-based cmdlets.
+> **PowerShell 7+ compatibility:** `ExchangeOnlineManagement` supports PowerShell 7+ on Windows, macOS, and Linux via REST-based cmdlets.
 
 ### Install (PowerShell Gallery)
 
@@ -229,7 +229,7 @@ Each entry requires `AssignedUser` (UPN/SMTP), `Right`, and `Ensure` (`Present` 
 ### Common problems
 
 - **`ExchangeOnlineManagement` module not installed**
-  → Install it: `Install-Module ExchangeOnlineManagement -Scope CurrentUser`
+  → Install it: `Install-Module ExchangeOnlineManagement -MinimumVersion 3.1.0 -Scope CurrentUser`
 
 - **Provider warns "No active Exchange Online session"**
   → `Connect-ExchangeOnline` was not called before creating the provider.
@@ -242,7 +242,7 @@ Each entry requires `AssignedUser` (UPN/SMTP), `Right`, and `Ensure` (`Present` 
   → No active Exchange Online session. Call `Connect-ExchangeOnline` before using the provider.
 
 - **`Connect-ExchangeOnline` fails when Microsoft Graph or Az modules are loaded in the same session**
-  → These modules can load different versions of the same assemblies. Get a token first and connect with `-AccessToken` (see [Token requirements](#token-requirements-delegated-access)). This parameter needs `ExchangeOnlineManagement` v3.1.0 or later.
+  → These modules can load different versions of the same assemblies. Get a token first and connect with `-AccessToken` (see [Token requirements](#token-requirements-delegated-access)).
 
 - **`Unauthorized` / 401 when using `-AccessToken`**
   → Token is not scoped for Exchange Online. Ensure you requested scopes for `https://outlook.office365.com/.default`, not `https://graph.microsoft.com/.default`.
