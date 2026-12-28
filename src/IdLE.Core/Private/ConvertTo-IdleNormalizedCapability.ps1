@@ -7,7 +7,7 @@ function ConvertTo-IdleNormalizedCapability {
 
     .DESCRIPTION
     Handles capability ID migrations and deprecation warnings during planning.
-    Pre-1.0 deprecated capability IDs are mapped to their replacements and emit a warning.
+    Deprecated capability IDs are mapped to their replacements and emit a warning.
 
     .PARAMETER Capability
     The raw capability identifier to normalize.

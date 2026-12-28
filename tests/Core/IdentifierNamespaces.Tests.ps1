@@ -50,7 +50,7 @@ Describe 'Identifier namespaces' {
             @{ Kind = 'StepType'; Identifier = 'Contoso.IdLE.Hr.SyncManager'; FirstParty = $false; Expected = 'InvalidExtensionNamespace' }
             @{ Kind = 'StepType'; Identifier = 'EnsureMailbox'; FirstParty = $false; Expected = 'InvalidExtensionNamespace' }
             @{ Kind = 'Capability'; Identifier = 'IdLE.Identity.Read'; FirstParty = $false; Expected = $null }
-            @{ Kind = 'Capability'; Identifier = 'IdLE.Mailbox.Read'; FirstParty = $false; Expected = $null }
+            @{ Kind = 'Capability'; Identifier = 'IdLE.Mailbox.Read'; FirstParty = $false; Expected = 'UnknownCapability' }
             @{ Kind = 'Capability'; Identifier = 'IdLE.Hr.Manager.Read'; FirstParty = $false; Expected = 'UnknownCapability' }
             @{ Kind = 'Capability'; Identifier = 'Contoso.IdLE.Hr.Manager.Read'; FirstParty = $false; Expected = $null }
             @{ Kind = 'Capability'; Identifier = 'Contoso.IdLE.Read'; FirstParty = $false; Expected = 'InvalidExtensionNamespace' }

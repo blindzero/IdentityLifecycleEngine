@@ -48,9 +48,8 @@
         )
 
         # Deprecated capability -> replacement. Accepted with a warning and mapped to the replacement.
-        Deprecated       = @{
-            'IdLE.Mailbox.Read' = 'IdLE.Mailbox.Info.Read'
-        }
+        # Renamed capabilities stay here for all 1.x versions (see docs/develop/releases.md).
+        Deprecated       = @{}
     }
 
     # Event types: first-party 'IdLE.<Area>.<Event>', extensions '<Owner>.IdLE.<Area>.<Event>' (by convention).
