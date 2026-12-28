@@ -248,7 +248,9 @@ function New-IdleEntraIDIdentityProvider {
             throw "Identity with UPN/mail '$IdentityKey' not found."
         }
 
-        throw "Identity key '$IdentityKey' is not in a recognized format (objectId GUID, UPN, or mail)."
+        $ex = [System.ArgumentException]::new("Identity key '$IdentityKey' is not in a recognized format (objectId GUID, UPN, or mail).")
+        $ex.Data['IdLE.EntraID.ErrorKind'] = 'UnknownKeyFormat'
+        throw $ex
     }
 
     $resolveGroup = {
@@ -468,7 +470,11 @@ function New-IdleEntraIDIdentityProvider {
             }
         }
         catch {
-            # Identity does not exist, proceed with creation
+            # Continue only if the identity does not exist, or if the key cannot be looked up (the UPN then comes from the
+            # attributes). After any other error, it is not known whether the identity exists.
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -notin @('NotFound', 'UnknownKeyFormat')) {
+                throw
+            }
             Write-Verbose "Identity '$IdentityKey' does not exist, proceeding with creation"
         }
 
@@ -611,7 +617,7 @@ function New-IdleEntraIDIdentityProvider {
         }
         catch {
             # Idempotency: if not found, treat as success
-            if ($_.Exception.Message -match '404|not found|does not exist') {
+            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'NotFound') {
                 return [pscustomobject]@{
                     PSTypeName  = 'IdLE.ProviderResult'
                     Operation   = 'DeleteIdentity'
@@ -668,10 +674,25 @@ function New-IdleEntraIDIdentityProvider {
         elseif ($user.PSObject.Properties.Name -contains $graphPropertyName) {
             $currentValue = $user.$graphPropertyName
         }
+        elseif ($this.Adapter.PSObject.Methods.Name -contains 'GetUserProperty') {
+            # The lookup reads only common properties. Without the current value, clearing would look like "no change".
+            $currentValue = $this.Adapter.GetUserProperty($user.id, $graphPropertyName, $accessToken)
+        }
+
+        $isEqual = if ($currentValue -is [System.Collections.ICollection] -or $Value -is [System.Collections.ICollection]) {
+            # With a list on the left side, -eq filters the list. Graph returns an empty list for "no value".
+            $currentList, $desiredList = foreach ($list in $currentValue, $Value) {
+                ConvertTo-Json -InputObject @($list | Where-Object { $null -ne $_ }) -Depth 10 -Compress
+            }
+            $currentList -ceq $desiredList
+        }
+        else {
+            # Use loose comparison for idempotency (handles type coercion)
+            $currentValue -eq $Value
+        }
 
         $changed = $false
-        # Use loose comparison for idempotency (handles type coercion)
-        if (-not ($currentValue -eq $Value)) {
+        if (-not $isEqual) {
             $payload = @{
                 $graphPropertyName = $Value
             }

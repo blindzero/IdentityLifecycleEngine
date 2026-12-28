@@ -66,6 +66,7 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 | Behavior of a step (what it calls, `Changed`, events) and rules that only this step has | `Steps/` | provider tests |
 | Common provider behavior | `ProviderContracts/` | provider tests |
 | Provider-specific behavior (identity lookup, attributes, permissions) | `Providers/` | step tests |
+| Requests of an adapter and its handling of errors | `Providers/`, real adapter with a stub for the external command | provider tests with a mock adapter |
 | Manifests, exported commands, bundle content | `Packaging/` | all other tests |
 
 - Use `-ForEach` tables for variants of the same rule.
@@ -74,9 +75,9 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 - Start a new process (`Invoke-IdleIsolatedPwsh`) only if the test needs a clean session.
 
 **Coverage** shows where tests are missing. It is not a target. The provider adapters (`New-Idle*Adapter.ps1`) call real
-systems, so automated tests cover only small parts of them. This is a known gap, and no release check closes it. Test
-changes to an adapter by hand against a test environment. The live validation for 1.0 is tracked in
-[#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
+systems. Tests can replace the external command, but they do not show how the real system behaves. This is a known gap, and
+no release check closes it. Test changes to an adapter by hand against a test environment. The live validation for 1.0 is
+tracked in [#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
 
 ## Provider contract tests
 
