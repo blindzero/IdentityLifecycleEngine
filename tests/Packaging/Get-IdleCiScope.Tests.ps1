@@ -23,6 +23,7 @@ Describe 'Get-IdleCiScope.ps1' {
             @{ File = 'website/src/pages/index.js'; Code = $false; Reference = $false; Site = $true }
             @{ File = 'examples/workflows/templates/ad-joiner.psd1'; Code = $true; Reference = $false; Site = $true }
             @{ File = 'examples/workflows/mock/joiner-minimal.psd1'; Code = $true; Reference = $false; Site = $false }
+            @{ File = 'examples/README.md'; Code = $true; Reference = $false; Site = $false }
             @{ File = 'README.md'; Code = $false; Reference = $false; Site = $false }
             @{ File = '.github/dependabot.yml'; Code = $true; Reference = $false; Site = $false }
             @{ File = '.github/workflows/release.yml'; Code = $true; Reference = $true; Site = $true }
@@ -64,7 +65,7 @@ Describe 'Get-IdleCiScope.ps1' {
         }
 
         It 'knows only tested documentation files that exist' {
-            foreach ($file in 'docs/extend/events.md', 'docs/reference/capabilities.md') {
+            foreach ($file in 'docs/extend/events.md', 'docs/reference/capabilities.md', 'examples/README.md') {
                 Join-Path $script:RepoRoot $file | Should -Exist
             }
         }
