@@ -1754,6 +1754,31 @@ Describe 'AD identity provider' {
                 Get-IdleADAttributeLDAPField -AttributeName 'Unknown' | Should -BeNullOrEmpty
             }
         }
+
+        It 'clears the same attribute that Set-ADUser -Country writes (regression)' {
+            InModuleScope 'IdLE.Provider.AD' {
+                # Stub for the ActiveDirectory cmdlet, which is not available in CI.
+                $script:SetADUserCalls = [System.Collections.Generic.List[hashtable]]::new()
+                function script:Set-ADUser {
+                    param($Identity, $Country, $Clear, $ErrorAction)
+                    $null = $Identity, $Country, $Clear, $ErrorAction
+                    $script:SetADUserCalls.Add($PSBoundParameters)
+                }
+
+                try {
+                    $adapter = New-IdleADAdapter
+                    $adapter.SetUser('CN=User', 'Country', 'DE', $null)
+                    $adapter.SetUser('CN=User', 'Country', $null, 'DE')
+
+                    $script:SetADUserCalls[0]['Country'] | Should -Be 'DE'
+                    $script:SetADUserCalls[1]['Clear'] | Should -BeExactly 'c'
+                }
+                finally {
+                    Remove-Item -Path 'Function:\Set-ADUser'
+                    Remove-Variable -Name SetADUserCalls -Scope Script
+                }
+            }
+        }
     }
 
     Context 'Password generation and controlled output' {

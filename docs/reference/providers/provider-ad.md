@@ -221,6 +221,10 @@ $provider = New-IdleADIdentityProvider -AllowDelete
 
 > **Note:** Keys in `OtherAttributes` must be valid **LDAP attribute names** (e.g. `mobile`, `telephoneNumber`, `extensionAttribute1`), not PowerShell parameter names. Setting a key to `$null` clears that LDAP attribute.
 
+> **Country:** `Country` is the two-letter country code (LDAP attribute `c`, for example `DE`). Active Directory stores the
+> country name (`co`) and the numeric code (`countryCode`) in separate attributes. Set them with `OtherAttributes` if you
+> need them.
+
 ## Examples
 
 These are the canonical, **doc-embed friendly** templates for AD.

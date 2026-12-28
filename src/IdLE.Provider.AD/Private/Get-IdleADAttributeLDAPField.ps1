@@ -70,7 +70,7 @@ function Get-IdleADAttributeLDAPField {
         City                     = 'l'                   # RFC 4519 section 2.16 (localityName)
         State                    = 'st'                  # RFC 4519 section 2.33 (stateOrProvinceName)
         PostalCode               = 'postalCode'          # RFC 4519 section 2.23
-        Country                  = 'co'                  # RFC 2256 section 5.4 (full country name)
+        Country                  = 'c'                   # RFC 4519 section 2.2 (two-letter code; 'co' is the separate country name)
         POBox                    = 'postOfficeBox'       # RFC 4519 section 2.25
 
         # Web / Profile Attributes
