@@ -72,16 +72,8 @@ path does not exist if no entry has the key. For an empty list, the result is an
 An error in a `Condition` stops the planning. For a `Precondition`, see
 [Preconditions that cannot be evaluated](./preconditions.md#preconditions-that-cannot-be-evaluated).
 
-An optional value needs `Exists` before the operator, in the same `All` group:
-
-```powershell
-Condition = @{
-  All = @(
-    @{ Exists = 'Request.Intent.Region' }
-    @{ NotEquals = @{ Path = 'Request.Intent.Region'; Value = 'US' } }
-  )
-}
-```
+A path that does not exist causes no error if an `Exists` for this path comes first in the same `All` group. The group
+stops at the first false node. The [example](#example) shows this.
 
 ## Steps that are not applicable
 
@@ -101,7 +93,7 @@ exist. Planning still checks the step type, the `Precondition` and the capabilit
 
 ## Example
 
-The second step runs only for requests with a manager, and not for external persons.
+The second step runs only for requests with a manager, and not if the manager is an external person.
 
 ```powershell
 @{
@@ -120,7 +112,7 @@ The second step runs only for requests with a manager, and not for external pers
       Condition = @{
         All = @(
           @{ Exists = 'Request.Intent.Manager' }
-          @{ None = @( @{ Like = @{ Path = 'Request.Intent.DisplayName'; Pattern = '* (External)' } } ) }
+          @{ None = @( @{ Like = @{ Path = 'Request.Intent.Manager'; Pattern = 'ext-*' } } ) }
         )
       }
       With      = @{ Message = 'New employee for {{Request.Intent.Manager}}' }

@@ -60,25 +60,10 @@ Describe 'docs/use/workflows/conditions.md' {
         $plan.Steps[0].Status | Should -Be $script:ExpectedStatus[$Name]
     }
 
-    It 'the example for optional values plans with Intent.Region = <Region>' -ForEach @(
-        @{ Region = 'EU'; Status = 'Planned' }
-        @{ Region = 'US'; Status = 'NotApplicable' }
-        @{ Region = $null; Status = 'NotApplicable' }
-    ) {
-        $condition = @($script:Examples | Where-Object { $_.StartsWith('Condition = ') })
-        $condition.Count | Should -Be 1
-        $intent = if ($null -eq $Region) { @{} } else { @{ Region = $Region } }
-
-        $workflow = New-ConditionWorkflow -Condition ($condition[0] -replace '^Condition = ', '')
-        $plan = New-IdlePlan -WorkflowPath $workflow -Request (New-IdleRequest -LifecycleEvent 'Joiner' -Intent $intent)
-
-        $plan.Steps[0].Status | Should -Be $Status
-    }
-
     It 'the complete example gives <Status> for <Case>' -ForEach @(
-        @{ Case = 'an employee with a manager'; Intent = @{ DisplayName = 'Max Power'; Manager = 'anna' }; Status = 'Planned' }
-        @{ Case = 'an external person'; Intent = @{ DisplayName = 'Max Power (External)'; Manager = 'anna' }; Status = 'NotApplicable' }
-        @{ Case = 'a request without a manager'; Intent = @{ DisplayName = 'Max Power' }; Status = 'NotApplicable' }
+        @{ Case = 'a manager'; Intent = @{ Manager = 'anna' }; Status = 'Planned' }
+        @{ Case = 'an external manager'; Intent = @{ Manager = 'ext-anna' }; Status = 'NotApplicable' }
+        @{ Case = 'no manager'; Intent = @{}; Status = 'NotApplicable' }
     ) {
         $workflow = @($script:Examples | Where-Object { $_.StartsWith('@{') })
         $workflow.Count | Should -Be 1
