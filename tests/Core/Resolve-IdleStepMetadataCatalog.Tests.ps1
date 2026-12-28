@@ -26,7 +26,7 @@ Describe 'Resolve-IdleStepMetadataCatalog - step pack catalog ownership' {
             } -Force
 
             $providers = @{
-                IdentityProvider = $provider
+                Identity = $provider
             }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
@@ -95,7 +95,7 @@ Describe 'Resolve-IdleStepMetadataCatalog - step pack catalog ownership' {
             } -Force
 
             $providers = @{
-                IdentityProvider = $provider
+                Identity = $provider
                 StepMetadata     = @{
                     'IdLE.Step.DisableIdentity' = @{
                         RequiredCapabilities = @('Custom.IdLE.Capability.Override')
@@ -232,7 +232,7 @@ Describe 'Resolve-IdleStepMetadataCatalog - step pack WithSchema' {
                 return @('IdLE.Identity.Disable')
             } -Force
 
-            $providers = @{ IdentityProvider = $provider }
+            $providers = @{ Identity = $provider }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
             $plan | Should -Not -BeNullOrEmpty
@@ -247,7 +247,7 @@ Describe 'Resolve-IdleStepMetadataCatalog - step pack WithSchema' {
                 return @('IdLE.Identity.Disable')
             } -Force
 
-            $providers = @{ IdentityProvider = $provider }
+            $providers = @{ Identity = $provider }
 
             $wfPath = Join-Path $script:FixturesPath 'withschema-disable-unknown-key.psd1'
             try {
@@ -269,7 +269,7 @@ Describe 'Resolve-IdleStepMetadataCatalog - step pack WithSchema' {
                 return @('IdLE.Identity.Disable')
             } -Force
 
-            $providers = @{ IdentityProvider = $provider }
+            $providers = @{ Identity = $provider }
 
             $wfPath = Join-Path $script:FixturesPath 'withschema-disable-missing-key.psd1'
             try {
@@ -291,7 +291,7 @@ Describe 'Resolve-IdleStepMetadataCatalog - step pack WithSchema' {
                 return @('IdLE.Identity.Disable')
             } -Force
 
-            $providers = @{ IdentityProvider = $provider }
+            $providers = @{ Identity = $provider }
 
             $wfPath = Join-Path $script:FixturesPath 'withschema-disable-case-insensitive.psd1'
             { New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers } | Should -Not -Throw
@@ -335,7 +335,7 @@ Describe 'New-IdlePlan - step metadata catalog integration' {
             } -Force
 
             $providers = @{
-                IdentityProvider = $provider
+                Identity = $provider
             }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
@@ -377,7 +377,7 @@ Describe 'New-IdlePlan - step metadata catalog integration' {
             } -Force
 
             $providers = @{
-                IdentityProvider = $provider
+                Identity = $provider
             }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
@@ -405,7 +405,7 @@ Describe 'New-IdlePlan - step metadata catalog integration' {
                 return @('IdLE.Entitlement.List', 'IdLE.Entitlement.Grant', 'IdLE.Entitlement.Revoke')
             } -Force
 
-            $providers = @{ Entitlement = $provider }
+            $providers = @{ Identity = $provider }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
 

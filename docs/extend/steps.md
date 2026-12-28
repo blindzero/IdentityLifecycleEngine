@@ -263,7 +263,7 @@ Error messages start with the code, followed by the step name, the step type and
 | `LegacyStepHandler` | Handler has no `-With` parameter (pre-1.0 contract). | Before the first attempt |
 | `InvalidStepHandlerSignature` | `-Provider` declared without metadata `Provider`, or vice versa. | Before the first attempt |
 | `StateReferenceUnresolved` | A `With` State placeholder resolves to `$null` (producer did not run or did not return the value). | Before the first attempt |
-| `ProviderNotSupplied` | Resolved alias not in `Providers`. | Execution (hosts may pass providers only to `Invoke-IdlePlan`) |
+| `ProviderNotSupplied` | Resolved alias not in `Providers`. | Execution. For steps that require capabilities, planning already reports it. |
 | `ProviderMethodNotImplemented` | `Invoke` of a method the provider does not implement. | Execution |
 | `InvalidStepHandlerResult` | Result is not `$null` / hashtable, has unknown keys, the handler leaked pipeline output, or `State` does not match the `StateSchema`. | Execution |
 
