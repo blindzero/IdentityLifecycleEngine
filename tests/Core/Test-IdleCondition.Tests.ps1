@@ -827,5 +827,97 @@ Describe 'Condition DSL (schema + evaluator)' {
                 (Test-IdleCondition -Condition $condition -Context $context) | Should -BeTrue
             }
         }
+
+        Context 'Lists with zero, one and more entries' {
+            It '<Operator> with <Ids.Count> entries returns <Expected>' -ForEach @(
+                @{ Operator = 'Contains'; Ids = @(); Expected = $false }
+                @{ Operator = 'Contains'; Ids = @('a'); Expected = $true }
+                @{ Operator = 'Contains'; Ids = @('b'); Expected = $false }
+                @{ Operator = 'Contains'; Ids = @('b', 'a'); Expected = $true }
+                @{ Operator = 'NotContains'; Ids = @(); Expected = $true }
+                @{ Operator = 'NotContains'; Ids = @('a'); Expected = $false }
+                @{ Operator = 'NotContains'; Ids = @('b'); Expected = $true }
+                @{ Operator = 'NotContains'; Ids = @('b', 'a'); Expected = $false }
+                @{ Operator = 'Like'; Ids = @(); Expected = $false }
+                @{ Operator = 'Like'; Ids = @('a'); Expected = $true }
+                @{ Operator = 'Like'; Ids = @('b', 'a'); Expected = $true }
+                @{ Operator = 'NotLike'; Ids = @(); Expected = $true }
+                @{ Operator = 'NotLike'; Ids = @('a'); Expected = $false }
+                @{ Operator = 'NotLike'; Ids = @('b', 'a'); Expected = $false }
+                @{ Operator = 'Equals'; Ids = @(); Expected = $false }
+                @{ Operator = 'Equals'; Ids = @('a'); Expected = $true }
+                @{ Operator = 'NotEquals'; Ids = @(); Expected = $true }
+                @{ Operator = 'NotEquals'; Ids = @('a'); Expected = $false }
+                @{ Operator = 'In'; Ids = @(); Expected = $false }
+                @{ Operator = 'In'; Ids = @('a'); Expected = $true }
+                @{ Operator = 'Exists'; Ids = @(); Expected = $false }
+                @{ Operator = 'Exists'; Ids = @('a'); Expected = $true }
+                @{ Operator = 'Exists'; Ids = @('a', 'b'); Expected = $true }
+            ) {
+                $valueKey = switch ($Operator) { 'In' { 'Values' } { $_ -in 'Like', 'NotLike' } { 'Pattern' } default { 'Value' } }
+                $operand = @{ Path = 'Request.Context.Entitlements.Id' }
+                if ($Operator -ne 'Exists') { $operand[$valueKey] = 'a' }
+
+                # Entries are hashtables or objects, depending on who wrote the context.
+                $asHashtables = @{ Request = @{ Context = @{ Entitlements = @($Ids | ForEach-Object { @{ Id = $_ } }) } } }
+                $asObjects = @{ Request = @{ Context = @{ Entitlements = @($Ids | ForEach-Object { [pscustomobject]@{ Id = $_ } }) } } }
+
+                Test-IdleCondition -Condition @{ $Operator = $operand } -Context $asHashtables | Should -Be $Expected
+                Test-IdleCondition -Condition @{ $Operator = $operand } -Context $asObjects | Should -Be $Expected
+            }
+
+            It 'reads the property of all entries if the first one does not have it' {
+                $context = @{ Request = @{ Context = @{ Entitlements = @(@{ Kind = 'Group' }, @{ Id = 'a' }) } } }
+                $condition = @{ NotContains = @{ Path = 'Request.Context.Entitlements.Id'; Value = 'a' } }
+
+                Test-IdleCondition -Condition $condition -Context $context | Should -BeFalse
+            }
+        }
+
+        Context 'Missing paths' {
+            It '<Operator> throws' -ForEach @(
+                @{ Operator = 'Equals'; Operand = @{ Value = 'a' } }
+                @{ Operator = 'NotEquals'; Operand = @{ Value = 'a' } }
+                @{ Operator = 'In'; Operand = @{ Values = @('a') } }
+                @{ Operator = 'Contains'; Operand = @{ Value = 'a' } }
+                @{ Operator = 'NotContains'; Operand = @{ Value = 'a' } }
+                @{ Operator = 'Like'; Operand = @{ Pattern = 'a*' } }
+                @{ Operator = 'NotLike'; Operand = @{ Pattern = 'a*' } }
+            ) {
+                $context = @{ Request = @{ Context = @{ Entitlements = @(@{ Id = 'a' }) } } }
+
+                foreach ($path in 'Request.Context.Entitlement.Id', 'Request.Context.Entitlements.Idd', 'context.Request.Context.Missing') {
+                    $node = @{ $Operator = $Operand + @{ Path = $path } }
+                    $expectedPath = $path -replace '^context\.', ''
+                    { Test-IdleCondition -Condition $node -Context $context } | Should -Throw "*'$expectedPath' does not exist*"
+                    { Test-IdleCondition -Condition @{ None = @($node) } -Context $context } | Should -Throw "*'$expectedPath' does not exist*"
+                }
+            }
+
+            It 'Exists returns false' {
+                Test-IdleCondition -Condition @{ Exists = 'Request.Context.Missing' } -Context @{ Request = @{ Context = @{} } } | Should -BeFalse
+            }
+
+            It 'does not throw for an existing value that is $null' {
+                $context = @{ Request = @{ Intent = @{ Department = $null } } }
+                Test-IdleCondition -Condition @{ Equals = @{ Path = 'Request.Intent.Department'; Value = '' } } -Context $context | Should -BeTrue
+                Test-IdleCondition -Condition @{ NotContains = @{ Path = 'Request.Intent.Department'; Value = 'a' } } -Context $context | Should -BeTrue
+            }
+
+            It 'does not throw if Exists is checked first' {
+                $condition = @{ All = @(
+                        @{ Exists = 'Request.Context.Region' }
+                        @{ NotEquals = @{ Path = 'Request.Context.Region'; Value = 'EU' } }
+                    )
+                }
+                Test-IdleCondition -Condition $condition -Context @{ Request = @{ Context = @{} } } | Should -BeFalse
+                Test-IdleCondition -Condition $condition -Context @{ Request = @{ Context = @{ Region = 'US' } } } | Should -BeTrue
+            }
+
+            It 'resolves State paths to $null' {
+                $context = @{ State = @{}; Request = @{} }
+                Test-IdleCondition -Condition @{ Equals = @{ Path = 'State.GetMailbox.Mailbox.Type'; Value = 'User' } } -Context $context | Should -BeFalse
+            }
+        }
     }
 }

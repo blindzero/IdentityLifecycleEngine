@@ -3,7 +3,11 @@
   LifecycleEvent = 'Leaver'
   Steps          = @(
     @{
-      Name         = 'Step1'
+      Name = 'First'
+      Type = 'Test.IdLE.Step.First'
+    }
+    @{
+      Name         = 'Guarded'
       Type         = 'Test.IdLE.Step.MissingContextAtInvoke'
       Precondition = @{
         All = @(

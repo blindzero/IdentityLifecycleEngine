@@ -33,14 +33,33 @@ function Assert-IdleConditionPathsResolvable {
         [switch] $ExcludeExistsOperatorPaths
     )
 
-    # Contains/NotContains/Like/NotLike paths are not validated here (unchanged behavior).
     # State paths are checked during planning (State reference validation); at execution a State path whose
     # producer published nothing resolves to $null instead of failing.
-    $validatedOperators = @('Equals', 'NotEquals', 'Exists', 'In')
-    $paths = foreach ($conditionPath in @(Get-IdleConditionPath -Condition $Condition)) {
-        if ($validatedOperators -notcontains $conditionPath.Operator) { continue }
-        if ($ExcludeExistsOperatorPaths -and $conditionPath.Operator -eq 'Exists') { continue }
-        if ($conditionPath.Path -eq 'State' -or $conditionPath.Path.StartsWith('State.', [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+    $conditionPaths = @(
+        Get-IdleConditionPath -Condition $Condition | Where-Object {
+            $_.Path -ne 'State' -and -not $_.Path.StartsWith('State.', [System.StringComparison]::OrdinalIgnoreCase)
+        }
+    )
+
+    # A path that the condition also tests with Exists (itself or a parent) is optional. If an operator reaches
+    # it although it is missing, Test-IdleCondition reports it.
+    $optionalPaths = @($conditionPaths | Where-Object { $_.Operator -eq 'Exists' } | ForEach-Object { $_.Path })
+
+    $paths = foreach ($conditionPath in $conditionPaths) {
+        if ($conditionPath.Operator -eq 'Exists') {
+            if ($ExcludeExistsOperatorPaths) { continue }
+        }
+        else {
+            $isOptional = $false
+            foreach ($optionalPath in $optionalPaths) {
+                if ($conditionPath.Path -eq $optionalPath -or
+                    $conditionPath.Path.StartsWith("$optionalPath.", [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $isOptional = $true
+                    break
+                }
+            }
+            if ($isOptional) { continue }
+        }
         $conditionPath.Path
     }
 
@@ -52,7 +71,7 @@ function Assert-IdleConditionPathsResolvable {
     $missingPaths = @()
     $softMissingContextPaths = @()
     foreach ($path in $uniquePaths) {
-        if (-not (Test-IdlePathExists -Object $Context -Path $path)) {
+        if (-not (Resolve-IdleConditionPath -Object $Context -Path $path).Exists) {
             if ($AllowMissingRequestContextPaths -and $path.StartsWith('Request.Context.')) {
                 $softMissingContextPaths += $path
                 continue

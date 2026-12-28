@@ -69,8 +69,7 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
 
             # Resolver ran but returned an empty list.
-            # PowerShell collapses empty arrays to $null in pipeline output, so Get-IdleValueByPath
-            # returns $null for the path, and the Exists condition evaluates to $false.
+            # Exists is false for an empty list.
             $plan | Should -Not -BeNullOrEmpty
             $plan.Steps[0].Status | Should -Be 'NotApplicable'
         }
