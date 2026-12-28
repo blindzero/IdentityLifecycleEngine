@@ -8,11 +8,11 @@ Active Directory (on-premises) provider for IdLE.
 # Automatically imported when you import IdLE
 Import-Module IdLE
 
-# Create provider
-$provider = New-IdleADIdentityProvider
-
 # Use in workflows
-$providers = @{ Identity = $provider }
+$providers = @{
+    Identity          = New-IdleADIdentityProvider
+    AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession (Get-Credential) -AuthSessionType 'Credential'
+}
 $plan = New-IdlePlan -WorkflowPath '.\joiner.psd1' -Request $request -Providers $providers
 ```
 

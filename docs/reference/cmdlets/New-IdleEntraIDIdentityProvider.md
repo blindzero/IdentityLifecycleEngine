@@ -55,9 +55,7 @@ Role = 'Admin'
 # Basic usage with delegated auth
 # Host obtains token via secure method (not shown here - see provider documentation)
 $accessToken = Get-SecureGraphToken
-$authSessionBroker = New-IdleAuthSessionBroker -SessionMap @{
-    @{} = $accessToken
-} -DefaultCredential $accessToken
+$authSessionBroker = New-IdleAuthSession -DefaultAuthSession $accessToken -AuthSessionType 'OAuth'
 $provider = New-IdleEntraIDIdentityProvider
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
     Identity = $provider
@@ -70,10 +68,10 @@ $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Provider
 # Multi-role scenario
 $tier0Token = Get-GraphTokenForTier0  # host-managed auth
 $adminToken = Get-GraphTokenForAdmin
-$authSessionBroker = New-IdleAuthSessionBroker -SessionMap @{
+$authSessionBroker = New-IdleAuthSession -SessionMap @{
     @{ Role = 'Tier0' } = $tier0Token
     @{ Role = 'Admin' } = $adminToken
-} -DefaultCredential $adminToken
+} -DefaultAuthSession $adminToken -AuthSessionType 'OAuth'
 $provider = New-IdleEntraIDIdentityProvider
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
     Identity = $provider
