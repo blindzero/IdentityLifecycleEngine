@@ -242,7 +242,7 @@ Each entry requires `AssignedUser` (UPN/SMTP), `Right`, and `Ensure` (`Present` 
   → No active Exchange Online session. Call `Connect-ExchangeOnline` before using the provider.
 
 - **`Connect-ExchangeOnline` fails when Microsoft Graph or Az modules are loaded in the same session**
-  → These modules can load different versions of the same assemblies. Get a token first and connect with `-AccessToken` (see [Token requirements](#token-requirements-delegated-access)).
+  → These modules can load different versions of the same assemblies. Get a token first and connect with `-AccessToken` (see [Token requirements](#token-requirements-delegated-access)). This parameter needs `ExchangeOnlineManagement` v3.1.0 or later.
 
 - **`Unauthorized` / 401 when using `-AccessToken`**
   → Token is not scoped for Exchange Online. Ensure you requested scopes for `https://outlook.office365.com/.default`, not `https://graph.microsoft.com/.default`.
