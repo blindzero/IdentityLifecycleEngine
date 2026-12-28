@@ -141,25 +141,40 @@ Describe 'AD provider: create a user without a generated password (regression)' 
 }
 
 Describe 'AD provider: manager (regression)' {
+    BeforeEach {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
+            [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
+        }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Set-ADUser -MockWith { }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith {
+            $filter = "$($PesterBoundParameters['Filter'])"
+            if ($filter -like "*'ann'*") {
+                return [pscustomobject]@{ DistinguishedName = 'CN=ann,DC=contoso,DC=com'; Manager = 'CN=boss,DC=contoso,DC=com' }
+            }
+            if ($filter -like "*'new'*") { return [pscustomobject]@{ DistinguishedName = 'CN=new,DC=contoso,DC=com' } }
+            if ($filter -like "*'nobody'*") { return }
+            [pscustomobject]@{ DistinguishedName = 'CN=boss,DC=contoso,DC=com' }
+        }
+    }
+
     It 'reports no change if the manager is already set, for <Value>' -ForEach @(
         @{ Value = 'CN=boss,DC=contoso,DC=com' }
         @{ Value = 'boss@contoso.com' }
         @{ Value = 'boss' }
         @{ Value = '22222222-2222-4222-8222-222222222222' }
     ) {
-        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
-            [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
-        }
-        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Set-ADUser -MockWith { }
-        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith {
-            if ("$($PesterBoundParameters['Filter'])" -like "*'ann'*") {
-                return [pscustomobject]@{ DistinguishedName = 'CN=ann,DC=contoso,DC=com'; Manager = 'CN=boss,DC=contoso,DC=com' }
-            }
-            [pscustomobject]@{ DistinguishedName = 'CN=boss,DC=contoso,DC=com' }
-        }
-
         (New-IdleADIdentityProvider).EnsureAttribute('ann', 'Manager', $Value, $null).Changed | Should -BeFalse
 
         Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName Set-ADUser -Times 0 -Exactly
+    }
+
+    It 'writes the distinguished name of a different manager' {
+        (New-IdleADIdentityProvider).EnsureAttribute('ann', 'Manager', 'new', $null).Changed | Should -BeTrue
+
+        Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName Set-ADUser -Times 1 -Exactly -ParameterFilter { $Manager -eq 'CN=new,DC=contoso,DC=com' }
+    }
+
+    It 'reports a manager that does not exist' {
+        { (New-IdleADIdentityProvider).EnsureAttribute('ann', 'Manager', 'nobody', $null) } | Should -Throw "*Could not find user*'nobody'*"
     }
 }
