@@ -84,7 +84,7 @@ Every event is an object with `PSTypeName = 'IdLE.Event'`:
 | `CorrelationId` | Correlation ID of the request. |
 | `Actor` | Actor of the request. |
 | `StepName` | Name of the step (empty for run-level events). |
-| `Data` | Optional hashtable with structured details (redacted at output boundaries). |
+| `Data` | Optional hashtable with structured details (redacted at output boundaries). Arrays always arrive as arrays, also with no or one element. |
 
 Steps and providers write events through the execution context:
 

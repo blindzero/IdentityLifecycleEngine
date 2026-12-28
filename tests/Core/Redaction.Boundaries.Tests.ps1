@@ -52,10 +52,28 @@ Describe 'Redaction at output boundaries (events, exports, execution results)' {
                 $received[0].Data.token    | Should -Be '[REDACTED]'
                 $received[0].Data.note     | Should -Be 'ok'
             }
+
+            It 'delivers arrays in event data as arrays: <Json>' -ForEach @(
+                @{ Json = '[]' }
+                @{ Json = '["a"]' }
+                @{ Json = '["a","b"]' }
+                @{ Json = '[{"Id":"x"}]' }
+            ) {
+                $buffer = [System.Collections.Generic.List[object]]::new()
+                $evt = [pscustomobject]@{
+                    PSTypeName = 'IdLE.Event'
+                    Data       = @{ Items = (ConvertFrom-Json -InputObject $Json -NoEnumerate) }
+                }
+
+                Write-IdleEvent -Event $evt -EventBuffer $buffer
+
+                , $buffer[0].Data.Items | Should -BeOfType [array]
+                ConvertTo-Json -InputObject $buffer[0].Data.Items -Compress | Should -BeExactly $Json
+            }
         }
 
         Context 'Plan export' {
-            It 'redacts request.input, step.inputs and step.expectedState in plan export JSON' {
+            It 'redacts request.input and step.inputs in plan export JSON and does not export expectedState' {
                 $plan = [pscustomobject]@{
                     PSTypeName = 'IdLE.Plan'
                     Request    = [pscustomobject]@{

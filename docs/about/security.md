@@ -114,7 +114,7 @@ Redaction is applied **before** data is:
 
 - Buffered as run events (execution result `Events`)
 - Sent to external event sinks
-- Exported as plan JSON (`request.input`, `step.inputs`, `step.expectedState`)
+- Exported as plan JSON (`request.input`, step `inputs`, `condition` and `precondition`)
 - Returned in execution results (`Providers`)
 
 ### Non-goals

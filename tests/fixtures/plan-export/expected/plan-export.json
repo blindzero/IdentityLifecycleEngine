@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.1",
+  "schemaVersion": "2.0",
   "engine": {
     "name": "IdLE"
   },
@@ -19,21 +19,23 @@
   },
   "plan": {
     "id": "11111111-1111-1111-1111-111111111111",
-    "mode": null,
+    "workflowName": "Joiner - Export Fixture",
     "steps": [
       {
         "id": "step-01",
         "name": "Ensure Mailbox",
         "stepType": "Test.IdLE.Step.EnsureMailbox",
+        "status": "Planned",
         "provider": null,
         "condition": {
           "type": "always",
           "expression": null
         },
+        "precondition": null,
+        "retryProfile": null,
         "inputs": {
           "mailboxType": "User"
         },
-        "expectedState": null,
         "source": {
           "module": null,
           "version": null
@@ -41,6 +43,7 @@
         "warnings": []
       }
     ],
+    "onFailureSteps": [],
     "providers": [],
     "warnings": []
   },

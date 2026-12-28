@@ -161,11 +161,12 @@ function Copy-IdleRedactedObject {
 
         # Enumerables (except string) -> clone recursively.
         if (Test-IdleEnumerableValue -Value $InnerValue) {
-            $items = @()
+            $items = [System.Collections.Generic.List[object]]::new()
             foreach ($item in $InnerValue) {
-                $items += Copy-IdleRedactedInternal -InnerValue $item
+                $items.Add((Copy-IdleRedactedInternal -InnerValue $item))
             }
-            return $items
+            # The unary comma keeps empty, single-element and nested arrays intact.
+            return , $items.ToArray()
         }
 
         # Objects -> copy public properties into a stable PSCustomObject.
