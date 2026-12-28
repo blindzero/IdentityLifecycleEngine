@@ -10,7 +10,6 @@
             With     = @{
                 AuthSessionName = 'Directory'
                 IdentityKey     = '{{Request.Intent.SamAccountName}}'
-                Reason          = '{{Request.Intent.LeaverReason}}'
             }
         }
 
@@ -26,7 +25,10 @@
             }
         }
 
-        # Optional, use with caution:
+        # Optional steps: the request must always contain PruneGroups, RemoveGroups and MoveToDisabledOu
+        # in Request.Intent. Set a value to $true to run the step, and to $false to skip it.
+
+        # Use with caution:
         # Removing groups can break business processes unexpectedly.
         # PruneEntitlementsEnsureKeep removes all groups except the keep set AND ensures
         # explicit Keep items are present. Use PruneEntitlements if you only need removal.
@@ -50,37 +52,32 @@
         }
 
         # Alternatively, remove individual managed group memberships one by one:
-        # Prefer PruneEntitlements above for bulk removal scenarios.
+        # Prefer PruneEntitlementsEnsureKeep above for bulk removal scenarios.
         @{
-            Type = 'IdLE.Step.EnsureEntitlement'
-            Name     = 'Remove managed group memberships (optional, item 1)'
-            With     = @{
-                Condition       = @{ Equals = @{ Path = 'Request.Intent.RemoveGroups'; Value = $true } }
+            Type      = 'IdLE.Step.EnsureEntitlement'
+            Name      = 'Remove managed group membership (optional, department)'
+            Condition = @{ Equals = @{ Path = 'Request.Intent.RemoveGroups'; Value = $true } }
+            With      = @{
                 AuthSessionName = 'Directory'
                 IdentityKey     = '{{Request.Intent.SamAccountName}}'
 
                 # Only remove what you explicitly manage via IdLE.
-                Entitlement = @{
-                    Kind = 'Group';
-                    Id = '{{Request.Intent.ManagedGroupsToRemove.0}}'
-                }
-                State = 'Absent'
+                Entitlement     = @{ Kind = 'Group'; Id = '{{Request.Intent.DepartmentGroupDn}}' }
+                State           = 'Absent'
             }
         }
+
         @{
-            Type = 'IdLE.Step.EnsureEntitlement'
-            Name     = 'Remove managed group memberships (optional, item 2)'
-            With     = @{
-                Condition       = @{ Equals = @{ Path = 'Request.Intent.RemoveGroups'; Value = $true } }
+            Type      = 'IdLE.Step.EnsureEntitlement'
+            Name      = 'Remove managed group membership (optional, project)'
+            Condition = @{ Equals = @{ Path = 'Request.Intent.RemoveGroups'; Value = $true } }
+            With      = @{
                 AuthSessionName = 'Directory'
-                IdentityKey = '{{Request.Intent.SamAccountName}}'
+                IdentityKey     = '{{Request.Intent.SamAccountName}}'
 
                 # Only remove what you explicitly manage via IdLE.
-                Entitlement = @{
-                    Kind = 'Group';
-                    Id = '{{Request.Intent.ManagedGroupsToRemove.1}}'
-                }
-                State = 'Absent'
+                Entitlement     = @{ Kind = 'Group'; Id = '{{Request.Intent.ProjectGroupDn}}' }
+                State           = 'Absent'
             }
         }
 
@@ -89,10 +86,10 @@
         # - Day 0: Disable + stamp description (safe, minimal risk)
         # - Day N: Remove managed groups + move to Disabled OU (explicit opt-in)
         @{
-            Type = 'IdLE.Step.MoveIdentity'
-            Name     = 'Move to Disabled OU (optional)'
-            With     = @{
-                Condition       = @{ Equals = @{ Path = 'Request.Intent.MoveToDisabledOu'; Value = $true } }
+            Type      = 'IdLE.Step.MoveIdentity'
+            Name      = 'Move to Disabled OU (optional)'
+            Condition = @{ Equals = @{ Path = 'Request.Intent.MoveToDisabledOu'; Value = $true } }
+            With      = @{
                 AuthSessionName = 'Directory'
                 IdentityKey     = '{{Request.Intent.SamAccountName}}'
                 TargetContainer = '{{Request.Intent.DisabledOuPath}}'
