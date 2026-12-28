@@ -18,16 +18,15 @@ A new step typically involves:
 3. Unit tests (Pester)
 
 The engine validates `With`, resolves the provider, handles authentication and builds the step result, so the
-handler contains only the step's domain logic. See [Step metadata contract](steps.md#step-metadata-contract) and
-[Step handler contract](steps.md#step-handler-contract).
+handler contains only the step's domain logic.
 
 Extension step types and capabilities use your own owner prefix: `<Owner>.IdLE.Step.<Area>.<Name>` and
 `<Owner>.IdLE.<Domain>.<Verb>` (e.g. `Contoso.IdLE.Step.Hr.SyncManager`, `Contoso.IdLE.Hr.Manager.Read`).
-`IdLE.*` is reserved for the IdLE project; see [Step type names](steps.md#step-type-names).
+`IdLE.*` is reserved for the IdLE project.
 
 Steps can emit structured events using the execution context contract:
 
-- `Context.EventSink.WriteEvent(Type, Message, StepName, Data[, Level])` (see [Event types](events.md#event-types))
+- `Context.EventSink.WriteEvent(Type, Message, StepName, Data[, Level])`
 
 Keep steps host-agnostic: do not call UI APIs directly.
 
@@ -65,10 +64,6 @@ Key points:
 **Security:**
 - AuthSessionBroker is a **trusted extension point** provided by the host
 - See **[Security and Trust Boundaries](../about/security.md)** for the complete trust model and ScriptBlock handling rules
-
-For detailed contract specifications and usage patterns, see:
-
-**→ [Providers and Contracts](../extend/providers.md)** — Complete provider contracts and AuthSessionBroker details
 
 ### Capability Advertisement
 
@@ -115,14 +110,13 @@ Those belong in a host application.
 Steps are executed via the step registry.
 
 - Workflows reference steps by `Type` (identifier).
-- Step packs register their handlers with the `Handler` key in their metadata catalog
-  (see [Step packs](steps.md#step-packs)).
+- Step packs register their handlers with the `Handler` key in their metadata catalog.
 - For host-defined step types only, the host maps the identifier to a **function name** (string) in
   `Providers.StepRegistry`. Step types defined by a step pack cannot be replaced.
 
 ScriptBlock handlers are intentionally not supported as a secure default.
 
-Handlers follow the [step handler contract](steps.md#step-handler-contract): they declare `-With` (and `-Provider`
+Handlers follow the step handler contract: they declare `-With` (and `-Provider`
 if the metadata declares a provider; `-Context` and `-Step` as needed) and return `$null` or `@{ Changed; Data; State }`.
 Handlers written for the pre-1.0 contract (`-Context`/`-Step` only) fail with `LegacyStepHandler`.
 

@@ -638,7 +638,7 @@ function New-IdleStepDetailPageContent {
         [void]$sb.AppendLine()
     }
     else {
-        [void]$sb.AppendLine('Validated at plan time against the step''s ``WithSchema`` (see [Step metadata contract](../../extend/steps.md#step-metadata-contract)).')
+        [void]$sb.AppendLine('Validated at plan time against the step''s ``WithSchema``.')
         [void]$sb.AppendLine()
         [void]$sb.AppendLine('| Key | Type | Required | Default | Notes |')
         [void]$sb.AppendLine('| --- | --- | --- | --- | --- |')
@@ -652,7 +652,7 @@ function New-IdleStepDetailPageContent {
     if ($Model.StateKeys.Count -gt 0) {
         [void]$sb.AppendLine('## Outputs (State.*)')
         [void]$sb.AppendLine()
-        [void]$sb.AppendLine('Published under `State.<StepName>.<Key>` for later steps (`Precondition` and `With` templates); validated against the step''s `StateSchema` (see [Step State](../../extend/steps.md#step-state)).')
+        [void]$sb.AppendLine('Published under `State.<StepName>.<Key>` for later steps (`Precondition` and `With` templates); validated against the step''s `StateSchema`.')
         [void]$sb.AppendLine()
         [void]$sb.AppendLine('| Key | Type | Always set | Notes |')
         [void]$sb.AppendLine('| --- | --- | --- | --- |')

@@ -53,7 +53,7 @@ const config = {
   organizationName: repoOwner, // Usually your GitHub org/user name.
   projectName: repoName, // Usually your repo name.
 
-  onBrokenLinks: 'warn',
+  onBrokenLinks: 'throw',
 
   // Even if you don't use internationalization, you can use this field to set
   // useful metadata like html lang. For example, if your site is Chinese, you
@@ -211,8 +211,8 @@ const config = {
   // markdown: { mermaid: true },
   markdown: {
     hooks: {
-      onBrokenMarkdownLinks: 'warn',
-      onBrokenMarkdownImages: 'warn',
+      onBrokenMarkdownLinks: 'throw',
+      onBrokenMarkdownImages: 'throw',
     }
   },
 };
