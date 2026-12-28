@@ -14,6 +14,10 @@ It is written for people who want to add or customize functionality, for example
 - emitting events to sinks,
 - building reusable workflow templates.
 
+:::note
+This section is still growing. Detailed guides for custom steps, providers and events will follow.
+:::
+
 ## What you will find here
 
 - Architectural extension points (core vs. steps vs. providers)

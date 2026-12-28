@@ -100,8 +100,6 @@ on the step's reference page). A precondition reads them as `State.<StepName>.<K
   check that the producer ran: `@{ Exists = 'State.GetMailbox.Mailbox' }`.
 - `Condition` cannot use `State.*`: conditions are evaluated at planning time, before any step has run.
 
-Details: [Steps → Step State](../../extend/steps.md#step-state).
-
 ---
 
 ## Schema

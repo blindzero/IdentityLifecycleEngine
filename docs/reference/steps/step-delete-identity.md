@@ -33,7 +33,7 @@ auth session passed to provider methods that declare an AuthSession parameter.
 
 ## Inputs (With.*)
 
-Validated at plan time against the step's ``WithSchema`` (see [Step metadata contract](../../extend/steps.md#step-metadata-contract)).
+Validated at plan time against the step's ``WithSchema``.
 
 | Key | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
