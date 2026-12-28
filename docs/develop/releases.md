@@ -190,6 +190,26 @@ Pre-release tags do **not** publish to PowerShell Gallery.
 
 > Tip: Avoid editing module manifests manually. Use `Set-IdleModuleVersion.ps1` to reduce mistakes and keep changes deterministic.
 
+## Documentation versions
+
+The website shows the documentation of the latest release under `/docs` and the documentation of `main` ("Next") under
+`/docs/next`. There is one snapshot per minor version. Until the first snapshot exists, `/docs` shows `main`.
+
+Create the snapshot of a new minor version as the last pull request before the stable tag:
+
+```powershell
+npm ci --prefix website
+pwsh -NoProfile -File ./tools/New-IdleDocsVersion.ps1 -Version 1.2
+```
+
+Commit the changes under `website/`. After the merge, tag the release immediately: the website already shows the new
+version.
+
+- **Pre-releases** get no snapshot. Their documentation is "Next".
+- **Patch releases** use the snapshot of their minor version.
+- **Correct released documentation:** change the page in `docs/` and in
+  `website/versioned_docs/version-<Version>/`. Embedded templates are in `website/versioned_examples/`.
+
 ## Dry-run (no GitHub Release)
 
 Use this to validate that the artifact builds correctly without creating a GitHub Release and without tagging.
@@ -231,7 +251,8 @@ If you need another preview, repeat with `preview.2`, etc. (no version bump requ
 
 1. Ensure the manifests are bumped to the target version (PR merged), e.g. `1.2.0`, and the workflow **Integration tests**
    is green for this commit. The Release workflow does not check it.
-2. Create an annotated tag:
+2. For a new minor or major version, merge the [documentation snapshot](#documentation-versions).
+3. Create an annotated tag:
 
    ```bash
    git checkout main
@@ -244,7 +265,7 @@ If you need another preview, repeat with `preview.2`, etc. (no version bump requ
    git push origin v1.2.0
    ```
 
-3. The Release workflow will:
+4. The Release workflow will:
    - Build the ZIP artifact
    - Create a GitHub Release (not marked as pre-release)
    - Run the local publish test
