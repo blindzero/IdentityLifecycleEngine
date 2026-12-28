@@ -53,54 +53,16 @@ Describe 'IdLE.Core - Get-IdleProviderCapabilities (provider capability discover
             }
         }
 
-        Context 'Inference' {
-            It 'returns an empty list when no GetCapabilities exists and inference is disabled' {
+        Context 'No advertisement' {
+            It 'returns an empty list and does not infer capabilities from provider methods' {
                 $provider = [pscustomobject]@{
-                    Name = 'LegacyProvider'
+                    Name = 'SilentProvider'
                 }
+
+                $provider | Add-Member -MemberType ScriptMethod -Name GetIdentity -Value { param([string] $IdentityKey) } -Force
 
                 $caps = Get-IdleProviderCapabilities -Provider $provider
                 @($caps).Count | Should -Be 0
-            }
-
-            It 'can infer minimal capabilities when inference is enabled' {
-                $provider = [pscustomobject]@{
-                    Name = 'LegacyProvider'
-                }
-
-                $provider | Add-Member -MemberType ScriptMethod -Name GetIdentity -Value { param([string] $IdentityKey) } -Force
-                $provider | Add-Member -MemberType ScriptMethod -Name EnsureAttribute -Value { param([string] $IdentityKey, [string] $Name, [object] $Value) } -Force
-                $provider | Add-Member -MemberType ScriptMethod -Name DisableIdentity -Value { param([string] $IdentityKey) } -Force
-                $provider | Add-Member -MemberType ScriptMethod -Name ListEntitlements -Value { param([string] $IdentityKey) } -Force
-                $provider | Add-Member -MemberType ScriptMethod -Name GrantEntitlement -Value { param([string] $IdentityKey, [object] $Entitlement) } -Force
-                $provider | Add-Member -MemberType ScriptMethod -Name RevokeEntitlement -Value { param([string] $IdentityKey, [object] $Entitlement) } -Force
-
-                $caps = Get-IdleProviderCapabilities -Provider $provider -AllowInference
-
-                $caps | Should -Be @(
-                    'IdLE.Entitlement.Grant'
-                    'IdLE.Entitlement.List'
-                    'IdLE.Entitlement.Revoke'
-                    'IdLE.Identity.Attribute.Ensure'
-                    'IdLE.Identity.Disable'
-                    'IdLE.Identity.Read'
-                )
-            }
-
-            It 'prefers explicit advertisement over inference when both are available' {
-                $provider = [pscustomobject]@{
-                    Name = 'HybridProvider'
-                }
-
-                $provider | Add-Member -MemberType ScriptMethod -Name GetIdentity -Value { param([string] $IdentityKey) } -Force
-
-                $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value {
-                    return @('IdLE.Identity.Read')
-                } -Force
-
-                $caps = Get-IdleProviderCapabilities -Provider $provider -AllowInference
-
-                $caps | Should -Be @('IdLE.Identity.Read')
             }
         }
     }

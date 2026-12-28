@@ -68,9 +68,21 @@ Release v1.2.0:
 **Tool Support:**
 The repository tool `Set-IdleModuleVersion.ps1` updates all module manifests synchronously to ensure consistency.
 
+### Compatibility rule
+
+From 1.0 on, documented contracts keep working in all 1.x versions:
+
+- If a contract changes, IdLE also supports the old form (for example with an alias or an adapter) and writes a
+  `DEPRECATED` warning when it is used. The old form is removed in 2.0 at the earliest.
+- If users must change their own files or code, the change is **breaking** and needs 2.0. This applies to workflows,
+  host scripts, custom steps and custom providers.
+
 ### What Constitutes a Breaking Change
 
-The following are **breaking changes** and require a new major version:
+The following are **breaking changes** and require a new major version, unless the old form keeps working as described
+above.
+
+Commands and data formats:
 
 - Removing a supported command
 - Renaming a supported command
@@ -81,17 +93,27 @@ The following are **breaking changes** and require a new major version:
 - Removing fields from workflow/request/plan contracts
 - Renaming fields in workflow/request/plan contracts
 
+Custom steps, providers and event sinks:
+
+- Changing the parameters that the engine passes to step handlers, or the result format it accepts from them
+- Removing or renaming keys of the step metadata format, or rejecting metadata that was valid before
+- Removing, renaming or adding required provider methods, or changing their signatures or return values
+- Removing or renaming first-party event types, or removing documented data fields from them
+- Removing or renaming capabilities
+
 The following are **non-breaking** (allowed in minor/patch versions):
 
 - Adding a new command
 - Adding a new parameter (must be optional with a sensible default)
 - Changing exact error message strings
 - Adding new output properties (output types are coarse-grained)
+- Adding a new capability, event type, optional metadata key or optional provider method
 - Internal implementation changes
 
 ### Deprecation Mechanism
 
-Deprecated supported cmdlets/parameters **MUST** emit a `Write-Warning` on use:
+Every deprecated item (command, parameter, field, metadata key, provider method, event type or capability) **MUST** emit
+a `Write-Warning` on use:
 
 **Format**:
 ```
@@ -104,7 +126,11 @@ Use <replacement> instead.
 Write-Warning "DEPRECATED: Parameter 'OldName' is deprecated in v1.2 and will be removed in v2.0. Use 'NewName' instead."
 ```
 
-**Timeline**: Deprecated features will be supported for **at least one minor version** before removal in the next major version.
+**Timeline**: Deprecated items keep working in all later 1.x versions. They are removed in the next major version at the
+earliest, and only if they were deprecated for at least one minor version before.
+
+Renamed capabilities are mapped in `src/IdLE.Core/Data/ReservedNamespaces.psd1` (`Deprecated`). The mapping writes the
+warning.
 
 **Example timeline**:
 - Deprecated in v1.2 → Removed in v2.0

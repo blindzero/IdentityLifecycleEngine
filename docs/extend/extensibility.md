@@ -90,6 +90,15 @@ If behavior changes incompatibly:
 - introduce a new step id or explicit handler mapping
 - keep the old step id available for older workflows
 
+IdLE follows the same idea for its own contracts. From 1.0 on:
+
+- Documented contracts keep working in all 1.x versions. This includes commands, workflow, request and plan formats, step
+  handler parameters and results, step metadata, provider methods, event types and capability names.
+- If a contract changes, the old form still works in 1.x and writes a `DEPRECATED` warning. It is removed in 2.0 at the
+  earliest.
+- A change that forces you to edit your own workflows, steps or providers is breaking and only happens in a new major
+  version.
+
 ---
 
 ## Keep the core headless
