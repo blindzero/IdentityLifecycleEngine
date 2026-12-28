@@ -14,6 +14,8 @@ A leaver workflow does not disable accounts that are members of a protected grou
   [provider reference](../../reference/providers.md).
 - The providers for Active Directory and Entra ID return only direct memberships. The condition does not find
   accounts that are members through a nested group.
+- IdLE reads the groups only during planning. If time passes before the execution, for example for an approval, build a
+  new plan and check it again.
 
 ## Steps
 
