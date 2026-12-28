@@ -5,13 +5,17 @@ function Test-IdleWorkflowDefinitionObject {
 
     .DESCRIPTION
     Performs strict schema validation (unknown keys = error), verifies the workflow is data-only
-    (no ScriptBlocks), and optionally validates compatibility with a LifecycleRequest.
+    (no ScriptBlocks), and optionally validates compatibility with a LifecycleRequest and the With keys of all steps.
 
     .PARAMETER WorkflowPath
     Path to the workflow definition PSD1.
 
     .PARAMETER Request
     Optional request object. If provided, Workflow.LifecycleEvent must match Request.LifecycleEvent.
+
+    .PARAMETER IncludeStepInputs
+    Also checks the With keys of all steps against the step metadata catalog. Not used by planning, which skips this
+    check for steps that are not applicable.
 
     .OUTPUTS
     PSCustomObject (PSTypeName: IdLE.WorkflowDefinition)
@@ -29,7 +33,10 @@ function Test-IdleWorkflowDefinitionObject {
 
         [Parameter()]
         [AllowNull()]
-        [object] $Request
+        [object] $Request,
+
+        [Parameter()]
+        [switch] $IncludeStepInputs
     )
 
     # 1) Load PSD1 data (no execution).
@@ -85,6 +92,18 @@ function Test-IdleWorkflowDefinitionObject {
                 $null = $errors.Add($normalizedError)
             }
             $idx++
+        }
+    }
+
+    # 4d) Validate the With keys (static check, opt-in).
+    if ($IncludeStepInputs) {
+        $catalog = Resolve-IdleStepMetadataCatalog -Providers $null
+
+        foreach ($e in @(Test-IdleWorkflowStepInput -Steps @($workflow['Steps']) -StepMetadataCatalog $catalog)) {
+            $null = $errors.Add($e)
+        }
+        foreach ($e in @(Test-IdleWorkflowStepInput -Steps @($workflow['OnFailureSteps']) -StepMetadataCatalog $catalog -StepLabel 'OnFailureSteps step')) {
+            $null = $errors.Add($e)
         }
     }
 
