@@ -241,6 +241,9 @@ Each entry requires `AssignedUser` (UPN/SMTP), `Right`, and `Ensure` (`Present` 
 - **`Get-Mailbox` not recognized (session proxy cmdlet missing)**
   → No active Exchange Online session. Call `Connect-ExchangeOnline` before using the provider.
 
+- **`Connect-ExchangeOnline` fails when Microsoft Graph or Az modules are loaded in the same session**
+  → These modules can load different versions of the same assemblies. Get a token first and connect with `-AccessToken` (see [Token requirements](#token-requirements-delegated-access)).
+
 - **`Unauthorized` / 401 when using `-AccessToken`**
   → Token is not scoped for Exchange Online. Ensure you requested scopes for `https://outlook.office365.com/.default`, not `https://graph.microsoft.com/.default`.
   Verify the token's `scp` claim contains `Exchange.Manage` or `Exchange.ManageAsApp`.
