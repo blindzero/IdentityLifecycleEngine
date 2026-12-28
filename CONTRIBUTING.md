@@ -124,7 +124,26 @@ Pull Requests must:
 - reference related issues (if applicable)
 - pass all tests
 - follow STYLEGUIDE.md
-- pass the AI review gate (see below)
+- pass the two required status checks: **"CI Gate"** and **"Claude review"** (see below)
+
+---
+
+### CI gate
+
+The workflow `.github/workflows/ci.yml` starts for every pull request. Its first job maps the changed files to areas,
+and only the jobs of the affected areas run:
+
+| Area | Files | Jobs |
+| --- | --- | --- |
+| `code` | every file except `docs/**`, `website/**` and `*.md`, plus documentation files that tests read | Pester, PSScriptAnalyzer |
+| `reference` | `src/**`, `tools/**`, `docs/reference/**` | cmdlet and step reference checks |
+| `site` | `docs/**`, `website/**`, `examples/workflows/templates/**`, `tools/**` | docs audit, website build |
+
+- Unknown files count as `code`. Changes to `.github/workflows/**` and pushes to `main` run everything.
+- The final job **"CI Gate"** is the only required check of this workflow. It fails if a job failed, or if a job was
+  skipped although its area is affected.
+- The mapping lives in `tools/Get-IdleCiScope.ps1`. If a test starts to read a documentation file, add that file to the
+  list in this script. A new CI job must be added to the `needs` list and to the checks of the `CI Gate` job.
 
 ---
 
@@ -285,10 +304,10 @@ pwsh ./tools/Generate-IdleCmdletReference.ps1 -InstallPlatyPS
 
 Commit the changed files under `docs/reference/` as part of the same PR that introduced the cmdlet/help changes.
 
-### CI enforcement (required status check)
+### CI enforcement
 
 The CI pipeline verifies that the generated cmdlet reference is up to date. If you change public cmdlets or their
-comment-based help and forget to regenerate the docs, the workflow **"Verify cmdlet reference is up to date"** will fail.
+comment-based help and forget to regenerate the docs, the job **"Verify cmdlet reference is up to date"** will fail.
 
 To fix a failing PR:
 
@@ -306,8 +325,7 @@ To fix a failing PR:
 
 2. Commit the updated files under `docs/reference/` and push to your branch.
 
-Repository maintainers should configure branch protection so that required status checks include this workflow. This ensures
-generated docs cannot drift from the exported cmdlets.
+The check is part of the required [CI gate](#ci-gate). This ensures generated docs cannot drift from the exported cmdlets.
 
 ## Generated step reference
 
@@ -336,10 +354,10 @@ pwsh ./tools/Generate-IdleStepReference.ps1
 
 Commit the updated `docs/reference/steps.md` as part of the same PR that introduced the step changes.
 
-### CI enforcement (required status check)
+### CI enforcement
 
 The CI pipeline verifies that the generated step reference is up to date. If you change steps and forget to regenerate the docs,
-the workflow **"Verify step reference is up to date"** will fail.
+the job **"Verify step reference is up to date"** will fail.
 
 To fix a failing PR:
 
@@ -351,7 +369,7 @@ To fix a failing PR:
 
 2. Commit the updated `docs/reference/steps.md` and push to your branch.
 
-Repository maintainers should configure branch protection so that required status checks include this workflow.
+The check is part of the required [CI gate](#ci-gate).
 
 ## Documentation
 
