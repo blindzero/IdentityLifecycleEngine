@@ -54,10 +54,17 @@ Describe 'New-IdleDocsVersion' {
         { & $script:ScriptPath -Version '1.0' -RepoRootPath $script:Root 6>$null } | Should -Throw '*already exists*'
     }
 
-    It 'fails for an import that it cannot freeze' {
-        Add-Content -Path "$script:Root/docs/about/intro.md" -Value "import License from '@site/../LICENSE.md';"
+    It 'creates nothing for <Problem>' -ForEach @(
+        @{ Problem = 'an import from outside of examples'; Import = '@site/../LICENSE.md'; Expected = '*intro.md*not below*' }
+        @{ Problem = 'a template that does not exist'; Import = '@site/../examples/workflows/templates/none.psd1'; Expected = '*intro.md*does not exist*' }
+        @{ Problem = 'two templates with the same name'; Import = '@site/../examples/other/ad-joiner.psd1'; Expected = '*same file name*' }
+    ) {
+        $null = New-Item -Path "$script:Root/examples/other/ad-joiner.psd1" -ItemType File -Force
+        Add-Content -Path "$script:Root/docs/about/intro.md" -Value "import File from '$Import';"
 
-        { & $script:ScriptPath -Version '1.0' -RepoRootPath $script:Root 6>$null } | Should -Throw '*intro.md*outside of the website*'
+        { & $script:ScriptPath -Version '1.0' -RepoRootPath $script:Root 6>$null } | Should -Throw $Expected
+
+        Test-Path -Path "$script:Root/website/versioned_docs" | Should -BeFalse
     }
 
     It 'rejects the version <Version>' -ForEach @(

@@ -53,6 +53,37 @@ if (-not (Test-Path -LiteralPath (Join-Path -Path $websitePath -ChildPath 'node_
     throw "The website dependencies are not installed. Run 'npm ci' in $websitePath first."
 }
 
+function Get-MarkdownPage {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    Get-ChildItem -LiteralPath $Path -Recurse -File | Where-Object { $_.Extension -in '.md', '.mdx' }
+}
+
+# Imports such as: import AdJoiner from '@site/../examples/workflows/templates/ad-joiner.psd1';
+$importPattern = "@site/\.\./(?<Source>examples/[^'""]+/(?<Name>[^/'""]+))"
+$templates = @{}
+
+# Check all imports first, so that an error does not leave an incomplete snapshot.
+foreach ($page in @(Get-MarkdownPage -Path (Join-Path -Path $RepoRootPath -ChildPath 'docs'))) {
+    $content = [System.IO.File]::ReadAllText($page.FullName)
+
+    foreach ($importMatch in [regex]::Matches($content, $importPattern)) {
+        $name = $importMatch.Groups['Name'].Value
+        $source = $importMatch.Groups['Source'].Value
+        if ($templates.ContainsKey($name) -and $templates[$name] -ne $source) {
+            throw "Two templates have the same file name '$name': $($templates[$name]) and $source."
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path -Path $RepoRootPath -ChildPath $source) -PathType Leaf)) {
+            throw "The page '$($page.FullName)' imports a file that does not exist: $source."
+        }
+        $templates[$name] = $source
+    }
+
+    if ([regex]::Replace($content, $importPattern, '').Contains('@site/../')) {
+        throw "The page '$($page.FullName)' imports a file from outside of the website that is not below 'examples'."
+    }
+}
+
 Push-Location -LiteralPath $websitePath
 try {
     npx docusaurus docs:version $Version
@@ -69,37 +100,18 @@ if (Test-Path -LiteralPath $assetsPath) {
     Remove-Item -LiteralPath $assetsPath -Recurse -Force
 }
 
-# Imports such as: import AdJoiner from '@site/../examples/workflows/templates/ad-joiner.psd1';
-$importPattern = "@site/\.\./(?<Source>examples/[^'""]+/(?<Name>[^/'""]+))"
-$templates = @{}
-
-foreach ($page in @(Get-ChildItem -LiteralPath $snapshotPath -Recurse -File | Where-Object { $_.Extension -in '.md', '.mdx' })) {
+foreach ($page in @(Get-MarkdownPage -Path $snapshotPath)) {
     $content = [System.IO.File]::ReadAllText($page.FullName)
-    $importMatches = [regex]::Matches($content, $importPattern)
-
-    foreach ($importMatch in $importMatches) {
-        $name = $importMatch.Groups['Name'].Value
-        $source = $importMatch.Groups['Source'].Value
-        if ($templates.ContainsKey($name) -and $templates[$name] -ne $source) {
-            throw "Two templates have the same file name '$name': $($templates[$name]) and $source."
-        }
-        $templates[$name] = $source
-    }
-
-    if ($importMatches.Count -gt 0) {
+    if ($content -match $importPattern) {
         $content = [regex]::Replace($content, $importPattern, "@site/versioned_examples/version-$Version/`${Name}")
         [System.IO.File]::WriteAllText($page.FullName, $content)
-    }
-
-    if ($content.Contains('@site/../')) {
-        throw "The snapshot page '$($page.FullName)' still imports a file from outside of the website."
     }
 }
 
 if ($templates.Count -gt 0) {
     $null = New-Item -Path $examplesPath -ItemType Directory -Force
-    foreach ($name in $templates.Keys) {
-        Copy-Item -LiteralPath (Join-Path -Path $RepoRootPath -ChildPath $templates[$name]) -Destination $examplesPath
+    foreach ($source in $templates.Values) {
+        Copy-Item -LiteralPath (Join-Path -Path $RepoRootPath -ChildPath $source) -Destination $examplesPath
     }
 }
 
