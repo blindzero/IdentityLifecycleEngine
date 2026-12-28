@@ -130,7 +130,7 @@ IdLE uses static analysis and automated tests to keep the codebase consistent an
 
 ## Documentation Responsibilities
 
-Documentation *process* lives in **CONTRIBUTING.md**.
+Rules for documentation pages are in [docs/develop/documentation.md](docs/develop/documentation.md).
 This style guide focuses on **in-code documentation rules** (comment-based help, inline comments).
 
 ---

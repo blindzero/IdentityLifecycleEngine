@@ -12,7 +12,8 @@
   - `pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1`
   - `pwsh -NoProfile -File ./tools/Invoke-IdleScriptAnalyzer.ps1`
 - **Generated references** under `docs/reference/` are never edited by hand. Regenerate them with
-  `./tools/Generate-IdleCmdletReference.ps1` and `./tools/Generate-IdleStepReference.ps1` (see `CONTRIBUTING.md`).
+  `./tools/Generate-IdleCmdletReference.ps1` and `./tools/Generate-IdleStepReference.ps1`
+  (see `docs/develop/documentation.md`).
 - **Branch names** follow the branching model in `CONTRIBUTING.md` (`<prefix>/<issueNumber>-<short-description>`,
   e.g. `feature/292-...`).
 - On pull requests, CI restores `.claude/` and `CLAUDE.md` from the base branch. Changes to these files only take

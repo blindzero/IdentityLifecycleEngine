@@ -29,7 +29,8 @@ It also does not define how results are delivered (inline comments, terminal out
 | Capabilities | `docs/reference/capabilities.md` |
 | Extension points | `docs/extend/extensibility.md` |
 | Tests | `docs/develop/testing.md` |
-| Public cmdlets, step help, `docs/reference/*` | `CONTRIBUTING.md` (generated references) |
+| Documentation pages (`docs/`, `README.md`, `examples/README.md`) | `docs/develop/documentation.md` (principles, page types, terms) |
+| Public cmdlets, step help, `docs/reference/*` | `docs/develop/documentation.md` (generated references) |
 | Completeness of the PR | `CONTRIBUTING.md` (Definition of Done) |
 
 If two documents conflict, the more specific one wins (`AGENTS.md` section 9).
@@ -38,6 +39,9 @@ Beyond the documented rules, always check:
 
 - **Correctness:** logic errors, wrong conditions, unhandled `$null`/empty cases, broken error handling;
   behavior matches the linked issue.
+- **Documentation pages:** statements and examples match the code; no fact that another page already has; a page with
+  `doc_type` has the sections of its type and nothing that the type does not allow. A page without `doc_type` is not
+  converted yet: report only what the change makes worse.
 - **CI workflows** (`.github/workflows/*`): least-privilege `permissions:`, no untrusted input interpolated into
   `run:` scripts, no `pull_request_target` combined with a checkout of PR code.
 

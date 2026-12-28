@@ -135,13 +135,15 @@ Follow `docs/develop/testing.md` and `CONTRIBUTING.md`.
 
 ## 6. Documentation responsibilities
 
+Follow `docs/develop/documentation.md` (principles, page types, templates, terms).
+
 - Keep docs short and linkable.
 - Update docs when changing contracts, configuration schema, public cmdlets, step behavior, or provider contracts.
 
 ### 6.1 Generated references
 
 The cmdlet and step references under `docs/reference/` are generated.
-Do **not** edit generated files by hand—regenerate via the repository tools as documented in `CONTRIBUTING.md`.
+Do **not** edit generated files by hand—regenerate via the repository tools as documented in `docs/develop/documentation.md`.
 
 ---
 
@@ -195,6 +197,7 @@ Document precedence (from most to least specific):
 - Extensibility decisions → `docs/extend/extensibility.md`
 - Security boundaries → `docs/about/security.md`
 - Testing guidance → `docs/develop/testing.md`
+- Documentation rules → `docs/develop/documentation.md`
 - Capability rules → `docs/reference/capabilities.md`
 - Event patterns → `docs/extend/events.md`
 - Provider contracts → `docs/extend/providers.md`

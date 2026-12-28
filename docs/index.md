@@ -62,6 +62,7 @@ used between IdLE and its hosts.
 
 For contributors, extenders, and maintainers:
 
+- [Documentation](develop/documentation.md) - Rules for documentation pages, generated references, docs audit
 - [Testing](develop/testing.md) - Test strategy and tooling
 - [Releasing](develop/releases.md) - Maintainer release process
 
