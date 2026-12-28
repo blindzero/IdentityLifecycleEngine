@@ -197,14 +197,7 @@ function New-IdleADIdentityProvider {
         # Try GUID format first (most deterministic)
         $guid = [System.Guid]::Empty
         if ([System.Guid]::TryParse($IdentityKey, [ref]$guid)) {
-            try {
-                $user = $adapter.GetUserByGuid($guid.ToString())
-            }
-            catch [System.Management.Automation.MethodException] {
-                Write-Verbose "GetUserByGuid failed for GUID '$IdentityKey': $_"
-                $user = $null
-            }
-
+            $user = $adapter.GetUserByGuid($guid.ToString())
             if ($null -ne $user) {
                 return $user
             }
@@ -450,7 +443,10 @@ function New-IdleADIdentityProvider {
             }
         }
         catch {
-            # Identity does not exist, proceed with creation (expected for idempotent create)
+            # After any other error, it is not known whether the identity exists.
+            if (-not (Test-IdleADNotFoundError -Exception $_.Exception)) {
+                throw
+            }
             Write-Verbose "Identity '$IdentityKey' does not exist, proceeding with creation"
         }
 
@@ -535,17 +531,8 @@ function New-IdleADIdentityProvider {
             }
         }
         catch {
-            # Check if identity doesn't exist (idempotent delete)
-            # Use exception type if available, otherwise fall back to message check
-            $isNotFound = $false
-            if ($_.Exception.GetType().FullName -eq 'Microsoft.ActiveDirectory.Management.ADIdentityNotFoundException') {
-                $isNotFound = $true
-            }
-            elseif ($_.Exception.Message -match 'not found|cannot be found|does not exist') {
-                $isNotFound = $true
-            }
-
-            if ($isNotFound) {
+            # Idempotent delete: an identity that does not exist is not an error
+            if (Test-IdleADNotFoundError -Exception $_.Exception) {
                 return [pscustomobject]@{
                     PSTypeName  = 'IdLE.ProviderResult'
                     Operation   = 'DeleteIdentity'

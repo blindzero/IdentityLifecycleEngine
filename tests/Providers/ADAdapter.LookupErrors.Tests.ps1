@@ -1,0 +1,118 @@
+Set-StrictMode -Version Latest
+
+# Runs the provider with the real adapter. Only the ActiveDirectory cmdlets are replaced.
+
+BeforeAll {
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\_testHelpers.ps1')
+    Import-IdleTestModule
+
+    $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
+    Import-Module (Join-Path -Path $repoRoot -ChildPath 'src' 'IdLE.Provider.AD' 'IdLE.Provider.AD.psm1') -Force
+
+    # The error types of the ActiveDirectory module, which is not available on every system.
+    if (-not ('Microsoft.ActiveDirectory.Management.ADServerDownException' -as [type])) {
+        Add-Type -TypeDefinition @'
+namespace Microsoft.ActiveDirectory.Management {
+    public class ADServerDownException : System.Exception { public ADServerDownException(string m) : base(m) { } }
+    public class ADIdentityNotFoundException : System.Exception { public ADIdentityNotFoundException(string m) : base(m) { } }
+}
+'@
+    }
+
+    # Messages of the real cmdlets. Both contain words that sound like "the user does not exist".
+    $script:ServerDown = [Microsoft.ActiveDirectory.Management.ADServerDownException]::new('Unable to contact the server. This may be because this server does not exist, it is currently down, or it does not have the Active Directory Web Services running.')
+    $script:WrongServer = [System.ArgumentException]::new('Server instance not found on the given port.')
+    $script:NotFound = [Microsoft.ActiveDirectory.Management.ADIdentityNotFoundException]::new('Directory object not found.')
+
+    InModuleScope 'IdLE.Provider.AD' {
+        # A parameter that is not declared here fails. All parameters exist in the real cmdlets.
+        function script:Get-ADUser { [CmdletBinding()] param($Filter, $Identity, $Properties, $Credential) }
+        function script:Get-ADGroup { [CmdletBinding()] param($Identity, $Properties, $Credential) }
+        function script:Get-ADPrincipalGroupMembership { [CmdletBinding()] param($Identity, $Credential) }
+        function script:New-ADUser { [CmdletBinding()] param($Name, $SamAccountName, $Enabled, $Credential, [switch] $PassThru) }
+        function script:Remove-ADUser { [CmdletBinding()] param($Identity, $Confirm, $Credential) }
+    }
+
+    function Get-TestError {
+        param([scriptblock] $Action)
+
+        try { $null = & $Action } catch { return $_.Exception }
+        return $null
+    }
+
+    function Test-TransientError {
+        param([System.Exception] $Exception)
+
+        & (Get-Module -Name 'IdLE.Core') { param($e) Test-IdleTransientError -Exception $e } $Exception
+    }
+
+    $script:Guid = '11111111-1111-4111-8111-111111111111'
+}
+
+AfterAll {
+    InModuleScope 'IdLE.Provider.AD' {
+        'Get-ADUser', 'Get-ADGroup', 'Get-ADPrincipalGroupMembership', 'New-ADUser', 'Remove-ADUser' |
+            ForEach-Object { Remove-Item -Path "Function:\$_" }
+    }
+}
+
+Describe 'AD provider: errors of a lookup' {
+    BeforeEach {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
+            [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
+        }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; MemberOf = @() } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann' } }
+        $script:Provider = New-IdleADIdentityProvider -AllowDelete
+    }
+
+    It 'reports a server that is not reachable: <Name>' -ForEach @(
+        @{ Name = 'lookup by sAMAccountName'; Command = 'Get-ADUser'; Action = { $script:Provider.ResolveIdentity('ann', $null) } }
+        @{ Name = 'lookup by UPN'; Command = 'Get-ADUser'; Action = { $script:Provider.ResolveIdentity('ann@contoso.com', $null) } }
+        @{ Name = 'lookup by GUID'; Command = 'Get-ADUser'; Action = { $script:Provider.ResolveIdentity($script:Guid, $null) } }
+        @{ Name = 'lookup of a manager by GUID'; Command = 'Get-ADUser'; Action = { $script:Provider.Adapter.ResolveManagerDN($script:Guid) } }
+        @{ Name = 'lookup of a group'; Command = 'Get-ADGroup'; Action = { $script:Provider.ResolveGroup('Sales', $null) } }
+        @{ Name = 'list identities'; Command = 'Get-ADUser'; Action = { $script:Provider.ListIdentities(@{}, $null) } }
+        @{ Name = 'list entitlements'; Command = 'Get-ADPrincipalGroupMembership'; Action = { $script:Provider.ListEntitlements('ann', $null) } }
+        @{ Name = 'create, lookup fails'; Command = 'Get-ADUser'; Action = { $script:Provider.CreateIdentity('ann', @{ Enabled = $false }, $null) } }
+        @{ Name = 'delete, lookup fails'; Command = 'Get-ADUser'; Action = { $script:Provider.DeleteIdentity('ann', $null) } }
+        @{ Name = 'delete, delete fails'; Command = 'Remove-ADUser'; Action = { $script:Provider.DeleteIdentity('ann', $null) } }
+    ) {
+        foreach ($failure in $script:ServerDown, $script:WrongServer) {
+            $script:Failure = $failure
+            Mock -ModuleName 'IdLE.Provider.AD' -CommandName $Command -MockWith { throw $script:Failure }
+
+            $exception = Get-TestError -Action $Action
+
+            $exception | Should -Not -BeNullOrEmpty
+            $exception.GetBaseException().Message | Should -Be $failure.Message
+        }
+        Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -Times 0 -Exactly
+    }
+
+    It 'marks only a server that is down as a transient error' {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { throw $script:ServerDown }
+        Test-TransientError -Exception (Get-TestError -Action { $script:Provider.DeleteIdentity('ann', $null) }) | Should -BeTrue
+
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { throw $script:WrongServer }
+        Test-TransientError -Exception (Get-TestError -Action { $script:Provider.DeleteIdentity('ann', $null) }) | Should -BeFalse
+    }
+
+    It 'still treats a missing object as "not found"' {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { if ($PesterBoundParameters.ContainsKey('Identity')) { throw $script:NotFound } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroup -MockWith { throw $script:NotFound }
+
+        foreach ($key in 'ann', 'ann@contoso.com', $script:Guid) {
+            { $script:Provider.ResolveIdentity($key, $null) } | Should -Throw '*not found*'
+            $script:Provider.DeleteIdentity($key, $null).Changed | Should -BeFalse
+        }
+        { $script:Provider.ResolveGroup('Sales', $null) } | Should -Throw "*Group with sAMAccountName 'Sales' not found*"
+        $script:Provider.CreateIdentity('ann', @{ Enabled = $false }, $null).Changed | Should -BeTrue
+    }
+
+    It 'reports no change if the user disappears between lookup and delete' {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Remove-ADUser -MockWith { throw $script:NotFound }
+
+        $script:Provider.DeleteIdentity('ann', $null).Changed | Should -BeFalse
+    }
+}
