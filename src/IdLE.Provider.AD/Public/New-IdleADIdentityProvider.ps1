@@ -603,6 +603,14 @@ function New-IdleADIdentityProvider {
                     if ($attrChanged) {
                         $adapter.SetUser($user.DistinguishedName, $ldapAttr, $ldapValue, $currentLdapValue)
                         $changed = $true
+
+                        # A custom attribute can contain a secret, and only its name is known. So write no values.
+                        if ($null -ne $this.EventSink) {
+                            $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributeChanged', "Attribute '$ldapAttr' changed", 'EnsureAttribute', @{
+                                    IdentityKey   = $IdentityKey
+                                    AttributeName = $ldapAttr
+                                })
+                        }
                     }
                 }
             }
@@ -633,7 +641,7 @@ function New-IdleADIdentityProvider {
                         IdentityKey  = $IdentityKey
                         AttributeName = $Name
                         OldValue     = $currentValue
-                        NewValue     = $Value
+                        NewValue     = $valueToSet
                     }
                     $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributeChanged', "Attribute '$Name' changed", 'EnsureAttribute', $eventData)
                 }

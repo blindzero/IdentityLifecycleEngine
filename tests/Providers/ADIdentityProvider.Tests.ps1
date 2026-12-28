@@ -2133,12 +2133,13 @@ Describe 'AD identity provider' {
     Name = 'Events'; LifecycleEvent = 'Joiner'
     Steps = @(
         @{ Name = 'Create'; Type = 'IdLE.Step.CreateIdentity'; With = @{ IdentityKey = 'eventuser'; Attributes = @{ SamAccountName = 'eventuser'; AccountPasswordAsPlainText = 'Secret-1!' } } }
-        @{ Name = 'Change'; Type = 'IdLE.Step.EnsureAttributes'; With = @{ IdentityKey = 'eventuser'; Attributes = @{ Department = 'IT' } } }
+        @{ Name = 'Change'; Type = 'IdLE.Step.EnsureAttributes'; With = @{ IdentityKey = 'eventuser'; Attributes = @{ Department = 'IT'; Manager = 'boss'; OtherAttributes = @{ info = 'Secret-2!' } } } }
     )
 }
 '@
             # The fake adapter creates every user that is looked up. Here, the user must not exist before the first step.
             $adapter = New-FakeADAdapter
+            $null = $adapter.GetUserBySam('boss')
             $adapter | Add-Member -MemberType ScriptMethod -Name GetUserBySam -Force -Value {
                 param($SamAccountName)
                 $this.Store.Values | Where-Object { $_.sAMAccountName -eq $SamAccountName } | Select-Object -First 1
@@ -2156,9 +2157,11 @@ Describe 'AD identity provider' {
             $requested = @($result.Events | Where-Object { $_.Type -eq 'IdLE.Provider.AD.AttributesRequested' })
             $changed = @($result.Events | Where-Object { $_.Type -eq 'IdLE.Provider.AD.AttributeChanged' })
             $requested.Count | Should -Be 1
-            $changed.Count | Should -Be 1
-            $changed[0].Data.NewValue | Should -Be 'IT'
-            $result.Events | ConvertTo-Json -Depth 10 | Should -Not -Match 'Secret-1!'
+            @($changed.Data.AttributeName | Sort-Object) | Should -Be @('Department', 'info', 'Manager')
+            ($changed.Data | Where-Object { $_.AttributeName -eq 'Department' }).NewValue | Should -Be 'IT'
+            ($changed.Data | Where-Object { $_.AttributeName -eq 'Manager' }).NewValue | Should -Be 'CN=boss,OU=Users,DC=domain,DC=local'
+            $result.Events | ConvertTo-Json -Depth 10 | Should -Not -Match 'Secret-'
+            $providers.Identity.EventSink | Should -BeNullOrEmpty -Because 'the host can use the provider after the run'
         }
     }
 
