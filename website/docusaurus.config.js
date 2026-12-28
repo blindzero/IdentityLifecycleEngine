@@ -4,6 +4,8 @@
 // There are various equivalent ways to declare your Docusaurus config.
 // See: https://docusaurus.io/docs/api/docusaurus-config
 
+const fs = require('fs');
+const path = require('path');
 const { themes } = require('prism-react-renderer');
 const lightCodeTheme = themes.github;
 const darkCodeTheme = themes.dracula;
@@ -11,6 +13,9 @@ const darkCodeTheme = themes.dracula;
 const repoOwner = 'blindzero';
 const repoName = 'IdentityLifecycleEngine';
 
+// versions.json is created with the first documentation snapshot (tools/New-IdleDocsVersion.ps1). From then on,
+// Docusaurus shows the latest snapshot under /docs and the documentation of main ("Next") under /docs/next.
+const hasDocsVersions = fs.existsSync(path.join(__dirname, 'versions.json'));
 
 // Allow importing .ps1/.psd1 files as raw source strings in MDX (for embedding examples)
 function idleRawPowerShellFiles() {
@@ -75,8 +80,8 @@ const config = {
           sidebarPath: require.resolve('./sidebars.js'),
           numberPrefixParser: false, // <— keeps "01-" in ids/labels/urls
 
-          // Edit links point to repo root, not /website
-          editUrl: `https://github.com/${repoOwner}/${repoName}/edit/main/`,
+          // Docusaurus appends the path relative to /website: ../docs/... or versioned_docs/...
+          editUrl: `https://github.com/${repoOwner}/${repoName}/edit/main/website/`,
           exclude: [
             '**/develop/**',
             '**/_*template.md',
@@ -117,6 +122,7 @@ const config = {
           { to: '/docs/use/intro-use', label: 'Use IdLE', position: 'left'},
           { to: '/docs/extend/intro-extend', label: 'Extend IdLE', position: 'left'},
           { to: '/docs/reference/intro-reference', label: 'Reference', position: 'left'},
+          ...(hasDocsVersions ? [{ type: 'docsVersionDropdown', position: 'right' }] : []),
           {
             href: `https://github.com/${repoOwner}/${repoName}`,
             label: 'GitHub',

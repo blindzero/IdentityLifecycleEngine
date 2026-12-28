@@ -35,6 +35,10 @@ cd <repo>\website
 npm run sync-assets
 ```
 
+## Documentation versions
+
+See "Documentation versions" in [docs/develop/releases.md](../docs/develop/releases.md).
+
 ## Build
 
 ```powershell
