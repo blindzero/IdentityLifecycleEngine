@@ -54,6 +54,9 @@ $provider = New-IdleEntraIDIdentityProvider
 Typical alias pattern:
 
 ```powershell
+# Your host gets the Microsoft Graph access token, see Authentication
+$accessToken = '<Microsoft Graph access token>'
+
 $providers = @{
   Identity          = $provider
   AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $accessToken -AuthSessionType 'OAuth'
