@@ -3,6 +3,17 @@
     LifecycleEvent = 'Leaver'
     Description    = 'Complete offboarding workflow: disables EntraID account, converts mailbox to shared, and enables Out of Office.'
     Steps          = @(
+        # Disable first: a failure in a later step must not leave the account enabled.
+        @{
+            Name = 'DisableEntraIDAccount'
+            Type = 'IdLE.Step.DisableIdentity'
+            With = @{
+                Provider           = 'Identity'
+                AuthSessionName    = 'MicrosoftGraph'
+                AuthSessionOptions = @{ Role = 'Admin' }
+                IdentityKey        = '{{Request.Intent.UserObjectId}}'
+            }
+        }
         @{
             Name = 'GetMailboxInfo'
             Type = 'IdLE.Step.Mailbox.GetInfo'
@@ -27,22 +38,23 @@
                 Provider    = 'ExchangeOnline'
                 IdentityKey = '{{Request.Intent.UserPrincipalName}}'
                 Config      = @{
-                    Mode            = 'Enabled'
-                    InternalMessage = 'This person is no longer with the organization. For assistance, please contact their manager or the main office.'
-                    ExternalMessage = 'This person is no longer with the organization. Please contact the main office for assistance.'
+                    Mode             = 'Enabled'
+                    InternalMessage  = 'This person is no longer with the organization. For assistance, please contact their manager or the main office.'
+                    ExternalMessage  = 'This person is no longer with the organization. Please contact the main office for assistance.'
                     ExternalAudience = 'All'
                 }
             }
         }
         @{
             Name = 'RevokeAllGroupMemberships'
-            Type = 'IdLE.Step.EnsureEntitlement'
+            Type = 'IdLE.Step.PruneEntitlements'
             With = @{
                 Provider           = 'Identity'
                 AuthSessionName    = 'MicrosoftGraph'
                 AuthSessionOptions = @{ Role = 'Admin' }
                 IdentityKey        = '{{Request.Intent.UserObjectId}}'
-                Desired            = @()
+                Kind               = 'Group'
+                Keep               = @()
             }
         }
         @{
@@ -59,20 +71,10 @@
             }
         }
         @{
-            Name = 'DisableEntraIDAccount'
-            Type = 'IdLE.Step.DisableIdentity'
-            With = @{
-                Provider           = 'Identity'
-                AuthSessionName    = 'MicrosoftGraph'
-                AuthSessionOptions = @{ Role = 'Admin' }
-                IdentityKey        = '{{Request.Intent.UserObjectId}}'
-            }
-        }
-        @{
             Name = 'EmitCompletionEvent'
             Type = 'IdLE.Step.EmitEvent'
             With = @{
-                Message = 'Complete offboarding finished: Mailbox converted to Shared, OOF enabled, EntraID account disabled.'
+                Message = 'Complete offboarding finished: EntraID account disabled, mailbox converted to Shared, OOF enabled.'
             }
         }
     )

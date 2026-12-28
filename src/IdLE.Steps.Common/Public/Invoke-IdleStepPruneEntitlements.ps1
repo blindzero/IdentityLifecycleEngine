@@ -63,7 +63,7 @@ function Invoke-IdleStepPruneEntitlements {
         Type      = 'IdLE.Step.PruneEntitlements'
         Condition = @{ Equals = @{ Path = 'Request.Intent.StripRoles'; Value = $true } }
         With      = @{
-            IdentityKey     = '{{Request.Identity.UserPrincipalName}}'
+            IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
             Provider        = 'Identity'
             Kind            = 'Role'
             # Keep any role whose Id matches this pattern — everything else is removed.
@@ -82,7 +82,7 @@ function Invoke-IdleStepPruneEntitlements {
         Type      = 'IdLE.Step.PruneEntitlements'
         Condition = @{ Equals = @{ Path = 'Request.Intent.PruneGroups'; Value = $true } }
         With      = @{
-            IdentityKey     = '{{Request.Identity.SamAccountName}}'
+            IdentityKey     = '{{Request.IdentityKeys.SamAccountName}}'
             Provider        = 'Identity'
             Kind            = 'Group'
             Keep            = @(

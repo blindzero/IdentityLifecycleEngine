@@ -1,7 +1,7 @@
 @{
-    Name           = 'Complete Joiner - EntraID + ExchangeOnline Offboarding'
+    Name           = 'AD Joiner - Complete Onboarding'
     LifecycleEvent = 'Joiner'
-    Description = 'AD joiner workflow template (safe defaults).'
+    Description    = 'Creates or updates an AD user with core attributes and baseline group memberships. Includes optional mover patterns.'
 
     Steps = @(
         # --- Identity creation / baseline ---
@@ -33,119 +33,95 @@
                 IdentityKey         = '{{Request.Intent.SamAccountName}}'
 
                 Attributes = @{
-                    Mail            = '{{Request.Intent.Mail}}'
-                    Department      = '{{Request.Intent.Department}}'
-                    Title           = '{{Request.Intent.Title}}'
-                    Company         = '{{Request.Intent.Company}}'
-                    Office          = '{{Request.Intent.Office}}'
-                    Manager         = '{{Request.Intent.ManagerSamAccountName}}'
-                    TelephoneNumber = '{{Request.Intent.Phone}}'
+                    EmailAddress = '{{Request.Intent.EmailAddress}}'
+                    Department   = '{{Request.Intent.Department}}'
+                    Title        = '{{Request.Intent.Title}}'
+                    Company      = '{{Request.Intent.Company}}'
+                    Office       = '{{Request.Intent.Office}}'
+                    Manager      = '{{Request.Intent.ManagerSamAccountName}}'
+                    OfficePhone  = '{{Request.Intent.OfficePhone}}'
                 }
+            }
+        }
+
+        # Baseline groups: add one EnsureEntitlement step per group.
+        @{
+            Type = 'IdLE.Step.EnsureEntitlement'
+            Name = 'Ensure baseline group membership (all employees)'
+            With = @{
+                AuthSessionName = 'Directory'
+                IdentityKey     = '{{Request.Intent.SamAccountName}}'
+                Entitlement     = @{ Kind = 'Group'; Id = '{{Request.Intent.AllEmployeesGroupDn}}' }
+                State           = 'Present'
             }
         }
 
         @{
             Type = 'IdLE.Step.EnsureEntitlement'
-            Name = 'Ensure baseline group membership (1)'
+            Name = 'Ensure baseline group membership (location)'
             With = @{
                 AuthSessionName = 'Directory'
                 IdentityKey     = '{{Request.Intent.SamAccountName}}'
-                Entitlement     = @{
-                    Kind = 'Group';
-                    Id = '{{Request.Intent.BaselineGroups.0}}';
-                    DisplayName = '{{Request.Intent.BaselineGroups.0}}'
-                }
-                State           = 'Present'
-            }
-        },
-        @{
-            Type = 'IdLE.Step.EnsureEntitlement'
-            Name = 'Ensure baseline group membership (2)'
-            With = @{
-                AuthSessionName = 'Directory'
-                IdentityKey     = '{{Request.Intent.SamAccountName}}'
-                Entitlement     = @{
-                    Kind = 'Group';
-                    Id = '{{Request.Intent.BaselineGroups.1}}';
-                    DisplayName = '{{Request.Intent.BaselineGroups.1}}'
-                }
+                Entitlement     = @{ Kind = 'Group'; Id = '{{Request.Intent.LocationGroupDn}}' }
                 State           = 'Present'
             }
         }
 
-        # --- Optional: Mover patterns (disabled by default) ---
-        # Use one of these approaches:
-        # A) Guard execution via a flag (preferred)
-        # B) Keep steps commented out and enable when needed
+        # --- Optional: Mover patterns ---
+        # The request must always contain Request.Intent.IsMover. Set it to $true to run these steps,
+        # and to $false to skip them.
 
         @{
-            Type = 'IdLE.Step.EnsureAttributes'
-            Name     = 'Mover: update org attributes (optional)'
-            With     = @{
-                # Guard by convention: only run when request indicates mover
-                Condition       = '{{Request.Intent.IsMover}}'
+            Type      = 'IdLE.Step.EnsureAttributes'
+            Name      = 'Mover: update org attributes (optional)'
+            Condition = @{ Equals = @{ Path = 'Request.Intent.IsMover'; Value = $true } }
+            With      = @{
                 AuthSessionName = 'Directory'
-                IdentityKey         = '{{Request.Intent.SamAccountName}}'
+                IdentityKey     = '{{Request.Intent.SamAccountName}}'
                 Attributes      = @{
                     Department  = '{{Request.Intent.NewDepartment}}'
                     Title       = '{{Request.Intent.NewTitle}}'
                     Office      = '{{Request.Intent.NewOffice}}'
                     Manager     = '{{Request.Intent.NewManagerSamAccountName}}'
-                    Description = 'Moved on {{Request.Execution.Timestamp}}'
+                    Description = 'Moved (CorrelationId: {{Request.CorrelationId}})'
                 }
             }
         }
 
+        # Add one EnsureEntitlement step per group change required on a mover.
         @{
-            Type = 'IdLE.Step.EnsureEntitlement'
-            Name     = 'Mover: adjust group memberships (optional, baseline 1)'
-            With     = @{
-                Condition       = '{{Request.Intent.IsMover}}'
+            Type      = 'IdLE.Step.EnsureEntitlement'
+            Name      = 'Mover: ensure group membership (optional, new location)'
+            Condition = @{ Equals = @{ Path = 'Request.Intent.IsMover'; Value = $true } }
+            With      = @{
                 AuthSessionName = 'Directory'
-                IdentityKey         = '{{Request.Intent.SamAccountName}}'
-
-                # Optional: baseline + department-specific groups.
-                Entitlement = @{ Kind = 'Group'; Id = '{{Request.Intent.BaselineGroups.0}}' }
-                State = 'Present'
+                IdentityKey     = '{{Request.Intent.SamAccountName}}'
+                Entitlement     = @{ Kind = 'Group'; Id = '{{Request.Intent.NewLocationGroupDn}}' }
+                State           = 'Present'
             }
         }
-        @{
-            Type = 'IdLE.Step.EnsureEntitlement'
-            Name     = 'Mover: adjust group memberships (optional, baseline 2)'
-            With     = @{
-                Condition       = '{{Request.Intent.IsMover}}'
-                AuthSessionName = 'Directory'
-                IdentityKey         = '{{Request.Intent.SamAccountName}}'
 
-                # Optional: baseline + department-specific groups.
-                Entitlement = @{ Kind = 'Group'; Id = '{{Request.Intent.BaselineGroups.1}}' }
-                State = 'Present'
+        @{
+            Type      = 'IdLE.Step.EnsureEntitlement'
+            Name      = 'Mover: ensure group membership (optional, new department)'
+            Condition = @{ Equals = @{ Path = 'Request.Intent.IsMover'; Value = $true } }
+            With      = @{
+                AuthSessionName = 'Directory'
+                IdentityKey     = '{{Request.Intent.SamAccountName}}'
+                Entitlement     = @{ Kind = 'Group'; Id = '{{Request.Intent.NewDepartmentGroupDn}}' }
+                State           = 'Present'
             }
         }
-        @{
-            Type = 'IdLE.Step.EnsureEntitlement'
-            Name     = 'Mover: adjust group memberships (optional, department 1)'
-            With     = @{
-                Condition       = '{{Request.Intent.IsMover}}'
-                AuthSessionName = 'Directory'
-                IdentityKey         = '{{Request.Intent.SamAccountName}}'
 
-                # Optional: baseline + department-specific groups.
-                Entitlement = @{ Kind = 'Group'; Id = '{{Request.Intent.DepartmentGroups.0}}' }
-                State = 'Present'
-            }
-        }
         @{
-            Type = 'IdLE.Step.EnsureEntitlement'
-            Name     = 'Mover: adjust group memberships (optional, department 2)'
-            With     = @{
-                Condition       = '{{Request.Intent.IsMover}}'
+            Type      = 'IdLE.Step.EnsureEntitlement'
+            Name      = 'Mover: ensure group membership (optional, project)'
+            Condition = @{ Equals = @{ Path = 'Request.Intent.IsMover'; Value = $true } }
+            With      = @{
                 AuthSessionName = 'Directory'
-                IdentityKey         = '{{Request.Intent.SamAccountName}}'
-
-                # Optional: baseline + department-specific groups.
-                Entitlement = @{ Kind = 'Group'; Id = '{{Request.Intent.DepartmentGroups.1}}' }
-                State = 'Present'
+                IdentityKey     = '{{Request.Intent.SamAccountName}}'
+                Entitlement     = @{ Kind = 'Group'; Id = '{{Request.Intent.ProjectGroupDn}}' }
+                State           = 'Present'
             }
         }
     )

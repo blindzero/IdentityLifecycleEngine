@@ -70,7 +70,7 @@ function Invoke-IdleStepPruneEntitlementsEnsureKeep {
         Type      = 'IdLE.Step.PruneEntitlementsEnsureKeep'
         Condition = @{ Equals = @{ Path = 'Request.Intent.PruneGroups'; Value = $true } }
         With      = @{
-            IdentityKey     = '{{Request.Identity.SamAccountName}}'
+            IdentityKey     = '{{Request.IdentityKeys.SamAccountName}}'
             Provider        = 'Identity'
             Kind            = 'Group'
             # KEPT + GRANTED if missing: after the step, the identity is guaranteed to be a member.
@@ -91,7 +91,7 @@ function Invoke-IdleStepPruneEntitlementsEnsureKeep {
         Type      = 'IdLE.Step.PruneEntitlementsEnsureKeep'
         Condition = @{ Equals = @{ Path = 'Request.Intent.ResetLicenses'; Value = $true } }
         With      = @{
-            IdentityKey     = '{{Request.Identity.UserPrincipalName}}'
+            IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
             Provider        = 'Licensing'
             Kind            = 'License'
             # This license is KEPT and GRANTED if missing — always present after this step.
