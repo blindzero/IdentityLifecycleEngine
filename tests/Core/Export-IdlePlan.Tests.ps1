@@ -248,6 +248,20 @@ Describe 'Export-IdlePlan' {
             ($export | ConvertFrom-Json).plan.steps[1].precondition.event.Data.token | Should -Be '[REDACTED]'
         }
 
+        It 'exports the steps of a generic plan object with <Name>' -ForEach @(
+            @{ Name = 'Steps' }
+            @{ Name = 'Items' }
+            @{ Name = 'PlanSteps' }
+            @{ Name = 'Entries' }
+        ) {
+            $genericPlan = [pscustomobject]@{ Id = 'p1'; $Name = @([pscustomobject]@{ Name = 'A'; Type = 'Test.IdLE.Step.A'; Target = 'Directory' }) }
+
+            $export = Export-IdlePlan -Plan $genericPlan | ConvertFrom-Json
+
+            $export.plan.steps[0].name | Should -Be 'A'
+            $export.plan.steps[0].provider | Should -Be 'Directory'
+        }
+
         It 'produces identical JSON in different processes' {
             # Hashtable enumeration order is random per process, so this cannot be tested in one process.
             $manifest = Get-IdleModuleManifestPath

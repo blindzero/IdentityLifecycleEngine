@@ -247,14 +247,14 @@ function ConvertTo-IdlePlanExportObject {
             # Current IdLE plan object shape uses 'With' for inputs.
             $inputs = Get-FirstPropertyValue -Object $step -Names @('Inputs', 'Input', 'Parameters', 'Arguments', 'With')
 
-            $provider = Get-FirstPropertyValue -Object $step -Names @('Provider', 'ProviderName')
+            $provider = Get-FirstPropertyValue -Object $step -Names @('Provider', 'ProviderName', 'Adapter', 'Target')
             if ($null -eq $provider -and $null -ne $inputs) {
                 # The planner stores the resolved alias in With.Provider.
                 $provider = Get-FirstPropertyValue -Object $inputs -Names @('Provider')
             }
 
             # Conditions are exported as declared in the workflow. The planning result is in 'status'.
-            $condition = Get-FirstPropertyValue -Object $step -Names @('Condition')
+            $condition = Get-FirstPropertyValue -Object $step -Names @('Condition', 'When', 'Applicability', 'Guard')
             $conditionMap = New-OrderedMap
             $conditionMap.type = if ($null -eq $condition) { 'always' } else { 'when' }
             $conditionMap.expression = ConvertTo-IdleExportData -Value $condition
@@ -302,7 +302,7 @@ function ConvertTo-IdlePlanExportObject {
         }
     }
 
-    $stepList = @(ConvertTo-IdleStepExportList -Steps (Get-FirstPropertyValue -Object $Plan -Names @('Steps')) -IdPrefix 'step')
+    $stepList = @(ConvertTo-IdleStepExportList -Steps (Get-FirstPropertyValue -Object $Plan -Names @('Steps', 'Items', 'PlanSteps', 'Entries')) -IdPrefix 'step')
     $onFailureStepList = @(ConvertTo-IdleStepExportList -Steps (Get-FirstPropertyValue -Object $Plan -Names @('OnFailureSteps')) -IdPrefix 'onfailure')
 
     # ---- Plan warnings ------------------------------------------------------
