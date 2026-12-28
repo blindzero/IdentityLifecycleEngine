@@ -25,8 +25,12 @@ function Test-IdleCondition {
     #   - Like         = @{ Path = '<path>'; Pattern = <pattern> }
     #   - NotLike      = @{ Path = '<path>'; Pattern = <pattern> }
     #
-    # Paths are resolved via Get-IdleValueByPath against the provided $Context.
+    # Paths are resolved via Resolve-IdleConditionPath against the provided $Context.
     # For readability in configuration, a leading "context." prefix is ignored.
+    #
+    # A missing path is an error for every operator except Exists. Otherwise a guard such as NotContains, or
+    # Contains inside None, would pass because its data is missing. Paths below State are the exception: the
+    # producing step may not have run, so they resolve to $null.
 
     $schemaErrors = Test-IdleConditionSchema -Condition $Condition -StepName $null
     if (@($schemaErrors).Count -gt 0) {
@@ -34,18 +38,31 @@ function Test-IdleCondition {
         throw [System.ArgumentException]::new($msg, 'Condition')
     }
 
-    function Resolve-IdleConditionPathValue {
+    # Returns the resolved path as an object with Value. The wrapper keeps lists with one entry a list.
+    function Resolve-IdleConditionOperand {
         [CmdletBinding()]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
-            [string] $Path
+            [string] $Path,
+
+            [Parameter()]
+            [switch] $AllowMissing
         )
 
         # Allow "context." prefix for readability in config files.
-        $effectivePath = if ($Path.StartsWith('context.')) { $Path.Substring(8) } else { $Path }
+        $effectivePath = if ($Path.StartsWith('context.', [System.StringComparison]::OrdinalIgnoreCase)) { $Path.Substring(8) } else { $Path }
 
-        return Get-IdleValueByPath -Object $Context -Path $effectivePath
+        $resolved = Resolve-IdleConditionPath -Object $Context -Path $effectivePath
+        $isStatePath = $effectivePath -eq 'State' -or $effectivePath.StartsWith('State.', [System.StringComparison]::OrdinalIgnoreCase)
+        if (-not $resolved.Exists -and -not $AllowMissing -and -not $isStatePath) {
+            throw [System.ArgumentException]::new(
+                ("Condition path '{0}' does not exist. For an optional value, check it with Exists first: All = @( @{{ Exists = '{0}' }}, ... )." -f $effectivePath),
+                'Condition'
+            )
+        }
+
+        return $resolved
     }
 
     function Test-IdleConditionNode {
@@ -88,7 +105,7 @@ function Test-IdleCondition {
         if ($Node.Contains('Equals')) {
             $op = $Node.Equals
 
-            $actual = Resolve-IdleConditionPathValue -Path ([string]$op.Path)
+            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
             $expected = $op.Value
 
             # Stable semantics: compare as strings (keeps config predictable across providers/types).
@@ -98,7 +115,7 @@ function Test-IdleCondition {
         if ($Node.Contains('NotEquals')) {
             $op = $Node.NotEquals
 
-            $actual = Resolve-IdleConditionPathValue -Path ([string]$op.Path)
+            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
             $expected = $op.Value
 
             return ([string]$actual -ne [string]$expected)
@@ -113,14 +130,23 @@ function Test-IdleCondition {
                 [string]$existsVal.Path
             }
 
-            $value = Resolve-IdleConditionPathValue -Path $path
+            $value = (Resolve-IdleConditionOperand -Path $path -AllowMissing).Value
+
+            # A list exists if it has at least one entry.
+            if ($value -is [System.Collections.IEnumerable] -and $value -isnot [string] -and $value -isnot [System.Collections.IDictionary]) {
+                foreach ($item in $value) {
+                    if ($null -ne $item) { return $true }
+                }
+                return $false
+            }
+
             return ($null -ne $value)
         }
 
         if ($Node.Contains('In')) {
             $op = $Node.In
 
-            $actual = Resolve-IdleConditionPathValue -Path ([string]$op.Path)
+            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
             $values = $op.Values
 
             if ($null -eq $values) {
@@ -146,7 +172,7 @@ function Test-IdleCondition {
         if ($Node.Contains('Contains')) {
             $op = $Node.Contains
 
-            $actual = Resolve-IdleConditionPathValue -Path ([string]$op.Path)
+            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
             $expected = $op.Value
 
             # Contains requires the resolved path to be a list.
@@ -182,7 +208,7 @@ function Test-IdleCondition {
         if ($Node.Contains('NotContains')) {
             $op = $Node.NotContains
 
-            $actual = Resolve-IdleConditionPathValue -Path ([string]$op.Path)
+            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
             $expected = $op.Value
 
             # NotContains requires the resolved path to be a list.
@@ -218,7 +244,7 @@ function Test-IdleCondition {
         if ($Node.Contains('Like')) {
             $op = $Node.Like
 
-            $actual = Resolve-IdleConditionPathValue -Path ([string]$op.Path)
+            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
             $pattern = $op.Pattern
 
             if ($null -eq $actual) {
@@ -250,7 +276,7 @@ function Test-IdleCondition {
         if ($Node.Contains('NotLike')) {
             $op = $Node.NotLike
 
-            $actual = Resolve-IdleConditionPathValue -Path ([string]$op.Path)
+            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
             $pattern = $op.Pattern
 
             if ($null -eq $actual) {

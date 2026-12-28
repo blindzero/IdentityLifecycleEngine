@@ -301,34 +301,29 @@ function Invoke-IdlePlanObject {
         }
 
         if ($null -ne $stepPrecondition) {
-            $preconditionPassed = $true
-            if ($stepPrecondition -isnot [System.Collections.IDictionary]) {
-                # Fail closed: a malformed or unexpected node type is treated as a failed precondition.
-                $preconditionPassed = $false
-            }
-            else {
-                # Validate that all non-Exists paths exist at execution time.
-                # Exists operator paths are excluded because Exists semantics intentionally allow missing paths.
-                Assert-IdleConditionPathsResolvable -Condition ([hashtable]$stepPrecondition) -Context $preconditionContext -StepName $stepName -Source 'Precondition' -ExcludeExistsOperatorPaths
-                if (-not (Test-IdleCondition -Condition ([hashtable]$stepPrecondition) -Context $preconditionContext)) {
-                    $preconditionPassed = $false
-                }
-            }
+            $preconditionResult = Test-IdleStepPrecondition -Precondition $stepPrecondition -Context $preconditionContext -StepName $stepName
 
-            if (-not $preconditionPassed) {
+            if (-not $preconditionResult.Passed) {
+                $preconditionError = 'Precondition check failed.'
+                if ($null -ne $preconditionResult.Reason) {
+                    $preconditionError = "Precondition check failed. $($preconditionResult.Reason)"
+                }
+
                 $onPreconditionFalse = [string](Get-IdlePropertyValue -Object $step -Name 'OnPreconditionFalse')
                 if ([string]::IsNullOrWhiteSpace($onPreconditionFalse)) { $onPreconditionFalse = 'Blocked' }
 
                 # Always emit StepPreconditionFailed for engine observability.
+                $preconditionFailedData = @{
+                    StepType            = $stepType
+                    Index               = $i
+                    OnPreconditionFalse = $onPreconditionFalse
+                }
+                if ($null -ne $preconditionResult.Reason) { $preconditionFailedData['Reason'] = $preconditionResult.Reason }
                 $context.EventSink.WriteEvent(
                     'IdLE.Step.PreconditionFailed',
                     "Step '$stepName' precondition check failed.",
                     $stepName,
-                    @{
-                        StepType            = $stepType
-                        Index               = $i
-                        OnPreconditionFalse = $onPreconditionFalse
-                    },
+                    $preconditionFailedData,
                     'Warning'
                 )
 
@@ -352,7 +347,7 @@ function Invoke-IdlePlanObject {
                         Name       = $stepName
                         Type       = $stepType
                         Status     = 'Failed'
-                        Error      = 'Precondition check failed.'
+                        Error      = $preconditionError
                         Attempts   = 0
                     }
                     $context.EventSink.WriteEvent(
@@ -362,7 +357,7 @@ function Invoke-IdlePlanObject {
                         @{
                             StepType = $stepType
                             Index    = $i
-                            Error    = 'Precondition check failed.'
+                            Error    = $preconditionError
                         },
                         'Error'
                     )
@@ -596,32 +591,29 @@ function Invoke-IdlePlanObject {
             # remaining OnFailure steps. Non-IDictionary nodes are treated as failures (fail closed).
             $ofPrecondition = Get-IdlePropertyValue -Object $ofStep -Name 'Precondition'
             if ($null -ne $ofPrecondition) {
-                $ofPreconditionPassed = $true
-                if ($ofPrecondition -isnot [System.Collections.IDictionary]) {
-                    $ofPreconditionPassed = $false
-                }
-                else {
-                    # Validate that all non-Exists paths exist at execution time.
-                    Assert-IdleConditionPathsResolvable -Condition ([hashtable]$ofPrecondition) -Context $preconditionContext -StepName $ofName -Source 'Precondition' -ExcludeExistsOperatorPaths
-                    if (-not (Test-IdleCondition -Condition ([hashtable]$ofPrecondition) -Context $preconditionContext)) {
-                        $ofPreconditionPassed = $false
-                    }
-                }
+                $ofPreconditionResult = Test-IdleStepPrecondition -Precondition $ofPrecondition -Context $preconditionContext -StepName $ofName
 
-                if (-not $ofPreconditionPassed) {
+                if (-not $ofPreconditionResult.Passed) {
+                    $ofPreconditionError = 'Precondition check failed.'
+                    if ($null -ne $ofPreconditionResult.Reason) {
+                        $ofPreconditionError = "Precondition check failed. $($ofPreconditionResult.Reason)"
+                    }
+
                     $ofOnPreconditionFalse = [string](Get-IdlePropertyValue -Object $ofStep -Name 'OnPreconditionFalse')
                     if ([string]::IsNullOrWhiteSpace($ofOnPreconditionFalse)) { $ofOnPreconditionFalse = 'Blocked' }
 
                     # Always emit StepPreconditionFailed for engine observability.
+                    $ofPreconditionFailedData = @{
+                        StepType            = $ofType
+                        Index               = $j
+                        OnPreconditionFalse = $ofOnPreconditionFalse
+                    }
+                    if ($null -ne $ofPreconditionResult.Reason) { $ofPreconditionFailedData['Reason'] = $ofPreconditionResult.Reason }
                     $context.EventSink.WriteEvent(
                         'IdLE.Step.PreconditionFailed',
                         "OnFailure step '$ofName' precondition check failed.",
                         $ofName,
-                        @{
-                            StepType            = $ofType
-                            Index               = $j
-                            OnPreconditionFalse = $ofOnPreconditionFalse
-                        },
+                        $ofPreconditionFailedData,
                         'Warning'
                     )
 
@@ -643,7 +635,7 @@ function Invoke-IdlePlanObject {
                             Name       = $ofName
                             Type       = $ofType
                             Status     = 'Failed'
-                            Error      = 'Precondition check failed.'
+                            Error      = $ofPreconditionError
                             Attempts   = 0
                         }
                         $context.EventSink.WriteEvent(
@@ -653,7 +645,7 @@ function Invoke-IdlePlanObject {
                             @{
                                 StepType = $ofType
                                 Index    = $j
-                                Error    = 'Precondition check failed.'
+                                Error    = $ofPreconditionError
                             },
                             'Error'
                         )

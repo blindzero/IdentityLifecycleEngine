@@ -127,7 +127,10 @@ Describe 'Invoke-IdlePlan - Runtime Preconditions' {
                 $result.Steps.Count | Should -Be 1
                 $result.Steps[0].Name   | Should -Be 'Step1'
                 $result.Steps[0].Status | Should -Be 'Blocked'
-                @($result.Events | Where-Object Type -eq 'IdLE.Step.PreconditionFailed').Count | Should -Be 1
+                $failedEvent = @($result.Events | Where-Object Type -eq 'IdLE.Step.PreconditionFailed')
+                $failedEvent.Count | Should -Be 1
+                # Reason is only set if the precondition could not be evaluated.
+                $failedEvent[0].Data.Contains('Reason') | Should -BeFalse
                 @($result.Events | Where-Object Type -eq 'IdLE.Step.Blocked').Count | Should -Be 1
                 @($result.Events | Where-Object Type -eq 'SecondStepRan').Count | Should -Be 0
             }
@@ -401,21 +404,57 @@ Describe 'Invoke-IdlePlan - Runtime Preconditions' {
         }
 
         Context 'Unresolvable precondition path at execution time' {
-            It 'throws when a non-Exists precondition path is missing from the request context at invoke time' {
-                $wfPath   = Join-Path -Path $script:FixturesPath -ChildPath 'missing-context-at-invoke.psd1'
-                $req      = New-IdleRequest -LifecycleEvent 'Leaver'
+            It 'does not lose the results of earlier steps: <Policy> results in <StepStatus>' -ForEach @(
+                @{ Policy = 'Blocked'; PlanStatus = 'Blocked'; StepStatus = 'Blocked' }
+                @{ Policy = 'Fail'; PlanStatus = 'Failed'; StepStatus = 'Failed' }
+                @{ Policy = 'Continue'; PlanStatus = 'Completed'; StepStatus = 'PreconditionSkipped' }
+            ) {
+                $wfPath = Join-Path -Path $script:FixturesPath -ChildPath 'missing-context-at-invoke.psd1'
                 $providers = @{
-                    StepRegistry = @{ 'Test.IdLE.Step.MissingContextAtInvoke' = 'Invoke-IdlePreconditionTestNoopStep' }
-                    StepMetadata = New-IdleTestStepMetadata -StepTypes @('Test.IdLE.Step.MissingContextAtInvoke')
+                    StepRegistry = @{
+                        'Test.IdLE.Step.First'                  = 'Invoke-IdlePreconditionTestNoopStep'
+                        'Test.IdLE.Step.MissingContextAtInvoke' = 'Invoke-IdlePreconditionTestSecondStep'
+                    }
+                    StepMetadata = New-IdleTestStepMetadata -StepTypes @('Test.IdLE.Step.First', 'Test.IdLE.Step.MissingContextAtInvoke')
                 }
 
                 # Planning succeeds with a soft warning for the missing Request.Context path.
-                $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
-                $plan | Should -Not -BeNullOrEmpty
+                $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers -WarningAction SilentlyContinue
                 @($plan.Warnings).Count | Should -BeGreaterThan 0
+                $plan.Steps[1].OnPreconditionFalse = $Policy
 
-                # Execution must throw because the path is still missing at runtime.
-                { Invoke-IdlePlan -Plan $plan -Providers $providers } | Should -Throw '*unresolved condition path*'
+                $result = Invoke-IdlePlan -Plan $plan -Providers $providers
+
+                $result.Status | Should -Be $PlanStatus
+                $result.Steps[0].Status | Should -Be 'Completed'
+                $result.Steps[1].Status | Should -Be $StepStatus
+                @($result.Events | Where-Object Type -eq 'SecondStepRan').Count | Should -Be 0
+
+                $failedEvent = @($result.Events | Where-Object Type -eq 'IdLE.Step.PreconditionFailed')
+                $failedEvent.Count | Should -Be 1
+                $failedEvent[0].Data.Reason | Should -BeLike '*Request.Context.NA*'
+                if ($Policy -eq 'Fail') {
+                    $result.Steps[1].Error | Should -BeLike 'Precondition check failed.*Request.Context.NA*'
+                }
+            }
+
+            It 'does not end the run for an OnFailure step and runs the next one' {
+                $wfPath = Join-Path -Path $script:FixturesPath -ChildPath 'onfailure-missing-context.psd1'
+                $providers = @{
+                    StepRegistry = @{
+                        'Test.IdLE.Step.Main'      = 'Invoke-IdlePreconditionTestNoopStep'
+                        'Test.IdLE.Step.OnFailure' = 'Invoke-IdlePreconditionTestOnFailureStep'
+                    }
+                    StepMetadata = New-IdleTestStepMetadata -StepTypes @('Test.IdLE.Step.Main', 'Test.IdLE.Step.OnFailure')
+                }
+
+                $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers -WarningAction SilentlyContinue
+                $result = Invoke-IdlePlan -Plan $plan -Providers $providers
+
+                $result.Status | Should -Be 'Failed'
+                @($result.OnFailure.Steps).Status | Should -Be @('Failed', 'Completed')
+                $result.OnFailure.Steps[0].Error | Should -BeLike 'Precondition check failed.*Request.Context.NA*'
+                @($result.Events | Where-Object Type -eq 'OnFailureRan').StepName | Should -Be 'Second'
             }
         }
 

@@ -283,6 +283,28 @@ This follows PowerShell's native member-access enumeration behavior.
 | `Like` | ✅ Match against value | ✅ Match if **any** element matches |
 | `NotLike` | ✅ Check value doesn't match | ✅ Check **no** element matches |
 
+### Missing Values
+
+Every operator except `Exists` needs a path that exists. A missing path is an error, because a guard such as
+`NotContains` must not pass only because its data is missing (typing error, forgotten context resolver).
+
+| Situation | `Exists` | Other operators |
+|---|---|---|
+| The path does not exist | `false` | Error: planning fails; for a [Precondition](./preconditions.md#preconditions-that-cannot-be-evaluated) `OnPreconditionFalse` applies |
+| The value is `$null` | `false` | Evaluated as an empty value |
+| The list is empty (e.g. an identity without groups) | `false` | Evaluated: `NotContains` and `NotLike` are `true` |
+
+For an optional value, check it with `Exists` first:
+
+```powershell
+Condition = @{
+  All = @(
+    @{ Exists = 'Request.Context.Region' }
+    @{ NotEquals = @{ Path = 'Request.Context.Region'; Value = 'EU' } }
+  )
+}
+```
+
 ---
 
 ## Validation Rules
@@ -407,6 +429,11 @@ For `Exists`, prefer the short form `Exists = '…'` to avoid shape errors.
 ### Planning fails with "Contains operator requires Path to resolve to a list"
 
 `Contains` and `NotContains` only work with list/array paths. If you need to check a scalar value, use `Equals` or `Like` instead.
+
+### Planning fails with "unresolved condition path(s)" or "Condition path … does not exist"
+
+The path has a typing error, the context resolver is missing, or the value is optional.
+See [Missing Values](#missing-values).
 
 ### Confusion about “Skipped”
 

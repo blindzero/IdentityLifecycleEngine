@@ -78,5 +78,47 @@ Describe 'Assert-IdleConditionPathsResolvable' {
                 Assert-IdleConditionPathsResolvable -Condition $condition -Context $context -StepName 'RegionCheck' -Source 'Precondition' -AllowMissingRequestContextPaths
             } | Should -Not -Throw
         }
+
+        It 'allows unresolved Request.Context paths in any casing' {
+            {
+                Assert-IdleConditionPathsResolvable -Condition @{ NotContains = @{ Path = 'request.context.Region'; Value = 'EU' } } -Context @{ Request = @{ Context = @{} } } -StepName 'S' -Source 'Precondition' -AllowMissingRequestContextPaths -WarningAction SilentlyContinue
+            } | Should -Not -Throw
+        }
+
+        It 'checks the path of <Operator>' -ForEach @(
+            @{ Operator = 'Equals'; Operand = @{ Value = 'a' } }
+            @{ Operator = 'NotEquals'; Operand = @{ Value = 'a' } }
+            @{ Operator = 'In'; Operand = @{ Values = @('a') } }
+            @{ Operator = 'Contains'; Operand = @{ Value = 'a' } }
+            @{ Operator = 'NotContains'; Operand = @{ Value = 'a' } }
+            @{ Operator = 'Like'; Operand = @{ Pattern = 'a' } }
+            @{ Operator = 'NotLike'; Operand = @{ Pattern = 'a' } }
+        ) {
+            $context = @{ Request = @{ Context = @{ Entitlements = @() } } }
+
+            {
+                Assert-IdleConditionPathsResolvable -Condition @{ $Operator = $Operand + @{ Path = 'Request.Context.Entitlement.Id' } } -Context $context -StepName 'S' -Source 'Condition'
+            } | Should -Throw '*Request.Context.Entitlement.Id*'
+
+            # The identity has no entitlements: the path exists.
+            {
+                Assert-IdleConditionPathsResolvable -Condition @{ $Operator = $Operand + @{ Path = 'Request.Context.Entitlements.Id' } } -Context $context -StepName 'S' -Source 'Condition'
+            } | Should -Not -Throw
+        }
+
+        It 'accepts a missing path that the condition tests with Exists (<ExistsPath>)' -ForEach @(
+            @{ ExistsPath = 'Request.Context.Profile.Region' }
+            @{ ExistsPath = 'context.Request.Context.Profile' }
+        ) {
+            $condition = @{ All = @(
+                    @{ Exists = $ExistsPath }
+                    @{ Equals = @{ Path = 'Request.Context.Profile.Region'; Value = 'EU' } }
+                )
+            }
+
+            {
+                Assert-IdleConditionPathsResolvable -Condition $condition -Context @{ Request = @{ Context = @{} } } -StepName 'S' -Source 'Condition' -ExcludeExistsOperatorPaths
+            } | Should -Not -Throw
+        }
     }
 }
