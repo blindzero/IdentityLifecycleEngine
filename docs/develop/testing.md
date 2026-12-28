@@ -81,6 +81,18 @@ the integration tests cover this in part. For Entra ID and Exchange Online, only
 tested, with stubs. Test changes to these adapters by hand against a test environment. The live validation for 1.0 is tracked in
 [#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
 
+## Tests against real systems
+
+Choose the first option that is possible:
+
+1. The real system, if it costs nothing and nobody has to maintain a server. For Entra ID, see
+   [#420](https://github.com/blindzero/IdentityLifecycleEngine/issues/420).
+2. An official tool or component of the vendor, for example AD LDS.
+3. Stubs of the external commands. Declare only parameters and values that the vendor documents.
+
+Do not write own servers that simulate a system. They need maintenance and do not show how the real system behaves.
+Error handling (outages, throttling) always needs stubs, because real systems do not produce these errors on demand.
+
 ## Integration tests
 
 `tests/Integration` runs the Active Directory provider with the real `ActiveDirectory` module against AD LDS, a
