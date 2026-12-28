@@ -53,6 +53,7 @@ const sidebars = {
           items: [
             'use/workflows',
             'use/workflows/conditions',
+            'use/workflows/skip-step-for-protected-accounts',
             'use/workflows/preconditions',
             'use/workflows/templates',
             'use/workflows/context-resolver',

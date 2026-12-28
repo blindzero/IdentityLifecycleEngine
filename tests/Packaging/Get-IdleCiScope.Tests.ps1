@@ -21,6 +21,7 @@ Describe 'Get-IdleCiScope.ps1' {
             @{ File = 'docs/reference/capabilities.md'; Code = $true; Reference = $true; Site = $true }
             @{ File = 'docs/extend/events.md'; Code = $true; Reference = $false; Site = $true }
             @{ File = 'docs/use/quickstart.md'; Code = $true; Reference = $false; Site = $true }
+            @{ File = 'docs/use/workflows/conditions.md'; Code = $true; Reference = $false; Site = $true }
             @{ File = 'website/src/pages/index.js'; Code = $false; Reference = $false; Site = $true }
             @{ File = 'examples/workflows/templates/ad-joiner.psd1'; Code = $true; Reference = $false; Site = $true }
             @{ File = 'examples/workflows/mock/joiner-minimal.psd1'; Code = $true; Reference = $false; Site = $false }
@@ -67,7 +68,12 @@ Describe 'Get-IdleCiScope.ps1' {
         }
 
         It 'knows only tested documentation files that exist' {
-            foreach ($file in 'docs/extend/events.md', 'docs/reference/capabilities.md', 'docs/use/quickstart.md', 'examples/README.md', 'LICENSE.md') {
+            $source = Get-Content -Path $script:ScopeScriptPath -Raw
+            $list = [regex]::Match($source, '(?s)\$testedMarkdown = @\((.*?)\n\)').Groups[1].Value
+            $files = @([regex]::Matches($list, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+
+            $files.Count | Should -BeGreaterThan 0
+            foreach ($file in $files) {
                 Join-Path $script:RepoRoot $file | Should -Exist
             }
         }
