@@ -12,9 +12,7 @@ Import-Module IdLE
 $token = Get-GraphToken
 
 # Create broker for auth routing
-$authSessionBroker = New-IdleAuthSessionBroker -SessionMap @{
-    @{} = $token
-} -DefaultCredential $token
+$authSessionBroker = New-IdleAuthSession -DefaultAuthSession $token -AuthSessionType 'OAuth'
 
 # Create provider
 $provider = New-IdleEntraIDIdentityProvider

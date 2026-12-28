@@ -59,7 +59,8 @@ Register it (example convention):
 
 ```powershell
 $providers = @{
-  DirectorySync = $provider
+  DirectorySync     = $provider
+  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSessionType 'Credential'
 }
 ```
 

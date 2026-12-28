@@ -11,12 +11,14 @@ Import-Module IdLE
 # Host establishes Exchange Online session (delegated or app-only)
 Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
 
-# Create provider
-$provider = New-IdleExchangeOnlineProvider
+# Broker that returns no session object: the provider uses the connection above
+$authSessionBroker = [pscustomobject]@{}
+$authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
 
 # Use in workflows
 $providers = @{
-    ExchangeOnline = $provider
+    ExchangeOnline    = New-IdleExchangeOnlineProvider
+    AuthSessionBroker = $authSessionBroker
 }
 $plan = New-IdlePlan -WorkflowPath '.\leaver.psd1' -Request $request -Providers $providers
 ```

@@ -55,7 +55,8 @@ Typical alias pattern:
 
 ```powershell
 $providers = @{
-  Identity = $provider
+  Identity          = $provider
+  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $accessToken -AuthSessionType 'OAuth'
 }
 ```
 
