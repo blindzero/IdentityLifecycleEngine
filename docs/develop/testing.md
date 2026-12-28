@@ -74,7 +74,9 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 - Start a new process (`Invoke-IdleIsolatedPwsh`) only if the test needs a clean session.
 
 **Coverage** shows where tests are missing. It is not a target. The provider adapters (`New-Idle*Adapter.ps1`) call real
-systems, so their coverage is low on purpose. They are covered by the live tests of a release candidate.
+systems, so automated tests cover only small parts of them. This is a known gap, and no release check closes it. Test
+changes to an adapter by hand against a test environment. The live validation for 1.0 is tracked in
+[#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
 
 ## Provider contract tests
 
