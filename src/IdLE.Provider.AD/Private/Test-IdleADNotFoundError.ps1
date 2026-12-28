@@ -36,6 +36,6 @@ function Test-IdleADNotFoundError {
     }
 
     # 'throw "text"' creates exactly this type.
-    return $current.GetType() -eq [System.Management.Automation.RuntimeException] -and
-        $current.Message -match 'not found|cannot be found|does not exist'
+    $isTextError = $current.GetType() -eq [System.Management.Automation.RuntimeException]
+    return $isTextError -and $current.Message -match 'not found|cannot be found|does not exist'
 }
