@@ -79,6 +79,12 @@ Describe 'Assert-IdleConditionPathsResolvable' {
             } | Should -Not -Throw
         }
 
+        It 'allows unresolved Request.Context paths in any casing' {
+            {
+                Assert-IdleConditionPathsResolvable -Condition @{ NotContains = @{ Path = 'request.context.Region'; Value = 'EU' } } -Context @{ Request = @{ Context = @{} } } -StepName 'S' -Source 'Precondition' -AllowMissingRequestContextPaths -WarningAction SilentlyContinue
+            } | Should -Not -Throw
+        }
+
         It 'checks the path of <Operator>' -ForEach @(
             @{ Operator = 'Equals'; Operand = @{ Value = 'a' } }
             @{ Operator = 'NotEquals'; Operand = @{ Value = 'a' } }
