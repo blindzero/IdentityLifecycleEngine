@@ -15,7 +15,7 @@ import ExoLeaverMailboxOffboarding from '@site/../examples/workflows/templates/e
 | **Provider name** | `ExchangeOnlineProvider` |
 | **Module** | `IdLE.Provider.ExchangeOnline` |
 | **Provider role** | Messaging |
-| **Targets** | Exchange Online via `ExchangeOnlineManagement` v3+ (PowerShell 7+) |
+| **Targets** | Exchange Online via `ExchangeOnlineManagement` v3.1.0 or later (PowerShell 7+) |
 | **Status** | Built-in |
 | **PowerShell** | PowerShell 7+ |
 

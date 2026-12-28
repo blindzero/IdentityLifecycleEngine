@@ -46,7 +46,7 @@ function Test-IdleExchangeOnlinePrerequisites {
     if ($null -eq $exoModule) {
         $missingRequired += 'ExchangeOnlineManagement'
         $notes += 'The ExchangeOnlineManagement PowerShell module is required for all Exchange Online provider operations.'
-        $notes += 'Install via: Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser'
+        $notes += 'Install via: Install-Module -Name ExchangeOnlineManagement -MinimumVersion 3.1.0 -Scope CurrentUser'
     }
     else {
         # Module is available — now verify key cmdlets are accessible.
