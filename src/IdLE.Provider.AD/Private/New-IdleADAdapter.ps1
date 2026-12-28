@@ -148,15 +148,10 @@ function New-IdleADAdapter {
         # Try GUID format first
         $guid = [System.Guid]::Empty
         if ([System.Guid]::TryParse($Value, [ref]$guid)) {
-            try {
-                $managerUser = $this.GetUserByGuid($guid.ToString())
-                if ($null -ne $managerUser) {
-                    Write-Verbose "Resolved Manager GUID '$Value' to DN: $($managerUser.DistinguishedName)"
-                    return $managerUser.DistinguishedName
-                }
-            }
-            catch {
-                Write-Verbose "Failed to resolve Manager GUID '$Value': $_"
+            $managerUser = $this.GetUserByGuid($guid.ToString())
+            if ($null -ne $managerUser) {
+                Write-Verbose "Resolved Manager GUID '$Value' to DN: $($managerUser.DistinguishedName)"
+                return $managerUser.DistinguishedName
             }
             throw "Manager: Could not find user with GUID '$Value'."
         }
@@ -204,7 +199,8 @@ function New-IdleADAdapter {
             return $user
         }
         catch {
-            return $null
+            Set-IdleADTransientMarker -Exception $_.Exception
+            throw
         }
     } -Force
 
@@ -233,7 +229,8 @@ function New-IdleADAdapter {
             return $user
         }
         catch {
-            return $null
+            Set-IdleADTransientMarker -Exception $_.Exception
+            throw
         }
     } -Force
 
@@ -258,7 +255,11 @@ function New-IdleADAdapter {
             return $user
         }
         catch {
-            return $null
+            if (Test-IdleADNotFoundError -Exception $_.Exception) {
+                return $null
+            }
+            Set-IdleADTransientMarker -Exception $_.Exception
+            throw
         }
     } -Force
 
@@ -666,7 +667,11 @@ function New-IdleADAdapter {
             return $group
         }
         catch {
-            return $null
+            if (Test-IdleADNotFoundError -Exception $_.Exception) {
+                return $null
+            }
+            Set-IdleADTransientMarker -Exception $_.Exception
+            throw
         }
     } -Force
 
@@ -799,7 +804,8 @@ function New-IdleADAdapter {
             return $groups
         }
         catch {
-            return @()
+            Set-IdleADTransientMarker -Exception $_.Exception
+            throw
         }
     } -Force
 
@@ -882,7 +888,8 @@ function New-IdleADAdapter {
             return $users
         }
         catch {
-            return @()
+            Set-IdleADTransientMarker -Exception $_.Exception
+            throw
         }
     } -Force
 
