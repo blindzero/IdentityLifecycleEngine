@@ -126,7 +126,7 @@ Rules:
 | `IdLE.Step.Failed` | Error | `StepType`, `Index`, `Error` |
 | `IdLE.Step.Blocked` | Warning | `StepType`, `Index` |
 | `IdLE.Step.NotApplicable` | Information | `StepType`, `Index` |
-| `IdLE.Step.PreconditionFailed` | Warning | `StepType`, `Index`, `OnPreconditionFalse` |
+| `IdLE.Step.PreconditionFailed` | Warning | `StepType`, `Index`, `OnPreconditionFalse`; `Reason` if it could not be evaluated |
 | `IdLE.Step.Retrying` | Warning | `attempt`, `maxAttempts`, `delayMs`, `errorType`, `message` |
 | `IdLE.OnFailure.Started` | Information | `OnFailureStepCount` |
 | `IdLE.OnFailure.Completed` | Information; `Warning` if `PartiallyFailed` | `Status`, `StepCount` |

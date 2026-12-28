@@ -96,9 +96,21 @@ on the step's reference page). A precondition reads them as `State.<StepName>.<K
 
 - The producing step must run before the step (planning fails otherwise), and its `Name` must be an identifier
   (`GetMailbox`, not `Get mailbox`).
-- If the producing step did not run (e.g. `NotApplicable`), its State paths resolve to `$null`. Use `Exists` to
-  check that the producer ran: `@{ Exists = 'State.GetMailbox.Mailbox' }`.
+- If the producing step did not run (e.g. `NotApplicable`), its State paths resolve to `$null`. `NotEquals`,
+  `NotContains` and `NotLike` are then `true`. Use `Exists` to check that the producer ran:
+  `@{ Exists = 'State.GetMailbox.Mailbox' }`.
 - `Condition` cannot use `State.*`: conditions are evaluated at planning time, before any step has run.
+
+---
+
+## Preconditions that cannot be evaluated
+
+A precondition that cannot be evaluated during execution counts as not met, for example if a path is
+[missing](./conditions.md#missing-values). `OnPreconditionFalse` applies and the reason is in the
+`IdLE.Step.PreconditionFailed` event.
+
+Planning already checks the paths. A missing `Request.Context.*` path is a warning, because the value can still
+appear at execution (e.g. `Request.Context.Current`). Any other missing path fails the planning, also with `Exists`.
 
 ---
 
@@ -147,7 +159,7 @@ When a step is `Blocked`:
 When `OnPreconditionFalse = 'Fail'`:
 
 - `result.Status` is `'Failed'`.
-- `result.Steps[n].Status` is `'Failed'` with `Error = 'Precondition check failed.'`.
+- `result.Steps[n].Status` is `'Failed'` with an `Error` that starts with `Precondition check failed.`
 - `OnFailureSteps` run (same behavior as any other step failure).
 - An `IdLE.Step.PreconditionFailed` engine event is always emitted.
 - An `IdLE.Step.Failed` engine event is emitted (matching the format of regular step failure events).
@@ -173,7 +185,7 @@ the rest of the workflow to complete.
 
 | Event type | `OnPreconditionFalse` modes | Description |
 |---|---|---|
-| `IdLE.Step.PreconditionFailed` | All (`Blocked`, `Fail`, `Continue`) | Always emitted. Contains `StepType`, `Index`, `OnPreconditionFalse`. |
+| `IdLE.Step.PreconditionFailed` | All (`Blocked`, `Fail`, `Continue`) | Always emitted. Contains `StepType`, `Index`, `OnPreconditionFalse` and optionally `Reason`. |
 | `IdLE.Step.Blocked` | `Blocked` | Emitted when the step outcome is `Blocked`. Contains `StepType`, `Index`. |
 | `IdLE.Step.Failed` | `Fail` | Emitted when the step outcome is `Failed`. Contains `StepType`, `Index`, `Error`. |
 | Configured `PreconditionEvent.Type` | All (if `PreconditionEvent` configured) | Caller-defined event. |
@@ -188,6 +200,7 @@ the rest of the workflow to complete.
 | `Data.StepType` | The step type identifier. |
 | `Data.Index` | The step index in the plan. |
 | `Data.OnPreconditionFalse` | `Blocked`, `Fail`, or `Continue`. |
+| `Data.Reason` | Why the precondition could not be evaluated. Not set if it was evaluated and is false. |
 
 ### PreconditionEvent (caller-configured)
 
