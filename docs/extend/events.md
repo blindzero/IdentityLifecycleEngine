@@ -157,12 +157,12 @@ Rules:
 
 #### Provider events
 
-Providers emit events only when the host passes an event sink to the provider.
+The engine sets the property `EventSink` of a provider, if it has one, for the duration of each call.
 
 | Type | Level | Data |
 | --- | --- | --- |
 | `IdLE.Provider.AD.AttributesRequested` | Information | `IdentityKey`, `Requested` |
-| `IdLE.Provider.AD.AttributeChanged` | Information | `IdentityKey`, `AttributeName`, `OldValue`, `NewValue` |
+| `IdLE.Provider.AD.AttributeChanged` | Information | `IdentityKey`, `AttributeName`, `OldValue`, `NewValue` (no values for `OtherAttributes`) |
 | `IdLE.Provider.ExchangeOnline.PermissionsEvaluated` | Information | `MailboxSmtp`, `Right`, `CurrentUsers` |
 | `IdLE.Provider.ExchangeOnline.PermissionChanging` | Information | `MailboxSmtp`, `Right`, `User`, `Action` |
 | `IdLE.Provider.ExchangeOnline.PermissionsEnsured` | Information | `MailboxSmtp`, `Changed` |
