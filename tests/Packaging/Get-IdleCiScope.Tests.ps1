@@ -20,6 +20,7 @@ Describe 'Get-IdleCiScope.ps1' {
             @{ File = 'docs/reference/steps.md'; Code = $false; Reference = $true; Site = $true }
             @{ File = 'docs/reference/capabilities.md'; Code = $true; Reference = $true; Site = $true }
             @{ File = 'docs/extend/events.md'; Code = $true; Reference = $false; Site = $true }
+            @{ File = 'docs/use/quickstart.md'; Code = $true; Reference = $false; Site = $true }
             @{ File = 'website/src/pages/index.js'; Code = $false; Reference = $false; Site = $true }
             @{ File = 'examples/workflows/templates/ad-joiner.psd1'; Code = $true; Reference = $false; Site = $true }
             @{ File = 'examples/workflows/mock/joiner-minimal.psd1'; Code = $true; Reference = $false; Site = $false }
@@ -65,7 +66,7 @@ Describe 'Get-IdleCiScope.ps1' {
         }
 
         It 'knows only tested documentation files that exist' {
-            foreach ($file in 'docs/extend/events.md', 'docs/reference/capabilities.md', 'examples/README.md') {
+            foreach ($file in 'docs/extend/events.md', 'docs/reference/capabilities.md', 'docs/use/quickstart.md', 'examples/README.md') {
                 Join-Path $script:RepoRoot $file | Should -Exist
             }
         }

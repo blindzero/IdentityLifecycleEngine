@@ -69,6 +69,7 @@ $ErrorActionPreference = 'Stop'
 $testedDocumentation = @(
     'docs/extend/events.md'
     'docs/reference/capabilities.md'
+    'docs/use/quickstart.md'
     'examples/README.md'
 )
 
