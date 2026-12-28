@@ -11,6 +11,8 @@ The bundle content is defined by the NestedModules entries of 'src/IdLE/IdLE.psd
 folders under 'src/' ('..\<Name>\<Name>.psd1'); in the staged manifest they are rewritten to
 '.\Modules\<Name>\<Name>.psd1'.
 
+The license file of the repository ('LICENSE.md') is copied to the package root.
+
 .PARAMETER RepoRootPath
 Repository root path. Defaults to the parent folder of this script directory.
 
@@ -185,7 +187,10 @@ foreach ($name in $moduleNames) {
     Copy-IdleModuleFolder -SourcePath $nestedSrc -DestinationPath $nestedDst
 }
 
-# 3) Patch staged manifest to reference the in-package nested module manifests
+# 3) Stage the license, so that the PowerShell Gallery package contains it like the release ZIP does
+Copy-Item -LiteralPath (Join-Path -Path $RepoRootPath -ChildPath 'LICENSE.md') -Destination $idleDst -Force
+
+# 4) Patch staged manifest to reference the in-package nested module manifests
 $stagedManifest = Join-Path -Path $idleDst -ChildPath 'IdLE.psd1'
 Set-IdleBundledNestedModulesInManifest -ManifestPath $stagedManifest -ModuleNames $moduleNames
 

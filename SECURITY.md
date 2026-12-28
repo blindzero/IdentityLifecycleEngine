@@ -3,15 +3,18 @@
 This document describes how to report security vulnerabilities for **IdentityLifecycleEngine (IdLE)** and what
 maintainers/consumers can expect in terms of response and disclosure.
 
-> Note: Detailed guidance for maintainers (required repository settings, Dependabot configuration, and operational
-> checks) lives in `docs/advanced/security.md`.
+For the security model of IdLE (trust boundaries, untrusted inputs, redaction), see
+[Security and Trust Boundaries](docs/about/security.md).
 
 ## Supported Versions
 
-IdLE is currently in active development.
+| Version | Security fixes |
+| --- | --- |
+| Latest 1.x release | Yes |
+| Older 1.x releases | No, update to the latest 1.x release |
+| 0.9.x and older | No |
 
-- **Only the latest released version is considered supported for security fixes.**
-- Security fixes are developed on `main` and released as soon as practical.
+Security fixes are developed on `main` and released as soon as practical.
 
 ## Reporting a Vulnerability
 
@@ -44,6 +47,5 @@ We aim to coordinate disclosure to reduce risk for users while ensuring proper c
 
 ## Maintainer Notes
 
-Maintainers should ensure repository security hygiene is enabled and continuously monitored. See:
-
-- `docs/advanced/security.md`
+Maintainers should keep the security features of the repository enabled (private vulnerability reporting, Dependabot
+alerts and updates, code scanning) and monitor their findings.
