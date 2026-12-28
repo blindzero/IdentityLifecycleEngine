@@ -17,6 +17,38 @@ Describe 'Condition DSL (schema + evaluator)' {
 
         Context 'Schema validation' {
 
+            It 'rejects <Name>' -ForEach @(
+                @{ Name = 'a group with two operators'; Condition = @{ Exists = 'a'; Equals = @{ Path = 'a'; Value = 1 } }; Expected = 'exactly one' }
+                @{ Name = 'a $null group'; Condition = @{ All = $null }; Expected = 'must not be null' }
+                @{ Name = 'a group that is no list'; Condition = @{ Any = 'x' }; Expected = 'must be an array' }
+                @{ Name = 'a group child that is no hashtable'; Condition = @{ All = @('x') }; Expected = 'must be a hashtable' }
+                @{ Name = 'Exists with an empty path'; Condition = @{ Exists = ' ' }; Expected = 'non-empty string' }
+                @{ Name = 'Exists with a number'; Condition = @{ Exists = 1 }; Expected = 'string path or a hashtable' }
+                @{ Name = 'In with $null values'; Condition = @{ In = @{ Path = 'a'; Values = $null } }; Expected = 'must not be null' }
+                @{ Name = 'In with a hashtable as values'; Condition = @{ In = @{ Path = 'a'; Values = @{ b = 1 } } }; Expected = 'not a dictionary' }
+            ) {
+                $errors = Test-IdleConditionSchema -Condition $Condition -StepName 'Demo'
+
+                @($errors) -join ' ' | Should -BeLike "*$Expected*"
+            }
+
+            It 'rejects a wrong shape, unknown keys and missing keys for <Operator>' -ForEach @(
+                @{ Operator = 'Equals'; ValueKey = 'Value' }
+                @{ Operator = 'NotEquals'; ValueKey = 'Value' }
+                @{ Operator = 'In'; ValueKey = 'Values' }
+                @{ Operator = 'Contains'; ValueKey = 'Value' }
+                @{ Operator = 'NotContains'; ValueKey = 'Value' }
+                @{ Operator = 'Like'; ValueKey = 'Pattern' }
+                @{ Operator = 'NotLike'; ValueKey = 'Pattern' }
+            ) {
+                $getErrors = { param($Value) (Test-IdleConditionSchema -Condition @{ $Operator = $Value } -StepName 'Demo') -join ' ' }
+
+                & $getErrors 'x' | Should -BeLike "*$Operator must be a hashtable with keys Path and $ValueKey*"
+                & $getErrors @{ Path = 'a'; $ValueKey = 'x'; Extra = 1 } | Should -BeLike "*Unknown key 'Extra'*"
+                & $getErrors @{ $ValueKey = 'x' } | Should -BeLike '*Missing or empty Path*'
+                & $getErrors @{ Path = 'a' } | Should -BeLike "*Missing $ValueKey*"
+            }
+
             It 'accepts an Equals operator with Path + Value' {
                 $condition = @{
                     Equals = @{
@@ -98,28 +130,6 @@ Describe 'Condition DSL (schema + evaluator)' {
                 $errors.Count | Should -BeGreaterThan 0
             }
 
-            It 'rejects Equals with missing Path' {
-                $condition = @{
-                    Equals = @{
-                        Value = 'Joiner'
-                    }
-                }
-
-                $errors = Test-IdleConditionSchema -Condition $condition -StepName 'Demo'
-                $errors.Count | Should -BeGreaterThan 0
-            }
-
-            It 'rejects In with missing Values' {
-                $condition = @{
-                    In = @{
-                        Path = 'Plan.LifecycleEvent'
-                    }
-                }
-
-                $errors = Test-IdleConditionSchema -Condition $condition -StepName 'Demo'
-                $errors.Count | Should -BeGreaterThan 0
-            }
-
             It 'accepts Contains operator with Path + Value' {
                 $condition = @{
                     Contains = @{
@@ -130,28 +140,6 @@ Describe 'Condition DSL (schema + evaluator)' {
 
                 $errors = Test-IdleConditionSchema -Condition $condition -StepName 'Demo'
                 $errors.Count | Should -Be 0
-            }
-
-            It 'rejects Contains with missing Path' {
-                $condition = @{
-                    Contains = @{
-                        Value = 'Test'
-                    }
-                }
-
-                $errors = Test-IdleConditionSchema -Condition $condition -StepName 'Demo'
-                $errors.Count | Should -BeGreaterThan 0
-            }
-
-            It 'rejects Contains with missing Value' {
-                $condition = @{
-                    Contains = @{
-                        Path = 'Request.Context.Identity.Entitlements'
-                    }
-                }
-
-                $errors = Test-IdleConditionSchema -Condition $condition -StepName 'Demo'
-                $errors.Count | Should -BeGreaterThan 0
             }
 
             It 'accepts NotContains operator with Path + Value' {
@@ -176,17 +164,6 @@ Describe 'Condition DSL (schema + evaluator)' {
 
                 $errors = Test-IdleConditionSchema -Condition $condition -StepName 'Demo'
                 $errors.Count | Should -Be 0
-            }
-
-            It 'rejects Like with missing Pattern' {
-                $condition = @{
-                    Like = @{
-                        Path = 'Request.Context.Identity.Profile.DisplayName'
-                    }
-                }
-
-                $errors = Test-IdleConditionSchema -Condition $condition -StepName 'Demo'
-                $errors.Count | Should -BeGreaterThan 0
             }
 
             It 'accepts NotLike operator with Path + Pattern' {

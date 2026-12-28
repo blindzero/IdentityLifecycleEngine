@@ -128,21 +128,6 @@ Describe 'Invoke-IdleStepRevokeIdentitySessions (built-in step)' {
     }
 
     Context 'Validation' {
-        It 'throws when With.IdentityKey is missing' {
-            $step = $script:StepTemplate
-            $step.With.Remove('IdentityKey')
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepRevokeIdentitySessions'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw '*WithKeyMissing*With.IdentityKey*'
-        }
-
-        It 'throws when provider is missing' {
-            $script:Context.Providers.Clear()
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepRevokeIdentitySessions'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw '*Provider*was not supplied*'
-        }
-
         It 'throws when provider does not support RevokeSessions method' {
             $unsupportedProvider = [pscustomobject]@{
                 PSTypeName = 'IdLE.Provider.FakeWithoutRevoke'
@@ -155,31 +140,6 @@ Describe 'Invoke-IdleStepRevokeIdentitySessions (built-in step)' {
 
             $handler = 'IdLE.Steps.Common\Invoke-IdleStepRevokeIdentitySessions'
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw -ErrorId *
-        }
-    }
-
-    Context 'Provider selection' {
-        It 'uses default provider alias "Identity" when not specified' {
-            $step = $script:StepTemplate
-            $step.With.Remove('Provider')
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepRevokeIdentitySessions'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
-            $script:FakeProvider.CallLog.Count | Should -Be 1
-        }
-
-        It 'supports custom provider alias' {
-            $script:Context.Providers['CustomEntra'] = $script:FakeProvider
-            $step = $script:StepTemplate
-            $step.With.Provider = 'CustomEntra'
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepRevokeIdentitySessions'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
-            $script:FakeProvider.CallLog.Count | Should -Be 1
         }
     }
 }

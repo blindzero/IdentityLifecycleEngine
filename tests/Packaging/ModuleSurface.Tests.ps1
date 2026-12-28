@@ -37,16 +37,6 @@ AfterAll {
 }
 
 Describe 'Module manifests and public surface' {
-    Context 'Manifest validation' {
-        It 'IdLE manifest is valid' {
-            { Test-ModuleManifest -Path $script:IdlePsd1 -ErrorAction Stop } | Should -Not -Throw
-        }
-
-        It 'IdLE.Core manifest is valid' {
-            { Test-ModuleManifest -Path $script:CorePsd1 -ErrorAction Stop } | Should -Not -Throw
-        }
-    }
-
     Context 'Public commands' {
         It 'IdLE exports only the intended public commands' {
             Remove-Module IdLE -Force -ErrorAction SilentlyContinue
@@ -153,44 +143,6 @@ Describe 'Module manifests and public surface' {
         }
     }
 
-    Context 'Module imports' {
-        It 'IdLE imports IdLE.Core successfully' {
-            # Remove ALL IdLE modules to ensure clean state (other tests may have imported them)
-            Get-Module -All IdLE* | Remove-Module -Force -ErrorAction SilentlyContinue
-            
-            # Also explicitly remove commands that may have been exported in previous tests
-            Remove-Item Function:\New-IdlePlanObject -Force -ErrorAction SilentlyContinue
-            Remove-Item Function:\Invoke-IdlePlanObject -Force -ErrorAction SilentlyContinue
-            Remove-Item Function:\Invoke-IdleStepEmitEvent -Force -ErrorAction SilentlyContinue
-            Remove-Item Function:\Invoke-IdleStepEnsureAttribute -Force -ErrorAction SilentlyContinue
-            
-            Import-Module $script:IdlePsd1 -Force -ErrorAction Stop
-
-            # Verify IdLE.Core is loaded and accessible (use -All to catch nested modules)
-            $coreModule = Get-Module -All IdLE.Core
-            $coreModule | Should -Not -BeNullOrEmpty
-        }
-
-        It 'IdLE module imports IdLE.Core and IdLE.Steps.Common as nested modules' {
-            Remove-Module IdLE -Force -ErrorAction SilentlyContinue
-            Import-Module $script:IdlePsd1 -Force -ErrorAction Stop
-
-            $idle = Get-Module IdLE
-            $idle | Should -Not -BeNullOrEmpty
-
-            # The key validation is that IdLE public commands work (which depend on Core)
-            $publicCommands = (Get-Command -Module IdLE).Name
-            $publicCommands | Should -Contain 'New-IdlePlan'
-            $publicCommands | Should -Contain 'Invoke-IdlePlan'
-            
-            # And that the engine can discover built-in steps
-            InModuleScope IdLE.Core {
-                $registry = Get-IdleStepRegistry -Providers $null
-                $registry.ContainsKey('IdLE.Step.EmitEvent') | Should -BeTrue
-            }
-        }
-    }
-
     Context 'Bundled modules' {
         It 'IdLE imports all bundled first-party modules from the bundle' {
             Get-Module -All IdLE* | Remove-Module -Force -ErrorAction SilentlyContinue
@@ -246,19 +198,6 @@ Import-Module '$idlePsd1Escaped' -ErrorAction Stop
             $exported | Should -Contain 'Invoke-IdleStepEmitEvent'
             $exported | Should -Contain 'Invoke-IdleStepEnsureAttributes'
             $exported | Should -Contain 'Invoke-IdleStepEnsureEntitlement'
-        }
-    }
-
-    Context 'Mock provider exports' {
-        It 'IdLE.Provider.Mock manifest is valid' {
-            { Test-ModuleManifest -Path $script:ProviderMockPsd1 -ErrorAction Stop } | Should -Not -Throw
-        }
-
-        It 'Mock provider module exports the intended provider function' {
-            Remove-Module IdLE.Provider.Mock -Force -ErrorAction SilentlyContinue
-            Import-Module $script:ProviderMockPsd1 -Force -ErrorAction Stop
-
-            (Get-Command -Module IdLE.Provider.Mock).Name | Should -Contain 'New-IdleMockIdentityProvider'
         }
     }
 

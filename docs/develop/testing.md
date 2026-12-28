@@ -55,6 +55,27 @@ Unit tests should:
 - avoid live system calls
 - prefer explicit, committed fixtures over writing ad-hoc temporary files
 
+## What to test where
+
+Every fact has one place where it is tested. More tests of the same fact make changes harder without finding more bugs.
+
+| Subject | Where | Not again in |
+| --- | --- | --- |
+| Validation of `With`, provider resolution, authentication, handler results | `Core/StepContract.Tests.ps1` | step tests |
+| Required keys and default alias of built-in steps | table in `Core/StepContract.Tests.ps1` | step tests |
+| Behavior of a step (what it calls, `Changed`, events) and rules that only this step has | `Steps/` | provider tests |
+| Common provider behavior | `ProviderContracts/` | provider tests |
+| Provider-specific behavior (identity lookup, attributes, permissions) | `Providers/` | step tests |
+| Manifests, exported commands, bundle content | `Packaging/` | all other tests |
+
+- Use `-ForEach` tables for variants of the same rule.
+- Test error messages by their code or key words, not by the full text.
+- Do not wait in real time. Mock `Start-Sleep`.
+- Start a new process (`Invoke-IdleIsolatedPwsh`) only if the test needs a clean session.
+
+**Coverage** shows where tests are missing. It is not a target. The provider adapters (`New-Idle*Adapter.ps1`) call real
+systems, so their coverage is low on purpose. They are covered by the live tests of a release candidate.
+
 ## Provider contract tests
 
 Provider contract tests verify that an implementation matches the expected contract.

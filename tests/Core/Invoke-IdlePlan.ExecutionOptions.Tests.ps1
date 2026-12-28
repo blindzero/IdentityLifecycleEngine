@@ -194,6 +194,36 @@ Describe 'Invoke-IdlePlan - ExecutionOptions' {
         }
     }
 
+    Context 'Option values' {
+        It 'rejects <Name>' -ForEach @(
+            @{ Name = 'RetryProfiles that is no hashtable'; Options = @{ RetryProfiles = 'x' }; Expected = '*RetryProfiles must be a hashtable*' }
+            @{ Name = 'an invalid profile key'; Options = @{ RetryProfiles = @{ 'a b' = @{} } }; Expected = "*key 'a b' is invalid*" }
+            @{ Name = 'a $null profile'; Options = @{ RetryProfiles = @{ P = $null } }; Expected = "*'P' is null*" }
+            @{ Name = 'a profile that is no hashtable'; Options = @{ RetryProfiles = @{ P = 1 } }; Expected = "*'P' must be a hashtable*" }
+            @{ Name = 'an empty DefaultRetryProfile'; Options = @{ DefaultRetryProfile = ' ' }; Expected = '*must not be an empty string*' }
+            @{ Name = 'InitialDelayMilliseconds above the limit'; Options = @{ RetryProfiles = @{ P = @{ InitialDelayMilliseconds = 60001 } } }; Expected = '*InitialDelayMilliseconds must be an integer between*' }
+            @{ Name = 'BackoffFactor below 1'; Options = @{ RetryProfiles = @{ P = @{ BackoffFactor = 0.5 } } }; Expected = '*BackoffFactor must be a number >= 1.0*' }
+            @{ Name = 'MaxDelayMilliseconds above the limit'; Options = @{ RetryProfiles = @{ P = @{ MaxDelayMilliseconds = 300001 } } }; Expected = '*MaxDelayMilliseconds must be an integer between*' }
+            @{ Name = 'JitterRatio above 1'; Options = @{ RetryProfiles = @{ P = @{ JitterRatio = 1.5 } } }; Expected = '*JitterRatio must be a number between*' }
+        ) {
+            InModuleScope 'IdLE.Core' -Parameters @{ Options = $Options; Expected = $Expected } {
+                { Assert-IdleExecutionOptions -ExecutionOptions $Options } | Should -Throw -ExpectedMessage $Expected
+            }
+        }
+
+        It 'accepts a complete retry profile' {
+            InModuleScope 'IdLE.Core' {
+                $options = @{
+                    DefaultRetryProfile = 'P'
+                    RetryProfiles       = @{
+                        P = @{ MaxAttempts = 3; InitialDelayMilliseconds = 100; BackoffFactor = 2; MaxDelayMilliseconds = 1000; JitterRatio = 0.2 }
+                    }
+                }
+                { Assert-IdleExecutionOptions -ExecutionOptions $options } | Should -Not -Throw
+            }
+        }
+    }
+
     Context 'Retry profiles' {
         BeforeEach {
             & "$script:RetryProfileTestModuleName\Reset-IdleRetryProfileTestState"

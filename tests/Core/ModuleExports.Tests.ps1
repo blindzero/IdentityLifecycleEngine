@@ -22,15 +22,6 @@ Describe 'Module Export Consistency' {
             Remove-Module -Name 'IdLE.Core' -Force -ErrorAction SilentlyContinue
         }
 
-        It 'exports New-IdleAuthSessionBroker function' {
-            $script:CoreModule.ExportedCommands.Keys | Should -Contain 'New-IdleAuthSessionBroker'
-        }
-
-        It 'New-IdleAuthSessionBroker is accessible via module-qualified name' {
-            $command = Get-Command -Name 'IdLE.Core\New-IdleAuthSessionBroker' -ErrorAction SilentlyContinue
-            $command | Should -Not -BeNullOrEmpty
-        }
-
         It 'exported functions match between psm1 Export-ModuleMember and psd1 FunctionsToExport' {
             $psm1Path = Join-Path -Path $script:RepoRoot -ChildPath 'src/IdLE.Core/IdLE.Core.psm1'
             $psm1Content = Get-Content -Path $psm1Path -Raw
@@ -113,16 +104,6 @@ Describe 'Module Export Consistency' {
 
         AfterAll {
             Remove-Module -Name 'IdLE' -Force -ErrorAction SilentlyContinue
-        }
-
-        It 'exports New-IdleAuthSession function' {
-            $script:IdleModule.ExportedCommands.Keys | Should -Contain 'New-IdleAuthSession'
-        }
-
-        It 'New-IdleAuthSession can be called without module qualification' {
-            $command = Get-Command -Name 'New-IdleAuthSession' -ErrorAction SilentlyContinue
-            $command | Should -Not -BeNullOrEmpty
-            $command.Module.Name | Should -Be 'IdLE'
         }
 
         It 'exported functions match between psm1 Export-ModuleMember and psd1 FunctionsToExport' {

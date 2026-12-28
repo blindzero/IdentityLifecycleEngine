@@ -138,33 +138,5 @@ catch {
             $result.StdOut | Should -Match 'IdLE loaded: False'
         }
     }
-
-    Context 'IdLE exports expected public API' {
-        It 'Exports public cmdlets' {
-            Import-Module $script:IdleManifest -Force -ErrorAction Stop
-
-            $expectedCmdlets = @(
-                'Test-IdleWorkflow',
-                'New-IdleRequest',
-                'New-IdlePlan',
-                'Invoke-IdlePlan',
-                'Export-IdlePlan',
-                'New-IdleAuthSession'
-            )
-
-            $idleModule = Get-Module IdLE
-            $exportedCmdlets = $idleModule.ExportedCommands.Keys
-
-            foreach ($cmdlet in $expectedCmdlets) {
-                $exportedCmdlets | Should -Contain $cmdlet
-            }
-        }
-
-        It 'Has access to IdLE.Core functionality' {
-            Import-Module $script:IdleManifest -Force -ErrorAction Stop
-
-            { Get-Command New-IdleRequest -ErrorAction Stop } | Should -Not -Throw
-        }
-    }
 }
 

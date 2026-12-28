@@ -17,15 +17,6 @@ Describe 'Assert-IdleNoScriptBlock' {
             { Assert-IdleNoScriptBlock -InputObject $true -Path 'Test' } | Should -Not -Throw
         }
 
-        It 'accepts simple hashtable' {
-            $data = @{
-                Mode = 'Enabled'
-                Message = 'Out of office'
-                Count = 5
-            }
-            { Assert-IdleNoScriptBlock -InputObject $data -Path 'Config' } | Should -Not -Throw
-        }
-
         It 'accepts nested hashtable' {
             $data = @{
                 Level1 = @{
@@ -37,25 +28,12 @@ Describe 'Assert-IdleNoScriptBlock' {
             { Assert-IdleNoScriptBlock -InputObject $data -Path 'Nested' } | Should -Not -Throw
         }
 
-        It 'accepts arrays' {
-            $data = @('one', 'two', 'three')
-            { Assert-IdleNoScriptBlock -InputObject $data -Path 'Array' } | Should -Not -Throw
-        }
-
         It 'accepts arrays of hashtables' {
             $data = @(
                 @{ Name = 'First'; Value = 1 }
                 @{ Name = 'Second'; Value = 2 }
             )
             { Assert-IdleNoScriptBlock -InputObject $data -Path 'Items' } | Should -Not -Throw
-        }
-
-        It 'accepts PSCustomObject' {
-            $data = [pscustomobject]@{
-                Property1 = 'value1'
-                Property2 = 42
-            }
-            { Assert-IdleNoScriptBlock -InputObject $data -Path 'Object' } | Should -Not -Throw
         }
 
         It 'accepts nested PSCustomObject' {
@@ -73,15 +51,6 @@ Describe 'Assert-IdleNoScriptBlock' {
             $block = { Write-Host "bad" }
             { Assert-IdleNoScriptBlock -InputObject $block -Path 'Direct' } |
                 Should -Throw -ExceptionType ([System.ArgumentException]) -ExpectedMessage '*ScriptBlocks are not allowed*Direct*'
-        }
-
-        It 'rejects ScriptBlock in hashtable' {
-            $data = @{
-                Good = 'value'
-                Bad = { Write-Host "malicious" }
-            }
-            { Assert-IdleNoScriptBlock -InputObject $data -Path 'Config' } |
-                Should -Throw -ExceptionType ([System.ArgumentException]) -ExpectedMessage '*ScriptBlocks are not allowed*Config.Bad*'
         }
 
         It 'rejects ScriptBlock in nested hashtable' {

@@ -72,13 +72,6 @@ Describe 'Invoke-IdleStepEnsureEntitlement (built-in step)' {
     }
 
     Context 'Validation' {
-        It 'throws when the provider is missing' {
-            $script:Context.Providers.Clear()
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureEntitlement'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw -ErrorId *
-        }
-
         It 'bubbles up provider errors when the identity is unknown' {
             $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureEntitlement'
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw -ErrorId *

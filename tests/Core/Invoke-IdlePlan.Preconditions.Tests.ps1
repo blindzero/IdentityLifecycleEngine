@@ -364,6 +364,40 @@ Describe 'Invoke-IdlePlan - Runtime Preconditions' {
                 @($result.Events | Where-Object Type -eq 'IdLE.Step.PreconditionFailed').Count | Should -Be 2
                 @($result.Events | Where-Object Type -eq 'OnFailureRan').Count | Should -Be 0
             }
+
+            It 'continues after a skipped and a failed OnFailure step and reports both' {
+                $wfPath = New-IdleTestWorkflowFile -BasePath $TestDrive -FileName 'onfailure-mixed.psd1' -Content @'
+@{
+  Name           = 'OnFailure mixed'
+  LifecycleEvent = 'Leaver'
+  Steps          = @(
+    @{ Name = 'Fail'; Type = 'IdLE.Step.EmitEvent'; Precondition = @{ Equals = @{ Path = 'Request.LifecycleEvent'; Value = 'Joiner' } }; OnPreconditionFalse = 'Fail' }
+  )
+  OnFailureSteps = @(
+    @{ Name = 'NotApplicable'; Type = 'IdLE.Step.EmitEvent'; Condition = @{ Equals = @{ Path = 'Request.LifecycleEvent'; Value = 'Joiner' } } }
+    @{
+      Name                = 'PreconditionFails'
+      Type                = 'IdLE.Step.EmitEvent'
+      Precondition        = @{ Equals = @{ Path = 'Request.LifecycleEvent'; Value = 'Joiner' } }
+      OnPreconditionFalse = 'Fail'
+      PreconditionEvent   = @{ Type = 'ManualActionRequired'; Message = 'Check the account'; Data = @{ Reason = 'test' } }
+    }
+    @{ Name = 'Runs'; Type = 'IdLE.Step.EmitEvent'; With = @{ Message = 'cleanup' } }
+  )
+}
+'@
+                $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers @{}
+
+                $result = Invoke-IdlePlan -Plan $plan
+
+                $result.Status | Should -Be 'Failed'
+                $result.OnFailure.Status | Should -Be 'PartiallyFailed'
+                $result.OnFailure.Steps.Status | Should -Be @('NotApplicable', 'Failed', 'Completed')
+                ($result.Events | Where-Object Type -eq 'IdLE.OnFailure.StepNotApplicable').StepName | Should -Be 'NotApplicable'
+                $customEvent = $result.Events | Where-Object Type -eq 'ManualActionRequired'
+                $customEvent.StepName | Should -Be 'PreconditionFails'
+                $customEvent.Data.Reason | Should -Be 'test'
+            }
         }
 
         Context 'Unresolvable precondition path at execution time' {
