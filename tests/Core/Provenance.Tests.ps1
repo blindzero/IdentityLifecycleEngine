@@ -157,7 +157,7 @@ Describe 'Provenance of step handlers and providers' {
 
             $json = $plan | Export-IdlePlan | ConvertFrom-Json
 
-            $json.schemaVersion | Should -Be '1.1'
+            $json.schemaVersion | Should -Be '2.0'
             $json.plan.steps[0].source.module | Should -Be 'IdLE.Steps.Common'
             $json.plan.steps[0].source.version | Should -Be $script:CommonVersion
 

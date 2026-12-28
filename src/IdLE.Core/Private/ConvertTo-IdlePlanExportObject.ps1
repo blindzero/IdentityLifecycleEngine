@@ -11,6 +11,7 @@ Contract stability decisions:
 - engine.version is intentionally omitted (avoid noise on module version bumps)
 - plan.createdAt is intentionally omitted (avoid non-deterministic timestamps in exports)
 - empty strings are normalized to $null for identifier-like fields (e.g., actor)
+- keys of data objects are sorted, so that equal plans produce equal exports in every process
 
 The mapping is defensive and supports multiple internal property names to reduce coupling
 to internal refactors.
@@ -93,7 +94,7 @@ function ConvertTo-IdlePlanExportObject {
 
         if ($null -eq $Value) { return $null }
 
-        $serialized = $Value | ConvertTo-Json -Depth 20 -Compress
+        $serialized = ConvertTo-Json -InputObject $Value -Depth 20 -Compress
         $byteCount = [System.Text.Encoding]::UTF8.GetByteCount($serialized)
 
         if ($byteCount -gt $snapshotFieldSizeLimit) {
@@ -101,6 +102,18 @@ function ConvertTo-IdlePlanExportObject {
         }
 
         return $Value
+    }
+
+    # Redacts data and sorts its keys. Every opaque value in the export must pass through this function.
+    function ConvertTo-IdleExportData {
+        [CmdletBinding()]
+        param(
+            [Parameter()]
+            [AllowNull()]
+            [object] $Value
+        )
+
+        return ConvertTo-IdleCanonicalData -Value (Copy-IdleRedactedObject -Value $Value)
     }
 
     # ---- Engine block --------------------------------------------------------
@@ -115,6 +128,7 @@ function ConvertTo-IdlePlanExportObject {
     $correlationId = $null
     $actor = $null
     $requestInput = $null
+    $isSnapshot = $false
 
     if ($null -ne $request) {
         $requestType = ConvertTo-NullIfEmptyString -Value (
@@ -140,6 +154,7 @@ function ConvertTo-IdlePlanExportObject {
             $context = Get-FirstPropertyValue -Object $request -Names @('Context')
 
             if ($null -ne $identityKeys -or $null -ne $intent -or $null -ne $context) {
+                $isSnapshot = $true
                 $requestInput = New-OrderedMap
                 $requestInput.identityKeys = $identityKeys
                 $requestInput.intent = $intent
@@ -165,29 +180,19 @@ function ConvertTo-IdlePlanExportObject {
     }
 
     # Redact request.input at the export boundary (do not mutate the original request object).
-    $redactedRequestInput = if ($null -ne $requestInput) {
-        Copy-IdleRedactedObject -Value $requestInput
-    }
-    else {
-        $null
+    $redactedRequestInput = Copy-IdleRedactedObject -Value $requestInput
+
+    if (-not $isSnapshot) {
+        # The snapshot map keeps its documented field order; any other input shape is sorted like all data objects.
+        $redactedRequestInput = ConvertTo-IdleCanonicalData -Value $redactedRequestInput
     }
 
-    # Enforce per-field size limits on the redacted snapshot fields.
     # identityKeys, intent and context are each bounded to $snapshotFieldSizeLimit bytes (serialized UTF-8).
-    # Fields that exceed the limit are replaced with a deterministic truncation marker.
-    # Handle both IDictionary (hashtable / ordered) and PSCustomObject shapes.
-    if ($null -ne $redactedRequestInput) {
-        foreach ($fieldName in @('identityKeys', 'intent', 'context')) {
-            if ($redactedRequestInput -is [System.Collections.IDictionary]) {
-                if ($redactedRequestInput.Contains($fieldName)) {
-                    $redactedRequestInput[$fieldName] = Limit-IdleSnapshotField -Value $redactedRequestInput[$fieldName]
-                }
-            }
-            else {
-                $prop = $redactedRequestInput.PSObject.Properties[$fieldName]
-                if ($null -ne $prop) {
-                    $prop.Value = Limit-IdleSnapshotField -Value $prop.Value
-                }
+    if ($redactedRequestInput -is [System.Collections.IDictionary]) {
+        foreach ($fieldName in @($redactedRequestInput.PSBase.Keys)) {
+            if ($fieldName -in @('identityKeys', 'intent', 'context')) {
+                $canonicalField = ConvertTo-IdleCanonicalData -Value $redactedRequestInput[$fieldName]
+                $redactedRequestInput[$fieldName] = Limit-IdleSnapshotField -Value $canonicalField
             }
         }
     }
@@ -203,120 +208,102 @@ function ConvertTo-IdlePlanExportObject {
         Get-FirstPropertyValue -Object $Plan -Names @('Id', 'PlanId', 'PlanID', 'CorrelationId', 'CorrelationID')
     )
 
-    $mode = ConvertTo-NullIfEmptyString -Value (
-        Get-FirstPropertyValue -Object $Plan -Names @('Mode', 'State', 'Status')
+    $workflowName = ConvertTo-NullIfEmptyString -Value (
+        Get-FirstPropertyValue -Object $Plan -Names @('WorkflowName')
     )
 
     # plan.createdAt is intentionally omitted (non-deterministic in current implementation)
 
-    $steps = Get-FirstPropertyValue -Object $Plan -Names @('Steps', 'Items', 'PlanSteps', 'Entries')
-    if ($null -eq $steps) {
-        $steps = @()
-    }
+    # Maps a list of plan steps (Steps or OnFailureSteps) to the export shape.
+    function ConvertTo-IdleStepExportList {
+        [CmdletBinding()]
+        param(
+            [Parameter()]
+            [AllowNull()]
+            [object[]] $Steps,
 
-    $stepList = @()
-    $index = 0
-
-    foreach ($step in $steps) {
-        $index++
-
-        if ($null -eq $step) {
-            continue
-        }
-
-        $stepId = ConvertTo-NullIfEmptyString -Value (
-            Get-FirstPropertyValue -Object $step -Names @('Id', 'StepId', 'StepID')
+            [Parameter(Mandatory)]
+            [ValidateNotNullOrEmpty()]
+            [string] $IdPrefix
         )
 
-        if ([string]::IsNullOrWhiteSpace([string] $stepId)) {
-            # Deterministic fallback id when none exists.
-            $stepId = ('step-{0:00}' -f $index)
-        }
+        $index = 0
+        foreach ($step in @($Steps)) {
+            $index++
 
-        $stepName = ConvertTo-NullIfEmptyString -Value (
-            Get-FirstPropertyValue -Object $step -Names @('Name', 'DisplayName', 'Title')
-        )
+            if ($null -eq $step) {
+                continue
+            }
 
-        $stepType = ConvertTo-NullIfEmptyString -Value (
-            Get-FirstPropertyValue -Object $step -Names @('StepType', 'Type', 'Kind')
-        )
-
-        $provider = ConvertTo-NullIfEmptyString -Value (
-            Get-FirstPropertyValue -Object $step -Names @('Provider', 'ProviderName', 'Adapter', 'Target')
-        )
-
-        # Conditions are exported declaratively without evaluation.
-        $condition = Get-FirstPropertyValue -Object $step -Names @('Condition', 'When', 'Applicability', 'Guard')
-
-        if ($null -ne $condition) {
-            $conditionType = ConvertTo-NullIfEmptyString -Value (
-                Get-FirstPropertyValue -Object $condition -Names @('Type', 'Kind')
+            $stepId = ConvertTo-NullIfEmptyString -Value (
+                Get-FirstPropertyValue -Object $step -Names @('Id', 'StepId', 'StepID')
             )
 
-            $expression = ConvertTo-NullIfEmptyString -Value (
-                Get-FirstPropertyValue -Object $condition -Names @('Expression', 'Expr', 'Query')
-            )
+            if ([string]::IsNullOrWhiteSpace([string] $stepId)) {
+                # Deterministic fallback id when none exists.
+                $stepId = ('{0}-{1:00}' -f $IdPrefix, $index)
+            }
 
+            # Current IdLE plan object shape uses 'With' for inputs.
+            $inputs = Get-FirstPropertyValue -Object $step -Names @('Inputs', 'Input', 'Parameters', 'Arguments', 'With')
+
+            $provider = Get-FirstPropertyValue -Object $step -Names @('Provider', 'ProviderName')
+            if ($null -eq $provider -and $null -ne $inputs) {
+                # The planner stores the resolved alias in With.Provider.
+                $provider = Get-FirstPropertyValue -Object $inputs -Names @('Provider')
+            }
+
+            # Conditions are exported as declared in the workflow. The planning result is in 'status'.
+            $condition = Get-FirstPropertyValue -Object $step -Names @('Condition')
             $conditionMap = New-OrderedMap
-            $conditionMap.type = $conditionType
-            $conditionMap.expression = $expression
+            $conditionMap.type = if ($null -eq $condition) { 'always' } else { 'when' }
+            $conditionMap.expression = ConvertTo-IdleExportData -Value $condition
+
+            $precondition = Get-FirstPropertyValue -Object $step -Names @('Precondition')
+            $preconditionMap = $null
+            if ($null -ne $precondition) {
+                $onFalse = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $step -Names @('OnPreconditionFalse'))
+
+                $preconditionMap = New-OrderedMap
+                $preconditionMap.expression = ConvertTo-IdleExportData -Value $precondition
+                # 'Blocked' is the engine default if the workflow does not set OnPreconditionFalse.
+                $preconditionMap.onFalse = if ($null -eq $onFalse) { 'Blocked' } else { $onFalse }
+                $preconditionMap.event = ConvertTo-IdleExportData -Value (Get-FirstPropertyValue -Object $step -Names @('PreconditionEvent'))
+            }
+
+            $stepMap = New-OrderedMap
+            $stepMap.id = $stepId
+            $stepMap.name = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $step -Names @('Name', 'DisplayName', 'Title'))
+            $stepMap.stepType = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $step -Names @('StepType', 'Type', 'Kind'))
+            $stepMap.status = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $step -Names @('Status'))
+            $stepMap.provider = ConvertTo-NullIfEmptyString -Value $provider
+            $stepMap.condition = $conditionMap
+            $stepMap.precondition = $preconditionMap
+            $stepMap.retryProfile = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $step -Names @('RetryProfile'))
+            $stepMap.inputs = ConvertTo-IdleExportData -Value $inputs
+            $stepMap.source = ConvertTo-IdleSourceExportMap -Source (Get-FirstPropertyValue -Object $step -Names @('Source'))
+
+            # Per-step planning warnings (e.g. unresolved precondition context paths).
+            $stepWarnings = [System.Collections.Generic.List[object]]::new()
+            foreach ($warning in @(Get-FirstPropertyValue -Object $step -Names @('Warnings', 'PlanningWarnings', 'StepWarnings'))) {
+                if ($null -eq $warning) { continue }
+
+                $stepWarningMap = New-OrderedMap
+                $stepWarningMap.code = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $warning -Names @('Code'))
+                $stepWarningMap.type = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $warning -Names @('Type'))
+                $stepWarningMap.source = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $warning -Names @('Source'))
+                $stepWarningMap.paths = @(Get-FirstPropertyValue -Object $warning -Names @('Paths'))
+                $stepWarningMap.message = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $warning -Names @('Message'))
+                $stepWarnings.Add($stepWarningMap)
+            }
+            $stepMap.warnings = $stepWarnings.ToArray()
+
+            $stepMap
         }
-        else {
-            $conditionMap = New-OrderedMap
-            $conditionMap.type = 'always'
-            $conditionMap.expression = $null
-        }
-
-        # Inputs and expectedState are treated as opaque, pure data.
-        # Current IdLE plan object shape uses 'With' for inputs.
-        $inputs = Get-FirstPropertyValue -Object $step -Names @('Inputs', 'Input', 'Parameters', 'Arguments', 'With')
-        $expectedState = Get-FirstPropertyValue -Object $step -Names @('ExpectedState', 'DesiredState', 'TargetState')
-
-        # Redact step inputs / expectedState at the export boundary (do not mutate original step objects).
-        $redactedInputs = if ($null -ne $inputs) {
-            Copy-IdleRedactedObject -Value $inputs
-        }
-        else {
-            $null
-        }
-
-        $redactedExpectedState = if ($null -ne $expectedState) {
-            Copy-IdleRedactedObject -Value $expectedState
-        }
-        else {
-            $null
-        }
-
-        $stepMap = New-OrderedMap
-        $stepMap.id = $stepId
-        $stepMap.name = $stepName
-        $stepMap.stepType = $stepType
-        $stepMap.provider = $provider
-        $stepMap.condition = $conditionMap
-        $stepMap.inputs = $redactedInputs
-        $stepMap.expectedState = $redactedExpectedState
-        $stepMap.source = ConvertTo-IdleSourceExportMap -Source (Get-FirstPropertyValue -Object $step -Names @('Source'))
-
-        # Per-step planning warnings (e.g. unresolved precondition context paths).
-        $rawStepWarnings = Get-FirstPropertyValue -Object $step -Names @('Warnings', 'PlanningWarnings', 'StepWarnings')
-        $stepWarningList = @()
-        foreach ($sw in @($rawStepWarnings)) {
-            if ($null -eq $sw) { continue }
-
-            $stepWarningMap = New-OrderedMap
-            $stepWarningMap.code = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $sw -Names @('Code', 'code'))
-            $stepWarningMap.type = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $sw -Names @('Type', 'type'))
-            $stepWarningMap.source = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $sw -Names @('Source', 'source'))
-            $stepWarningMap.paths = Get-FirstPropertyValue -Object $sw -Names @('Paths', 'paths')
-            $stepWarningMap.message = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $sw -Names @('Message', 'message'))
-
-            $stepWarningList += $stepWarningMap
-        }
-        $stepMap.warnings = $stepWarningList
-
-        $stepList += $stepMap
     }
 
+    $stepList = @(ConvertTo-IdleStepExportList -Steps (Get-FirstPropertyValue -Object $Plan -Names @('Steps')) -IdPrefix 'step')
+    $onFailureStepList = @(ConvertTo-IdleStepExportList -Steps (Get-FirstPropertyValue -Object $Plan -Names @('OnFailureSteps')) -IdPrefix 'onfailure')
 
     # ---- Plan warnings ------------------------------------------------------
     $rawWarnings = Get-FirstPropertyValue -Object $Plan -Names @('Warnings', 'PlanningWarnings')
@@ -329,7 +316,7 @@ function ConvertTo-IdlePlanExportObject {
         $warningMap.type = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $w -Names @('Type', 'type'))
         $warningMap.step = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $w -Names @('Step', 'step', 'StepName'))
         $warningMap.source = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $w -Names @('Source', 'source'))
-        $warningMap.paths = Get-FirstPropertyValue -Object $w -Names @('Paths', 'paths')
+        $warningMap.paths = @(Get-FirstPropertyValue -Object $w -Names @('Paths', 'paths'))
         $warningMap.message = ConvertTo-NullIfEmptyString -Value (Get-FirstPropertyValue -Object $w -Names @('Message', 'message'))
 
         $warningList += $warningMap
@@ -352,8 +339,9 @@ function ConvertTo-IdlePlanExportObject {
 
     $planMap = New-OrderedMap
     $planMap.id = $planId
-    $planMap.mode = $mode
+    $planMap.workflowName = $workflowName
     $planMap.steps = $stepList
+    $planMap.onFailureSteps = $onFailureStepList
     $planMap.providers = $providerList
     $planMap.warnings = $warningList
 
@@ -365,7 +353,7 @@ function ConvertTo-IdlePlanExportObject {
 
     # ---- Root ---------------------------------------------------------------
     $root = New-OrderedMap
-    $root.schemaVersion = '1.1'
+    $root.schemaVersion = '2.0'
     $root.engine = $engineMap
     $root.request = $requestMap
     $root.plan = $planMap

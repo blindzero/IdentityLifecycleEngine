@@ -47,18 +47,20 @@ Export-IdlePlan -Plan $plan -Path ./artifacts/plan.json
 
 ## What a plan export contains
 
-A plan export typically includes:
+A plan export contains:
 
-- metadata about the exported plan (name, workflow, timestamps)
-- the planned step list in execution order
-- step configuration after template resolution (as applicable)
-- provider alias references (but **not** live provider objects)
+- the workflow name and the request (type, actor, correlation ID, input)
+- all steps in execution order, and separately the `OnFailureSteps`
+- for each step: whether it is applicable (`status`), its `Condition` and `Precondition`, and the effective inputs after
+  template resolution
+- provider aliases (but **not** live provider objects)
 - provenance: which module (and version) provides each step handler and provider
 - planning warnings
 
 It does **not** contain:
 
-- the step status (`Planned` or `NotApplicable`), and the rules of `Condition` and `Precondition`
+- values that are only known when a step runs: `{{State...}}` templates and the result of a `Precondition`
+- the retry settings of the host: only the name of the retry profile
 - the configuration or the target of a provider (for example the tenant or domain): only alias, module and version
 - secrets: they are replaced with `[REDACTED]`, and very large request fields with `[TRUNCATED - N bytes]`
 
@@ -68,7 +70,7 @@ It does **not** contain:
 
 ```json
 {
-    "schemaVersion": "1.1",
+    "schemaVersion": "2.0",
     "engine": {
         "name": "IdLE"
     },
@@ -89,24 +91,31 @@ It does **not** contain:
     },
     "plan": {
         "id": "123e4567-e89b-12d3-a456-426614174000",
-        "mode": null,
+        "workflowName": "Joiner - Mailbox",
         "steps": [
             {
                 "id": "step-01",
                 "name": "EnsureUserMailboxType",
                 "stepType": "IdLE.Step.Mailbox.EnsureType",
-                "provider": null,
+                "status": "Planned",
+                "provider": "ExchangeOnline",
                 "condition": {
-                    "type": "always",
-                    "expression": null
+                    "type": "when",
+                    "expression": {
+                        "Equals": {
+                            "Path": "Request.Intent.Department",
+                            "Value": "IT"
+                        }
+                    }
                 },
+                "precondition": null,
+                "retryProfile": null,
                 "inputs": {
                     "AuthSessionName": "ExchangeOnline",
                     "IdentityKey": "max.power@contoso.com",
                     "MailboxType": "User",
                     "Provider": "ExchangeOnline"
                 },
-                "expectedState": null,
                 "source": {
                     "module": "IdLE.Steps.Mailbox",
                     "version": "1.0.0"
@@ -114,6 +123,7 @@ It does **not** contain:
                 "warnings": []
             }
         ],
+        "onFailureSteps": [],
         "providers": [
             {
                 "alias": "ExchangeOnline",
@@ -182,12 +192,12 @@ $result = Invoke-IdlePlan -Plan $plan -Providers $providers
 
 Notes:
 
-- Compare the JSON content, not the text or a file hash. The order of keys inside `input` and `inputs` can change
-  between two runs. `DeepEquals` ignores the key order and needs PowerShell 7.4 or later.
+- Equal plans produce identical JSON, so you can also compare text or file hashes if your host does not add metadata.
+  `DeepEquals` needs PowerShell 7.4 or later.
 - The provider target is not part of the export. The same alias can point to another tenant or domain, and the exports
   would still be equal. This is why the environment needs its own check.
-- The comparison does not cover data that is missing in the export (see [above](#what-a-plan-export-contains)).
-  This is why the workflow version and the request values must be the approved ones.
+- Request values that are redacted or truncated look the same even if they differ. This is why the request values must be
+  the approved ones.
 - [Context resolvers](./workflows/context-resolver.md) read live data. If this data changed after the approval, the
   comparison can fail. This is intended.
 - Module versions are part of the export (`source`, `providers`). A module update also needs a new approval.

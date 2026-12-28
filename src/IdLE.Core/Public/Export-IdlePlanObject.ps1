@@ -73,7 +73,9 @@ function Export-IdlePlanObject {
         $exportObject = ConvertTo-IdlePlanExportObject -Plan $Plan
 
         # Pretty-printed JSON by default (no -Compress).
-        $json = $exportObject | ConvertTo-Json -Depth $jsonDepth
+        # ConvertTo-Json uses the line endings of the operating system. The contract requires LF.
+        # Line breaks inside of values are escaped in JSON and not affected.
+        $json = ($exportObject | ConvertTo-Json -Depth $jsonDepth) -replace "`r`n", "`n"
 
         if (-not [string]::IsNullOrWhiteSpace($Path)) {
             # Resolve to a full path early to avoid surprises and to improve error messages.
@@ -87,8 +89,7 @@ function Export-IdlePlanObject {
                     throw [System.IO.DirectoryNotFoundException]::new($message)
                 }
 
-                # Write JSON deterministically. ConvertTo-Json uses LF on PowerShell Core, and
-                # WriteAllText will preserve the string's newlines as-is.
+                # WriteAllText preserves the LF line endings.
                 [System.IO.File]::WriteAllText($resolvedPath, $json, $utf8NoBom)
             }
             catch {
