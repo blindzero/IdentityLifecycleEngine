@@ -608,22 +608,22 @@ function New-IdleADIdentityProvider {
             }
         }
         else {
+            # The directory stores the DN of the manager, so resolve the value before the comparison.
+            $valueToSet = $Value
+            if ($Name -eq 'Manager' -and $null -ne $Value) {
+                $valueToSet = $adapter.ResolveManagerDN($Value)
+            }
+
             # Use reference equality check that treats $null correctly
-            $needsChange = if ($null -eq $currentValue -and $null -eq $Value) {
+            $needsChange = if ($null -eq $currentValue -and $null -eq $valueToSet) {
                 $false
-            } elseif ($null -eq $currentValue -or $null -eq $Value) {
+            } elseif ($null -eq $currentValue -or $null -eq $valueToSet) {
                 $true
             } else {
-                $currentValue -ne $Value
+                $currentValue -ne $valueToSet
             }
 
             if ($needsChange) {
-                # Special handling for Manager attribute - resolve to DN
-                $valueToSet = $Value
-                if ($Name -eq 'Manager' -and $null -ne $Value) {
-                    $valueToSet = $adapter.ResolveManagerDN($Value)
-                }
-
                 $adapter.SetUser($user.DistinguishedName, $Name, $valueToSet, $currentValue)
                 $changed = $true
 
