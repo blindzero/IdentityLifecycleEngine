@@ -6,12 +6,9 @@ description: Reference for IdLE capability identifiers and naming rules.
 This document defines the **IdLE capability catalog** and the rules for capability IDs.
 Capabilities are the contract between **Steps**, **Providers**, and the **Planning Engine**.
 
-> Note: IdLE is still pre-1.0. Capability IDs may evolve. This document should be treated as the source of truth for IDs once stabilized.
-
 For the conceptual model (why capabilities exist, how discovery/merging works, and how validation behaves), see
 - [About -> Concepts](../about/concepts.md)
 - [Extend -> Extensibility](../extend/extensibility.md)
-- [Extend -> Providers](../extend/providers.md)
 
 ---
 

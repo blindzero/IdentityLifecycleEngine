@@ -37,7 +37,7 @@ Authentication is handled by the engine (With.AuthSessionName, With.AuthSessionO
 
 ## Inputs (With.*)
 
-Validated at plan time against the step's ``WithSchema`` (see [Step metadata contract](../../extend/steps.md#step-metadata-contract)).
+Validated at plan time against the step's ``WithSchema``.
 
 | Key | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
