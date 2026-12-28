@@ -77,8 +77,8 @@ Every fact has one place where it is tested. More tests of the same fact make ch
 
 **Coverage** shows where tests are missing. It is not a target. The provider adapters (`New-Idle*Adapter.ps1`) call real
 systems. Tests can replace the external command, but they do not show how the real system behaves. For Active Directory,
-the integration tests cover this in part. For the other providers it is a known gap: test changes to their adapters by hand
-against a test environment. The live validation for 1.0 is tracked in
+the integration tests cover this in part. For Entra ID and Exchange Online, only the calls and the handling of errors are
+tested, with stubs. Test changes to these adapters by hand against a test environment. The live validation for 1.0 is tracked in
 [#374](https://github.com/blindzero/IdentityLifecycleEngine/issues/374).
 
 ## Integration tests
