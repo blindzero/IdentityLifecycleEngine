@@ -91,7 +91,8 @@ Choose the first option that is possible:
 3. Stubs of the external commands. Declare only parameters and values that the vendor documents.
 
 Do not write own servers that simulate a system. They need maintenance and do not show how the real system behaves.
-Error handling (outages, throttling) always needs stubs, because real systems do not produce these errors on demand.
+Error handling (outages, throttling, "already a member") always needs stubs, because real systems do not reliably produce
+these errors on demand.
 
 ## Integration tests
 
