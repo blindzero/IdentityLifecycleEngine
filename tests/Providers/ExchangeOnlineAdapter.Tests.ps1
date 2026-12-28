@@ -27,6 +27,7 @@ BeforeAll {
                 [ValidateSet('None', 'Known', 'All')] $ExternalAudience
             )
         }
+        function script:Get-Recipient { [CmdletBinding()] param($Identity, $ResultSize) }
         function script:Get-MailboxPermission { [CmdletBinding()] param($Identity) }
         function script:Add-MailboxPermission { [CmdletBinding()] param($Identity, $User, $AccessRights) }
         function script:Remove-MailboxPermission { [CmdletBinding()] param($Identity, $User, $AccessRights, $Confirm) }
@@ -37,7 +38,7 @@ BeforeAll {
 
     $script:Commands = @(
         'Get-Mailbox', 'Set-Mailbox', 'Get-MailboxAutoReplyConfiguration', 'Set-MailboxAutoReplyConfiguration'
-        'Get-MailboxPermission', 'Add-MailboxPermission', 'Remove-MailboxPermission'
+        'Get-Recipient', 'Get-MailboxPermission', 'Add-MailboxPermission', 'Remove-MailboxPermission'
         'Get-RecipientPermission', 'Add-RecipientPermission', 'Remove-RecipientPermission'
     )
 
@@ -110,12 +111,23 @@ Describe 'Exchange Online provider with the real adapter' {
                 [pscustomobject]@{ User = 'inherited@contoso.com'; AccessRights = @('FullAccess'); IsInherited = $true; Deny = $false }
                 [pscustomobject]@{ User = 'reader@contoso.com'; AccessRights = @('ReadPermission'); IsInherited = $false; Deny = $false }
                 [pscustomobject]@{ User = 'Old@contoso.com'; AccessRights = @('FullAccess'); IsInherited = $false; Deny = $false }
+                [pscustomobject]@{ User = 'Old Group'; AccessRights = @('FullAccess'); IsInherited = $false; Deny = $false }
+                [pscustomobject]@{ User = 'denied@contoso.com'; AccessRights = @('FullAccess'); IsInherited = $false; Deny = $true }
             )
             'Get-RecipientPermission'           = @(
                 [pscustomobject]@{ Trustee = 'NT AUTHORITY\SELF'; AccessControlType = 'Allow'; AccessRights = @('SendAs'); IsInherited = $false }
                 [pscustomobject]@{ Trustee = 'Old@contoso.com'; AccessControlType = 'Allow'; AccessRights = @('SendAs'); IsInherited = $false }
+                [pscustomobject]@{ Trustee = 'aaaaaaaa-0000-4000-8000-000000000002'; AccessControlType = 'Allow'; AccessRights = @('SendAs'); IsInherited = $false }
+                [pscustomobject]@{ Trustee = 'denied@contoso.com'; AccessControlType = 'Deny'; AccessRights = @('SendAs'); IsInherited = $false }
             )
         }
+
+        # Recipients that Get-Recipient knows. A recipient is found by each of its values.
+        $script:Recipients = @(
+            @{ Name = 'aaaaaaaa-0000-4000-8000-000000000001'; ExternalDirectoryObjectId = 'aaaaaaaa-0000-4000-8000-000000000001'; Guid = 'bbbbbbbb-0000-4000-8000-000000000001'; PrimarySmtpAddress = 'old@contoso.com'; WindowsLiveID = 'old.upn@contoso.com' }
+            @{ Name = 'Old Group'; ExternalDirectoryObjectId = 'aaaaaaaa-0000-4000-8000-000000000002'; Guid = 'bbbbbbbb-0000-4000-8000-000000000002'; PrimarySmtpAddress = 'group@contoso.com'; WindowsLiveID = '' }
+            @{ Name = 'New'; ExternalDirectoryObjectId = 'aaaaaaaa-0000-4000-8000-000000000003'; Guid = 'bbbbbbbb-0000-4000-8000-000000000003'; PrimarySmtpAddress = 'new@contoso.com'; WindowsLiveID = 'new@contoso.com' }
+        )
 
         Mock -ModuleName 'IdLE.Provider.ExchangeOnline' -CommandName Test-IdleExchangeOnlinePrerequisites -MockWith {
             [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
@@ -127,6 +139,15 @@ Describe 'Exchange Online provider with the real adapter' {
                 $script:Data['{0}']
             }.ToString().Replace('{0}', $cmdlet)
             Mock -ModuleName 'IdLE.Provider.ExchangeOnline' -CommandName $cmdlet -MockWith ([scriptblock]::Create($mock))
+        }
+
+        Mock -ModuleName 'IdLE.Provider.ExchangeOnline' -CommandName Get-Recipient -MockWith {
+            $script:Calls.Add([pscustomobject]@{ Command = 'Get-Recipient'; Parameters = @{} + $PesterBoundParameters })
+            if ($script:FailOn -eq 'Get-Recipient') { throw $script:Failure }
+            $found = @($script:Recipients | Where-Object { $_.Values -contains $Identity })
+            # Exchange Online can return all recipients for an identity that does not exist.
+            if ($found.Count -eq 0) { $found = @($script:Recipients | Select-Object -First $ResultSize) }
+            $found | ForEach-Object { [pscustomobject]$_ }
         }
 
         $script:Provider = New-IdleExchangeOnlineProvider
@@ -192,6 +213,10 @@ Describe 'Exchange Online provider with the real adapter' {
         @{ Right = 'FullAccess'; User = 'old@contoso.com'; Ensure = 'Absent'; Command = 'Remove-MailboxPermission'; Expected = 'AccessRights=FullAccess;Confirm=False;Identity=ann@contoso.com;User=old@contoso.com' }
         @{ Right = 'SendAs'; User = 'new@contoso.com'; Ensure = 'Present'; Command = 'Add-RecipientPermission'; Expected = 'AccessRights=SendAs;Confirm=False;Identity=ann@contoso.com;Trustee=new@contoso.com' }
         @{ Right = 'SendAs'; User = 'old@contoso.com'; Ensure = 'Absent'; Command = 'Remove-RecipientPermission'; Expected = 'AccessRights=SendAs;Confirm=False;Identity=ann@contoso.com;Trustee=old@contoso.com' }
+        @{ Right = 'FullAccess'; User = 'group@contoso.com'; Ensure = 'Absent'; Command = 'Remove-MailboxPermission'; Expected = 'AccessRights=FullAccess;Confirm=False;Identity=ann@contoso.com;User=group@contoso.com' }
+        @{ Right = 'SendAs'; User = 'group@contoso.com'; Ensure = 'Absent'; Command = 'Remove-RecipientPermission'; Expected = 'AccessRights=SendAs;Confirm=False;Identity=ann@contoso.com;Trustee=group@contoso.com' }
+        @{ Right = 'FullAccess'; User = 'denied@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Identity=ann@contoso.com;User=denied@contoso.com' }
+        @{ Right = 'SendAs'; User = 'denied@contoso.com'; Ensure = 'Present'; Command = 'Add-RecipientPermission'; Expected = 'AccessRights=SendAs;Confirm=False;Identity=ann@contoso.com;Trustee=denied@contoso.com' }
     ) {
         $permission = @{ AssignedUser = $User; Right = $Right; Ensure = $Ensure }
 
@@ -206,12 +231,76 @@ Describe 'Exchange Online provider with the real adapter' {
         @{ Right = 'FullAccess'; User = 'new@contoso.com'; Ensure = 'Absent' }
         @{ Right = 'SendAs'; User = 'old@contoso.com'; Ensure = 'Present' }
         @{ Right = 'SendAs'; User = 'new@contoso.com'; Ensure = 'Absent' }
+        @{ Right = 'FullAccess'; User = 'group@contoso.com'; Ensure = 'Present' }
+        @{ Right = 'SendAs'; User = 'group@contoso.com'; Ensure = 'Present' }
+        @{ Right = 'FullAccess'; User = 'denied@contoso.com'; Ensure = 'Absent' }
     ) {
         $permission = @{ AssignedUser = $User; Right = $Right; Ensure = $Ensure }
 
         $script:Provider.EnsureMailboxPermissions('ann', @($permission), $null).Changed | Should -BeFalse
 
         @($script:Calls | Where-Object { $_.Command -match '^(Add|Remove|Set)-' }).Count | Should -Be 0
+    }
+
+    It 'finds a SendOnBehalf delegate that is returned as <Form>' -ForEach @(
+        @{ Form = 'address'; Entry = 'Old@contoso.com' }
+        @{ Form = 'object ID'; Entry = 'aaaaaaaa-0000-4000-8000-000000000001' }
+        @{ Form = 'Exchange GUID'; Entry = 'bbbbbbbb-0000-4000-8000-000000000001' }
+    ) {
+        $script:Data['Get-Mailbox'].GrantSendOnBehalfTo = @('Old Group', $Entry)
+
+        foreach ($user in 'old@contoso.com', 'old.upn@contoso.com') {
+            $script:Calls.Clear()
+            $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = $user; Right = 'SendOnBehalf'; Ensure = 'Present' }), $null).Changed | Should -BeFalse
+            @($script:Calls | Where-Object { $_.Command -eq 'Set-Mailbox' }).Count | Should -Be 0
+
+            $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = $user; Right = 'SendOnBehalf'; Ensure = 'Absent' }), $null).Changed | Should -BeTrue
+            $change = @($script:Calls | Where-Object { $_.Command -eq 'Set-Mailbox' })[0].Parameters.GrantSendOnBehalfTo
+            $change.Keys | Should -Be @('Remove')
+            $change.Remove | Should -Be @($user)
+        }
+    }
+
+    It 'adds and removes SendOnBehalf delegates in one call and keeps the others' {
+        $script:Data['Get-Mailbox'].GrantSendOnBehalfTo = @('Old Group', 'old@contoso.com')
+
+        $script:Provider.EnsureMailboxPermissions('ann', @(
+                @{ AssignedUser = 'new@contoso.com'; Right = 'SendOnBehalf'; Ensure = 'Present' }
+                @{ AssignedUser = 'old@contoso.com'; Right = 'SendOnBehalf'; Ensure = 'Absent' }
+            ), $null).Changed | Should -BeTrue
+
+        $setCalls = @($script:Calls | Where-Object { $_.Command -eq 'Set-Mailbox' })
+        $setCalls.Count | Should -Be 1
+        $setCalls[0].Parameters.GrantSendOnBehalfTo.Add | Should -Be @('new@contoso.com')
+        $setCalls[0].Parameters.GrantSendOnBehalfTo.Remove | Should -Be @('old@contoso.com')
+    }
+
+    It 'does not resolve delegates if the text matches' {
+        $null = $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'old@contoso.com'; Right = 'FullAccess'; Ensure = 'Present' }), $null)
+
+        @($script:Calls | Where-Object { $_.Command -eq 'Get-Recipient' }).Count | Should -Be 0
+    }
+
+    It 'reports a delegate that cannot be resolved once and keeps it' {
+        $script:Data['Get-Mailbox'].GrantSendOnBehalfTo = @('Deleted User')
+        $events = [System.Collections.Generic.List[object]]::new()
+        $sink = [pscustomobject]@{ Events = $events }
+        $sink | Add-Member -MemberType ScriptMethod -Name WriteEvent -Value {
+            param($Type, $Message, $StepName, $Data, $Level)
+            $this.Events.Add([pscustomobject]@{ Type = $Type; Data = $Data; Level = $Level })
+        }
+        $script:Provider.EventSink = $sink
+
+        $script:Provider.EnsureMailboxPermissions('ann', @(
+                @{ AssignedUser = 'old@contoso.com'; Right = 'SendOnBehalf'; Ensure = 'Absent' }
+                @{ AssignedUser = 'new@contoso.com'; Right = 'SendOnBehalf'; Ensure = 'Absent' }
+            ), $null).Changed | Should -BeFalse
+
+        $warnings = @($events | Where-Object { $_.Type -eq 'IdLE.Provider.ExchangeOnline.DelegateNotResolved' })
+        $warnings.Count | Should -Be 1
+        $warnings[0].Level | Should -Be 'Warning'
+        $warnings[0].Data.Delegate | Should -Be 'deleted user'
+        @($script:Calls | Where-Object { $_.Command -eq 'Set-Mailbox' }).Count | Should -Be 0
     }
 
     It 'treats a mailbox that is not found as missing' {
@@ -231,6 +320,7 @@ Describe 'Exchange Online provider with the real adapter' {
         @{ Command = 'Get-MailboxPermission'; Action = { $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'new@contoso.com'; Right = 'FullAccess'; Ensure = 'Present' }), $null) } }
         @{ Command = 'Add-MailboxPermission'; Action = { $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'new@contoso.com'; Right = 'FullAccess'; Ensure = 'Present' }), $null) } }
         @{ Command = 'Remove-MailboxPermission'; Action = { $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'old@contoso.com'; Right = 'FullAccess'; Ensure = 'Absent' }), $null) } }
+        @{ Command = 'Get-Recipient'; Action = { $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'new@contoso.com'; Right = 'SendOnBehalf'; Ensure = 'Present' }), $null) } }
         @{ Command = 'Get-RecipientPermission'; Action = { $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'new@contoso.com'; Right = 'SendAs'; Ensure = 'Present' }), $null) } }
         @{ Command = 'Add-RecipientPermission'; Action = { $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'new@contoso.com'; Right = 'SendAs'; Ensure = 'Present' }), $null) } }
         @{ Command = 'Remove-RecipientPermission'; Action = { $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'old@contoso.com'; Right = 'SendAs'; Ensure = 'Absent' }), $null) } }

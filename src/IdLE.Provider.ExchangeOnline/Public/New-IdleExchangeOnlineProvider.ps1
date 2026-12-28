@@ -421,6 +421,28 @@ function New-IdleExchangeOnlineProvider {
         }
     } -Force
 
+    # TestDelegate: Check if the user of a permission entry is in the current list, and report entries that cannot be resolved
+    $provider | Add-Member -MemberType ScriptMethod -Name TestDelegate -Value {
+        param($MailboxSmtp, [string[]] $CurrentEntries, $Permission, $AccessToken, $Cache, $ReportedEntries)
+
+        $delegate = Test-IdleExchangeOnlineDelegate -Adapter $this.Adapter -CurrentEntry $CurrentEntries -AssignedUser ([string]$Permission.AssignedUser) -AccessToken $AccessToken -Cache $Cache
+
+        $hasEventSink = ($this.PSObject.Properties.Name -contains 'EventSink' -and $null -ne $this.EventSink)
+        foreach ($entry in $delegate.Unresolved) {
+            if ($ReportedEntries.Add("$($Permission.Right)|$entry") -and $hasEventSink) {
+                $null = $this.EventSink.WriteEvent(
+                    'IdLE.Provider.ExchangeOnline.DelegateNotResolved',
+                    "$($Permission.Right) delegate '$entry' of '$MailboxSmtp' cannot be resolved and was not compared",
+                    'EnsureMailboxPermissions',
+                    @{ MailboxSmtp = $MailboxSmtp; Right = [string]$Permission.Right; Delegate = $entry },
+                    'Warning'
+                )
+            }
+        }
+
+        return $delegate.IsPresent
+    } -Force
+
     # EnsureMailboxPermissions: Idempotent mailbox delegate permissions convergence
     $provider | Add-Member -MemberType ScriptMethod -Name EnsureMailboxPermissions -Value {
         param(
@@ -448,6 +470,10 @@ function New-IdleExchangeOnlineProvider {
         # Helper: emit diagnostic event if EventSink is available
         $hasEventSink = ($this.PSObject.Properties.Name -contains 'EventSink' -and $null -ne $this.EventSink)
 
+        # Resolved recipients and reported entries, shared by all rights
+        $recipientCache = @{}
+        $reportedEntries = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
         # --- FullAccess ---
         $desiredFullAccess = @($Permissions | Where-Object { $_.Right -eq 'FullAccess' })
         if ($desiredFullAccess.Count -gt 0) {
@@ -467,8 +493,7 @@ function New-IdleExchangeOnlineProvider {
             }
 
             foreach ($entry in $desiredFullAccess) {
-                $userLower = ([string]$entry.AssignedUser).ToLowerInvariant()
-                $isPresent = $currentFullAccessUsers -contains $userLower
+                $isPresent = $this.TestDelegate($mailboxSmtp, $currentFullAccessUsers, $entry, $accessToken, $recipientCache, $reportedEntries)
 
                 if ($entry.Ensure -eq 'Present' -and -not $isPresent) {
                     if ($hasEventSink) {
@@ -515,8 +540,7 @@ function New-IdleExchangeOnlineProvider {
             }
 
             foreach ($entry in $desiredSendAs) {
-                $trusteeLower = ([string]$entry.AssignedUser).ToLowerInvariant()
-                $isPresent = $currentSendAsTrustees -contains $trusteeLower
+                $isPresent = $this.TestDelegate($mailboxSmtp, $currentSendAsTrustees, $entry, $accessToken, $recipientCache, $reportedEntries)
 
                 if ($entry.Ensure -eq 'Present' -and -not $isPresent) {
                     if ($hasEventSink) {
@@ -560,14 +584,10 @@ function New-IdleExchangeOnlineProvider {
                 )
             }
 
-            # Compute desired final list based on Present/Absent entries
-            $updatedDelegates = [System.Collections.Generic.List[string]]::new()
-            foreach ($d in $currentDelegates) { $updatedDelegates.Add($d) }
-
-            $sobChanged = $false
+            $delegatesToAdd = @()
+            $delegatesToRemove = @()
             foreach ($entry in $desiredSendOnBehalf) {
-                $userLower = ([string]$entry.AssignedUser).ToLowerInvariant()
-                $isPresent = $currentDelegatesLower -contains $userLower
+                $isPresent = $this.TestDelegate($mailboxSmtp, $currentDelegatesLower, $entry, $accessToken, $recipientCache, $reportedEntries)
 
                 if ($entry.Ensure -eq 'Present' -and -not $isPresent) {
                     if ($hasEventSink) {
@@ -578,8 +598,7 @@ function New-IdleExchangeOnlineProvider {
                             @{ MailboxSmtp = $mailboxSmtp; Right = 'SendOnBehalf'; User = [string]$entry.AssignedUser; Action = 'Add' }
                         )
                     }
-                    $updatedDelegates.Add([string]$entry.AssignedUser)
-                    $sobChanged = $true
+                    $delegatesToAdd += [string]$entry.AssignedUser
                 }
                 elseif ($entry.Ensure -eq 'Absent' -and $isPresent) {
                     if ($hasEventSink) {
@@ -590,15 +609,12 @@ function New-IdleExchangeOnlineProvider {
                             @{ MailboxSmtp = $mailboxSmtp; Right = 'SendOnBehalf'; User = [string]$entry.AssignedUser; Action = 'Remove' }
                         )
                     }
-                    # Remove case-insensitively
-                    $toRemove = $updatedDelegates | Where-Object { $_.ToLowerInvariant() -eq $userLower }
-                    foreach ($r in @($toRemove)) { $updatedDelegates.Remove($r) | Out-Null }
-                    $sobChanged = $true
+                    $delegatesToRemove += [string]$entry.AssignedUser
                 }
             }
 
-            if ($sobChanged) {
-                $this.Adapter.SetMailboxSendOnBehalf($mailboxSmtp, [string[]]$updatedDelegates, $accessToken)
+            if ($delegatesToAdd.Count -gt 0 -or $delegatesToRemove.Count -gt 0) {
+                $this.Adapter.SetMailboxSendOnBehalf($mailboxSmtp, $delegatesToAdd, $delegatesToRemove, $accessToken)
                 $changed = $true
             }
         }

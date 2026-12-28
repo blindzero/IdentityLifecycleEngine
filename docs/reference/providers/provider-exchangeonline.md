@@ -225,6 +225,10 @@ This provider has no admin-facing option bag. Authentication is handled by your 
 Supported rights: `FullAccess`, `SendAs`, `SendOnBehalf`.
 Each entry requires `AssignedUser` (UPN/SMTP), `Right`, and `Ensure` (`Present` or `Absent`).
 
+- Exchange Online can return a delegate as a name or GUID. The provider then resolves it with `Get-Recipient`. If this is
+  not possible, it writes the event `IdLE.Provider.ExchangeOnline.DelegateNotResolved`: check this delegate by hand.
+- *Deny* entries are not counted as granted and are not changed.
+
 ### More examples
 
 - `examples/workflows/templates/entraid-exo-leaver.psd1` — cross-provider leaver (Entra ID + Exchange Online)

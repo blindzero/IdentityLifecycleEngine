@@ -269,14 +269,20 @@ Describe 'ExchangeOnline provider - Unit tests' {
             return @($this.Store.SendOnBehalf[$key])
         } -Force
 
-        # SetMailboxSendOnBehalf: replace SendOnBehalf delegate list
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value {
-            param($MailboxIdentity, $Delegates, $AccessToken)
+        # SetMailboxSendOnBehalf: add and remove SendOnBehalf delegates
+        $setMailboxSendOnBehalf = {
+            param($MailboxIdentity, $Add, $Remove, $AccessToken)
 
             $key = $MailboxIdentity.ToLowerInvariant()
-            $list = [System.Collections.Generic.List[string]]::new()
-            foreach ($d in $Delegates) { $list.Add($d) }
-            $this.Store.SendOnBehalf[$key] = $list
+            $current = if ($this.Store.SendOnBehalf.ContainsKey($key)) { @($this.Store.SendOnBehalf[$key]) } else { @() }
+            $this.Store.SendOnBehalf[$key] = @(@($current | Where-Object { $Remove -notcontains $_ }) + @($Add))
+        }
+        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value $setMailboxSendOnBehalf -Force
+
+        # ResolveRecipient: these tests use only addresses, see ExchangeOnlineAdapter.Tests.ps1 for names and GUIDs
+        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name ResolveRecipient -Value {
+            param($RecipientIdentity, $AccessToken)
+            return @{ Guid = "guid-of-$RecipientIdentity"; PrimarySmtpAddress = $RecipientIdentity }
         } -Force
 
         # Create provider with fake adapter
@@ -628,7 +634,7 @@ Describe 'ExchangeOnline provider - Unit tests' {
                 return [pscustomobject]@{ Identity = 'mailbox@contoso.com'; GrantSendOnBehalfTo = @('user@contoso.com') }
             } -Force
 
-            $output = $adapter.SetMailboxSendOnBehalf('mailbox@contoso.com', @('user@contoso.com'), $null)
+            $output = $adapter.SetMailboxSendOnBehalf('mailbox@contoso.com', @('user@contoso.com'), $null, $null)
             $output | Should -BeNullOrEmpty
         }
     }
@@ -1054,7 +1060,7 @@ Describe 'ExchangeOnline provider - Unit tests' {
 
             # Simulate what the real InvokeSafely does when EXO returns a server-side error for Set-Mailbox (SendOnBehalf)
             $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value {
-                param($MailboxIdentity, $GrantSendOnBehalfTo, $AccessToken)
+                param($MailboxIdentity, $Add, $Remove, $AccessToken)
                 $inner = [System.Exception]::new('A server side error has occurred.')
                 $wrapped = [System.Exception]::new("Exchange Online command 'Set-Mailbox -GrantSendOnBehalfTo' failed | A server side error has occurred.", $inner)
                 $wrapped.Data['Idle.IsTransient'] = $true
@@ -1072,16 +1078,7 @@ Describe 'ExchangeOnline provider - Unit tests' {
             }
             finally {
                 # Restore original SetMailboxSendOnBehalf so other tests are not affected
-                $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value {
-                    param($MailboxIdentity, $GrantSendOnBehalfTo, $AccessToken)
-                    $key = $MailboxIdentity.ToLowerInvariant()
-                    if ($null -eq $GrantSendOnBehalfTo -or $GrantSendOnBehalfTo.Count -eq 0) {
-                        $this.Store.SendOnBehalf.Remove($key) | Out-Null
-                    }
-                    else {
-                        $this.Store.SendOnBehalf[$key] = $GrantSendOnBehalfTo
-                    }
-                } -Force
+                $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value $setMailboxSendOnBehalf -Force
             }
 
             $caught | Should -Not -BeNullOrEmpty
