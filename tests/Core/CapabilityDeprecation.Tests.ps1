@@ -56,7 +56,7 @@ Describe 'Capability Deprecation and Migration' {
                     Mail        = 'servicedesk@contoso.com'
                 }
             }
-            $providers = @{ MockProvider = $mockProvider }
+            $providers = @{ ExchangeOnline = $mockProvider }
 
             # Planning should succeed and emit a deprecation warning
             # Capture warnings by redirecting stream 3 to output
@@ -101,7 +101,7 @@ Describe 'Capability Deprecation and Migration' {
                     Mail        = 'servicedesk@contoso.com'
                 }
             }
-            $providers = @{ MockProvider = $mockProvider }
+            $providers = @{ ExchangeOnline = $mockProvider }
 
             # Planning should succeed without deprecation warnings
             $output = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers 3>&1
