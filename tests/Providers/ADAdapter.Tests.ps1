@@ -31,6 +31,7 @@ namespace Microsoft.ActiveDirectory.Management {
         function script:Get-ADPrincipalGroupMembership { [CmdletBinding()] param($Identity, $Credential) }
         function script:New-ADUser { [CmdletBinding()] param($Name, $SamAccountName, $Enabled, $AccountPassword, $ChangePasswordAtLogon, $Credential, [switch] $PassThru) }
         function script:Remove-ADUser { [CmdletBinding()] param($Identity, $Confirm, $Credential) }
+        function script:Set-ADUser { [CmdletBinding()] param($Identity, $Manager, $Clear, $Credential) }
     }
 
     function Get-TestError {
@@ -51,7 +52,7 @@ namespace Microsoft.ActiveDirectory.Management {
 
 AfterAll {
     InModuleScope 'IdLE.Provider.AD' {
-        'Get-ADUser', 'Get-ADGroup', 'Get-ADPrincipalGroupMembership', 'New-ADUser', 'Remove-ADUser' |
+        'Get-ADUser', 'Get-ADGroup', 'Get-ADPrincipalGroupMembership', 'New-ADUser', 'Remove-ADUser', 'Set-ADUser' |
             ForEach-Object { Remove-Item -Path "Function:\$_" }
     }
 }
@@ -136,5 +137,29 @@ Describe 'AD provider: create a user without a generated password (regression)' 
 
         $result.Changed | Should -BeTrue
         $result.PSObject.Properties.Name | Should -Not -Contain 'PasswordGenerated'
+    }
+}
+
+Describe 'AD provider: manager (regression)' {
+    It 'reports no change if the manager is already set, for <Value>' -ForEach @(
+        @{ Value = 'CN=boss,DC=contoso,DC=com' }
+        @{ Value = 'boss@contoso.com' }
+        @{ Value = 'boss' }
+        @{ Value = '22222222-2222-4222-8222-222222222222' }
+    ) {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
+            [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
+        }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Set-ADUser -MockWith { }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith {
+            if ("$($PesterBoundParameters['Filter'])" -like "*'ann'*") {
+                return [pscustomobject]@{ DistinguishedName = 'CN=ann,DC=contoso,DC=com'; Manager = 'CN=boss,DC=contoso,DC=com' }
+            }
+            [pscustomobject]@{ DistinguishedName = 'CN=boss,DC=contoso,DC=com' }
+        }
+
+        (New-IdleADIdentityProvider).EnsureAttribute('ann', 'Manager', $Value, $null).Changed | Should -BeFalse
+
+        Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName Set-ADUser -Times 0 -Exactly
     }
 }
