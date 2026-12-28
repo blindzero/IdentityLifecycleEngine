@@ -121,7 +121,8 @@ This prevents discovering missing requirements only at execution time.
 
 ### Plan export
 
-**Plans can be exported** as a JSON file for review, approval, CI artifacts, and audit trails.
+**Plans can be exported** as a JSON file for review, comparison, CI artifacts, and audit trails.
+The export is read-only: IdLE executes plan objects, not exported JSON.
 
 Hands-on: [Use → Plan Export](../use/plan-export.md).
 

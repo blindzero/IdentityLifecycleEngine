@@ -73,11 +73,10 @@ $plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $p
 $result = Invoke-IdlePlan -Plan $plan
 ```
 
-### 2) Supply providers at execution time (overrides / exported plans)
+### 2) Supply providers at execution time (overrides)
 
 This is useful when:
 
-- you execute a plan that was exported and approved elsewhere
 - you need environment-specific provider instances (dev/test/prod)
 - you want to override a provider mapping for one run
 
@@ -87,7 +86,7 @@ $plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request
 $result = Invoke-IdlePlan -Plan $plan -Providers $providers
 ```
 
-For exported plans, see [Plan Export](./plan-export).
+An exported plan (JSON) cannot be executed. See [Plan Export](./plan-export.md).
 
 ---
 

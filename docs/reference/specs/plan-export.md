@@ -7,7 +7,8 @@ Schema-Version: 1.1
 This document specifies the canonical, machine-readable representation of an IdLE plan export.
 It defines structure, required fields, and normative rules for producers and consumers.
 
-The exported plan is a **contract artifact**, not an internal object dump.
+The exported plan is a **read-only artifact** with a stable format, not an internal object dump.
+It documents a plan for review, audit and comparison. IdLE cannot import or execute it.
 
 ## Scope
 
@@ -27,10 +28,10 @@ The export is a JSON document encoded in UTF-8.
 - Human-readable (pretty-printed JSON)
 - Versioned and forward-compatible
 - Suitable for:
-  - approval workflows
+  - reviews and approvals
   - auditing
   - CI pipelines
-  - replay and simulation
+  - comparison of plans
 
 ---
 
@@ -208,18 +209,18 @@ Each step is an **atomic, independent unit**.
 ```json
 {
   "id": "step-01",
-  "name": "Ensure Mailbox",
-  "stepType": "EnsureMailbox",
+  "name": "Ensure mailbox type",
+  "stepType": "IdLE.Step.Mailbox.EnsureType",
   "provider": "ExchangeOnline",
   "condition": {
     "type": "when",
     "expression": "request.type == 'Joiner'"
   },
   "inputs": {
-    "mailboxType": "User"
+    "MailboxType": "User"
   },
   "expectedState": {
-    "MailboxExists": true
+    "MailboxType": "User"
   },
   "source": {
     "module": "IdLE.Steps.Mailbox",
@@ -299,10 +300,10 @@ The engine MUST NOT rely on metadata semantics.
 - MINOR: additive changes
 - PATCH: clarifications only
 
-### Engine Behavior
+### Consumer Behavior
 
-- Engines MUST read older schema versions
-- Engines MUST reject unknown future MAJOR versions
+- Consumers MUST read older schema versions
+- Consumers MUST reject unknown future MAJOR versions
 
 ---
 
@@ -311,12 +312,13 @@ The engine MUST NOT rely on metadata semantics.
 - UTF-8
 - LF line endings
 - Pretty-printed JSON
-- Stable property ordering
+- Stable ordering of the properties defined in this specification. The order of keys inside data objects
+  (`identityKeys`, `intent`, `context`, `inputs`) is not defined, so consumers MUST compare content, not text.
 - createdAt MAY be omitted for deterministic exports.
 
 ---
 
 ## Summary
 
-The IdLE Plan Export is a **stable, auditable contract**
-between planning and execution phases and between IdLE and its hosts.
+The IdLE Plan Export is a **stable, auditable record** of a plan for hosts, reviewers and auditors.
+It is not an input for plan execution.
