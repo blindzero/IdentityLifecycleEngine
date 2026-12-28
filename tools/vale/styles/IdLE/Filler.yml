@@ -1,0 +1,14 @@
+extends: existence
+message: "Delete '%s'. It does not help the reader to act."
+level: warning
+ignorecase: true
+tokens:
+  - basically
+  - in order to
+  - it is important to
+  - note that
+  - please
+  - simply
+  - think of
+  - this (?:page|document|section|guide) (?:covers|describes|explains|focuses|shows|provides)
+  - typically

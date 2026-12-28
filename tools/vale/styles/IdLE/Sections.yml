@@ -1,0 +1,47 @@
+# Fixed sections per page type, see the table "Page types" in docs/develop/documentation.md.
+# The front matter field doc_type names the type. A page without it is not checked.
+extends: script
+message: "'%s' is not a valid type, or a fixed section of this type is missing or in the wrong place."
+level: warning
+scope: raw
+script: |
+  text := import("text")
+
+  required := {
+    "tutorial": ["Goal", "Steps", "Result", "Next"],
+    "how-to": ["Goal", "Steps", "Result"],
+    "reference": ["Summary", "Example"],
+    "explanation": [],
+    "navigation": []
+  }
+  matches := []
+
+  front := text.re_find(`\A---\r?\n(?s:.*?)\n---`, scope, 1)
+  if front != undefined {
+    field := text.re_find(`(?m)^doc_type:[ \t]*([\w-]*)`, front[0][0].text, 1)
+    if field != undefined {
+      sections := required[field[0][1].text]
+      valid := sections != undefined
+
+      if valid {
+        // Headings in code blocks do not count.
+        body := text.re_replace("(?ms)^[ \t]*(````+)[^`\n]*$.*?^[ \t]*````+[ \t]*$", scope, "")
+        body = text.re_replace("(?ms)^[ \t]*```[^`\n]*$.*?^[ \t]*```[ \t]*$", body, "")
+
+        position := 0
+        headings := text.re_find(`(?m)^## +(.+?)[ \t\r]*$`, body, -1)
+        if headings != undefined {
+          for heading in headings {
+            if position < len(sections) && (heading[1].text == sections[position] || heading[1].text == sections[position] + "s") {
+              position += 1
+            }
+          }
+        }
+        valid = position == len(sections)
+      }
+
+      if !valid {
+        matches = [{begin: field[0][0].begin, end: field[0][0].end}]
+      }
+    }
+  }

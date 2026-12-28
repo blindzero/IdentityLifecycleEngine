@@ -137,7 +137,7 @@ and only the jobs of the affected areas run:
 | --- | --- | --- |
 | `code` | every file except `docs/**`, `website/**` and `*.md`, plus documentation files that tests read | Pester, PSScriptAnalyzer |
 | `reference` | `src/**`, `tools/**`, `docs/reference/**` | cmdlet and step reference checks |
-| `site` | `docs/**`, `website/**`, `examples/workflows/templates/**`, `tools/**` | docs audit, website build |
+| `site` | `docs/**`, `website/**`, `examples/workflows/templates/**`, `tools/**` | docs audit, Vale (warnings only), website build |
 
 - Unknown files count as `code`. Changes to `.github/workflows/**` and pushes to `main` run everything.
 - The final job **"CI Gate"** is the only required check of this workflow. It fails if a job failed, or if a job was

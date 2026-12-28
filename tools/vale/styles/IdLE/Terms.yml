@@ -1,0 +1,16 @@
+# Keep in sync with the table "Terms" in docs/develop/documentation.md.
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: warning
+ignorecase: true
+swap:
+  'plan(?:ning)?[- ]time': planning
+  'plan[- ]build(?:ing)?': planning
+  '(?:run[- ]?|execution[- ]|invoke[- ])time': execution
+  'lifecycle ?request': request
+  'steptypes?': step type
+  'provider names?': provider alias
+  '(?:external systems?|endpoints?(?: systems?)?)': target system
+  'template substitutions?': template
+  'quickstart': quick start
+  'PowerShell (?:Core|7\.x)': PowerShell 7
