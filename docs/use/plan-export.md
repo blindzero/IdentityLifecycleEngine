@@ -59,6 +59,7 @@ A plan export typically includes:
 It does **not** contain:
 
 - the step status (`Planned` or `NotApplicable`), and the rules of `Condition` and `Precondition`
+- the configuration or the target of a provider (for example the tenant or domain): only alias, module and version
 - secrets: they are replaced with `[REDACTED]`, and very large request fields with `[TRUNCATED - N bytes]`
 
 ---
@@ -144,20 +145,33 @@ See the full JSON contract in [plan-export reference](../reference/specs/plan-ex
 An approved export is evidence of what was reviewed. It does not control the later run. To make sure that the run
 does what was approved, build a new plan and compare its export with the approved one:
 
-1. Build a plan and export it. Store the export together with the request values, the correlation ID and the version
-   of the workflow file (for example the Git commit).
+1. Build a plan and export it. Write the target environment (for example the tenant ID) to `metadata.environment`.
+   Store the export together with the request values, the correlation ID and the version of the workflow file (for
+   example the Git commit).
 2. Review and approve the export and the workflow file.
 3. In the run that executes the workflow, build a new plan from **the same workflow version and the same request
-   values, including the correlation ID**. Supply the providers of the target environment.
-4. Export the new plan and compare it with the approved export. Stop if they differ.
+   values, including the correlation ID**. Supply the providers of the approved environment.
+4. Check that the providers are connected to the approved environment. Then export the new plan and compare it with the
+   approved export. Stop if something differs.
 5. Execute the new plan object **in the same session**.
 
 ```powershell
 # $request uses the approved request values and the approved correlation ID
 $plan = New-IdlePlan -WorkflowPath ./workflows/joiner.psd1 -Request $request -Providers $providers
 
+# Read this value from the connection that the providers use, not from a label or a parameter.
+# Example for Entra ID: (Get-MgContext).TenantId
+$targetEnvironment = '<tenant ID of the current connection>'
+
 $approved = [System.Text.Json.Nodes.JsonNode]::Parse((Get-Content -Path ./approved/plan.json -Raw))
 $current = [System.Text.Json.Nodes.JsonNode]::Parse((Export-IdlePlan -Plan $plan))
+
+if ([string]::IsNullOrWhiteSpace($targetEnvironment) -or [string]$approved['metadata']['environment'] -ne $targetEnvironment) {
+    throw 'The providers are not connected to the approved environment.'
+}
+
+# Your host may have added metadata to the approved export. It is not part of the plan, so do not compare it.
+$current['metadata'] = $approved['metadata'].DeepClone()
 
 if (-not [System.Text.Json.Nodes.JsonNode]::DeepEquals($approved, $current)) {
     throw 'The plan differs from the approved export. Review and approve it again.'
@@ -170,6 +184,8 @@ Notes:
 
 - Compare the JSON content, not the text or a file hash. The order of keys inside `input` and `inputs` can change
   between two runs. `DeepEquals` ignores the key order and needs PowerShell 7.4 or later.
+- The provider target is not part of the export. The same alias can point to another tenant or domain, and the exports
+  would still be equal. This is why the environment needs its own check.
 - The comparison does not cover data that is missing in the export (see [above](#what-a-plan-export-contains)).
   This is why the workflow version and the request values must be the approved ones.
 - [Context resolvers](./workflows/context-resolver.md) read live data. If this data changed after the approval, the
