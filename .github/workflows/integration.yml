@@ -1,0 +1,33 @@
+name: Integration tests
+
+# Not a required check for pull requests. Before a release, the run for the release commit must be green.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: integration-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  active-directory:
+    name: Active Directory (AD LDS)
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up AD LDS
+        shell: pwsh
+        run: |
+          $server = ./tests/Integration/Start-IdleAdLds.ps1 -Verbose
+          "IDLE_TEST_AD_SERVER=$server" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Run the integration tests
+        shell: pwsh
+        run: pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1 -Integration

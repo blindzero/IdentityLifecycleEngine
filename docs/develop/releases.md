@@ -229,7 +229,8 @@ If you need another preview, repeat with `preview.2`, etc. (no version bump requ
 
 ## Cut a stable release (GitHub Release + optional PSGallery publish)
 
-1. Ensure the manifests are bumped to the target version (PR merged), e.g. `1.2.0`.
+1. Ensure the manifests are bumped to the target version (PR merged), e.g. `1.2.0`, and the workflow **Integration tests**
+   is green for this commit. The Release workflow does not check it.
 2. Create an annotated tag:
 
    ```bash
