@@ -481,8 +481,10 @@ function New-IdleADIdentityProvider {
         }
 
         # Handle password generation output (if password was generated)
-        if ($null -ne $user.PSObject.Properties['_GeneratedPasswordInfo']) {
-            $passwordInfo = $user._GeneratedPasswordInfo
+        # Objects of the ActiveDirectory module return a property for every name, so check that the adapter added this one.
+        $passwordInfoProperty = $user.PSObject.Properties['_GeneratedPasswordInfo']
+        if ($null -ne $passwordInfoProperty -and $passwordInfoProperty.MemberType -eq 'NoteProperty') {
+            $passwordInfo = $passwordInfoProperty.Value
             
             # Always include ProtectedString for reveal path (DPAPI-scoped)
             $result | Add-Member -MemberType NoteProperty -Name 'GeneratedAccountPasswordProtected' -Value $passwordInfo.ProtectedString
