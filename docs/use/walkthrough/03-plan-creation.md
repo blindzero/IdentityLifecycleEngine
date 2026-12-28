@@ -7,7 +7,7 @@ This page covers the third artifact in the IdLE lifecycle:
 
 **Workflow → Request → Plan → Invoke → Providers/Auth**
 
-A **plan is the validated, resolved execution contract** created from a workflow and a request.
+A **plan is the validated, resolved list of steps** created from a workflow and a request.
 Plan building is designed to be **fail-fast**.
 
 ---
@@ -63,7 +63,7 @@ During plan build IdLE typically:
 
 :::info
 Supplying providers during plan build is recommended because it enables **fail-fast** validation.
-If you plan to export and execute in another environment, you may supply providers at execution time.
+You can also supply or override providers when you execute the plan object (see Walkthrough 5).
 :::
 
 ---
@@ -72,11 +72,12 @@ If you plan to export and execute in another environment, you may supply provide
 
 Plan export is useful when you want to:
 
-- review or approve a plan before execution
+- review planned actions before a run
 - publish the plan as a CI artifact
-- retain an audit-friendly contract
+- keep a record for audits
 
-See [Plan Export](../plan-export.md).
+An exported plan **cannot be executed**. A separate run builds a new plan, and you compare its export with the
+reviewed one. See [Plan Export](../plan-export.md#review-gate).
 
 ---
 

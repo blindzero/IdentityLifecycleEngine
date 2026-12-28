@@ -77,7 +77,7 @@ $result = Invoke-IdlePlan -Plan $plan
 
 ### Alternative: supply providers at invoke time
 
-This is useful for exported plans or environment-specific overrides.
+This is useful for environment-specific overrides. The plan object must come from the same session.
 
 ```powershell
 $plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request
@@ -192,5 +192,5 @@ You now have the full end-to-end flow:
 
 ## Next
 
-- Consider using **[Plan Export](../plan-export.md)** for review/approval and CI artifacts.
+- Consider using **[Plan Export](../plan-export.md)** for review, audit and CI artifacts.
 - Look at details of **[Workflows](../workflows.md)**
