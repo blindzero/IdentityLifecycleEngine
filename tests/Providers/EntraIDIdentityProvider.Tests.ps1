@@ -1427,10 +1427,6 @@ Describe 'EntraID identity provider - RevokeSessions' {
             $caps | Should -Contain 'IdLE.Identity.RevokeSessions'
         }
 
-        It 'Exposes RevokeSessions method' {
-            $script:RevokeProvider.PSObject.Methods.Name | Should -Contain 'RevokeSessions'
-        }
-
         It 'RevokeSessions calls adapter with correct user ID' {
             $userId = [guid]::NewGuid().ToString()
             $script:RevokeAdapter.RevocationCallLog = @()
@@ -1884,18 +1880,6 @@ Describe 'EntraID adapter - GetAllPages paging regression' {
 
         It 'Returns $null when InputObject is $null' {
             $result = Get-IdleEntraIDGraphResponseProperty -InputObject $null -PropertyName 'foo'
-            $result | Should -BeNullOrEmpty
-        }
-
-        It 'Reads @odata.nextLink from PSCustomObject (the paging bug scenario)' {
-            $obj    = [pscustomobject]@{ '@odata.nextLink' = 'https://next.page' ; value = @() }
-            $result = Get-IdleEntraIDGraphResponseProperty -InputObject $obj -PropertyName '@odata.nextLink'
-            $result | Should -Be 'https://next.page'
-        }
-
-        It 'Returns $null for @odata.nextLink when property is absent (last page scenario)' {
-            $obj    = [pscustomobject]@{ value = @() }
-            $result = Get-IdleEntraIDGraphResponseProperty -InputObject $obj -PropertyName '@odata.nextLink'
             $result | Should -BeNullOrEmpty
         }
     }

@@ -7,6 +7,9 @@ BeforeAll {
 
 Describe 'Invoke-IdleStepTriggerDirectorySync (DirectorySync step)' {
     BeforeEach {
+        # Polling must not wait in real time.
+        Mock -ModuleName 'IdLE.Steps.DirectorySync' -CommandName Start-Sleep
+
         # Mock directory sync provider
         $script:MockProvider = [pscustomobject]@{
             PSTypeName = 'Mock.DirectorySyncProvider'
@@ -127,27 +130,6 @@ Describe 'Invoke-IdleStepTriggerDirectorySync (DirectorySync step)' {
             $result.Status | Should -Be 'Completed'
         }
 
-        It 'does not enforce With.AuthSessionName at step level' {
-            $step = $script:StepTemplate
-            $step.With.Remove('AuthSessionName')
-
-            $handler = 'IdLE.Steps.DirectorySync\Invoke-IdleStepTriggerDirectorySync'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
-        }
-
-        It 'does not enforce With.PolicyType at step level' {
-            $step = $script:StepTemplate
-            $step.With.Remove('PolicyType')
-            & $script:SetPermissiveStartSyncCycle
-
-            $handler = 'IdLE.Steps.DirectorySync\Invoke-IdleStepTriggerDirectorySync'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
-        }
-
         It 'passes With.PolicyType = Initial through to the provider path' {
             $step = $script:StepTemplate
             $step.With.PolicyType = 'Initial'
@@ -191,17 +173,6 @@ Describe 'Invoke-IdleStepTriggerDirectorySync (DirectorySync step)' {
             $thrown.Exception.Message | Should -Not -Match 'TriggerDirectorySync: With.PolicyType'
         }
 
-        It 'does not enforce With.ComputerName at step level' {
-            $step = $script:StepTemplate
-            $step.With.Remove('ComputerName')
-            & $script:SetPermissiveStartSyncCycle
-
-            $handler = 'IdLE.Steps.DirectorySync\Invoke-IdleStepTriggerDirectorySync'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
-        }
-
         It 'does not enforce With.ComputerName whitespace validation at step level' {
             $step = $script:StepTemplate
             $step.With.ComputerName = '   '
@@ -218,16 +189,6 @@ Describe 'Invoke-IdleStepTriggerDirectorySync (DirectorySync step)' {
             $step.With.PolicyType = 123
 
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw '*WithKeyTypeMismatch*With.PolicyType must be a String*'
-        }
-
-        It 'uses default provider alias when not specified' {
-            $step = $script:StepTemplate
-            $step.With.Remove('Provider')
-
-            $handler = 'IdLE.Steps.DirectorySync\Invoke-IdleStepTriggerDirectorySync'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
         }
 
         It 'throws when TimeoutSeconds is invalid' {
@@ -297,7 +258,7 @@ Describe 'Invoke-IdleStepTriggerDirectorySync (DirectorySync step)' {
 
             $step = $script:StepTemplate
             $step.With.Wait = $true
-            $step.With.TimeoutSeconds = 2
+            $step.With.TimeoutSeconds = 1
             $step.With.PollIntervalSeconds = 1
 
             $handler = 'IdLE.Steps.DirectorySync\Invoke-IdleStepTriggerDirectorySync'
@@ -330,13 +291,6 @@ Describe 'Invoke-IdleStepTriggerDirectorySync (DirectorySync step)' {
     }
 
     Context 'Provider interaction' {
-        It 'throws when provider is missing' {
-            $script:Context.Providers.Clear()
-
-            $handler = 'IdLE.Steps.DirectorySync\Invoke-IdleStepTriggerDirectorySync'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw -ErrorId * -ExpectedMessage '*Provider*'
-        }
-
         It 'throws when provider does not implement StartSyncCycle' {
             $badProvider = [pscustomobject]@{ Name = 'BadProvider' }
             $script:Context.Providers['DirectorySync'] = $badProvider

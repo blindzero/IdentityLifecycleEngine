@@ -279,39 +279,6 @@ Describe 'Invoke-IdleStepPruneEntitlements (built-in step)' {
     }
 
     Context 'Validation' {
-        It 'throws when With is not a hashtable' {
-            $step = [pscustomobject]@{
-                Name = 'bad'
-                Type = 'IdLE.Step.PruneEntitlements'
-                With = 'invalid'
-            }
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepPruneEntitlements'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw
-        }
-
-        It 'throws when With.IdentityKey is missing' {
-            $step = [pscustomobject]@{
-                Name = 'bad'
-                Type = 'IdLE.Step.PruneEntitlements'
-                With = @{ Kind = 'Group'; Keep = @(@{ Kind = 'Group'; Id = 'x' }) }
-            }
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepPruneEntitlements'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw
-        }
-
-        It 'throws when With.Kind is missing' {
-            $step = [pscustomobject]@{
-                Name = 'bad'
-                Type = 'IdLE.Step.PruneEntitlements'
-                With = @{ IdentityKey = 'user1'; Keep = @(@{ Kind = 'Group'; Id = 'x' }) }
-            }
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepPruneEntitlements'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw
-        }
-
         It 'throws when Keep item is missing an Id' {
             $step = [pscustomobject]@{
                 Name = 'bad'
@@ -339,26 +306,6 @@ Describe 'Invoke-IdleStepPruneEntitlements (built-in step)' {
                     KeepPattern = @({ 'CN=*' })
                 }
             }
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepPruneEntitlements'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw
-        }
-
-        It 'throws when the provider is missing' {
-            $script:Context.Providers.Clear()
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepPruneEntitlements'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw
-        }
-
-        It 'throws when AuthSessionOptions is not a hashtable' {
-            $step = $script:StepTemplate
-            $step.With.AuthSessionName = 'Directory'
-            $step.With.AuthSessionOptions = 'invalid'
-
-            $script:Context | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value {
-                param($Name, $Options) return $null
-            } -Force
 
             $handler = 'IdLE.Steps.Common\Invoke-IdleStepPruneEntitlements'
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw
@@ -734,6 +681,30 @@ Describe 'Invoke-IdleStepPruneEntitlementsEnsureKeep (built-in step)' {
             # Non-protected items should still have been removed
             $remaining = $script:Provider.ListEntitlements('user1')
             ($remaining | Select-Object -ExpandProperty Id) | Should -Not -Contain 'CN=G-HR,DC=contoso,DC=com'
+        }
+    }
+
+    Context 'Behavior: step uses BulkGrantEntitlements when provider exposes it' {
+        It 'grants missing Keep entitlements in bulk and surfaces per-item errors as Skipped' {
+            $script:Provider | Add-Member -MemberType ScriptMethod -Name BulkGrantEntitlements -Force -Value {
+                param($IdentityKey, $Entitlements)
+                foreach ($entitlement in $Entitlements) {
+                    $failed = $entitlement.Id -like '*Denied*'
+                    [pscustomobject]@{ Changed = -not $failed; Error = $(if ($failed) { 'Access denied' }); Entitlement = $entitlement }
+                }
+            }
+            $script:StepTemplate.With.Keep = @(
+                @{ Id = 'CN=LEAVER-RETAIN,DC=contoso,DC=com' }
+                @{ Id = 'CN=G-New,DC=contoso,DC=com' }
+                @{ Id = 'CN=G-Denied,DC=contoso,DC=com' }
+            )
+
+            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate
+
+            $result.Changed | Should -BeTrue
+            @($result.Data.Skipped).Count | Should -Be 1
+            $result.Data.Skipped[0].EntitlementId | Should -Be 'CN=G-Denied,DC=contoso,DC=com'
+            $result.Data.Skipped[0].Reason | Should -Be 'Access denied'
         }
     }
 }

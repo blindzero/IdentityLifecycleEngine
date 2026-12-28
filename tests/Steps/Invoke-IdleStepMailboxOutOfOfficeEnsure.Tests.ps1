@@ -142,22 +142,6 @@ Describe 'Invoke-IdleStepMailboxOutOfOfficeEnsure' {
     }
 
     Context 'Validation' {
-        It 'throws when Config is missing' {
-            $step = $script:StepTemplate
-            $step.With.Remove('Config')
-            
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxOutOfOfficeEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw "*WithKeyMissing*With.Config*"
-        }
-        
-        It 'throws when Config.Mode is missing' {
-            $step = $script:StepTemplate
-            $step.With.Config = @{ InternalMessage = 'Test' }
-            
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxOutOfOfficeEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw "*WithKeyMissing*With.Config.Mode*"
-        }
-        
         It 'throws when Config.Mode is invalid' {
             $step = $script:StepTemplate
             $step.With.Config.Mode = 'InvalidMode'
@@ -198,21 +182,6 @@ Describe 'Invoke-IdleStepMailboxOutOfOfficeEnsure' {
             $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxOutOfOfficeEnsure'
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } |
                 Should -Throw "*ScriptBlocks are not allowed*"
-        }
-
-        It 'throws when provider is missing' {
-            $script:Context.Providers.Clear()
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxOutOfOfficeEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw -ErrorId *
-        }
-
-        It 'throws when IdentityKey is missing' {
-            $step = $script:StepTemplate
-            $step.With.Remove('IdentityKey')
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxOutOfOfficeEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw "*WithKeyMissing*With.IdentityKey*"
         }
     }
 

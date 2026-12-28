@@ -245,6 +245,48 @@ Describe 'Step contract' {
         }
     }
 
+    Context 'Built-in step types' {
+        # One table instead of the same validation tests in every step test file. The engine enforces these values for all
+        # steps, see 'With validation' and 'Common keys and provider resolution'.
+        It 'keep their default provider alias and required With keys' {
+            InModuleScope 'IdLE.Core' {
+                $expected = @{
+                    'IdLE.Step.CreateIdentity'              = 'Identity | Attributes, IdentityKey'
+                    'IdLE.Step.DeleteIdentity'              = 'Identity | IdentityKey'
+                    'IdLE.Step.DisableIdentity'             = 'Identity | IdentityKey'
+                    'IdLE.Step.EmitEvent'                   = ' | '
+                    'IdLE.Step.EnableIdentity'              = 'Identity | IdentityKey'
+                    'IdLE.Step.EnsureAttributes'            = 'Identity | Attributes, IdentityKey'
+                    'IdLE.Step.EnsureEntitlement'           = 'Identity | Entitlement, IdentityKey'
+                    'IdLE.Step.Mailbox.EnsureOutOfOffice'   = 'ExchangeOnline | Config, IdentityKey'
+                    'IdLE.Step.Mailbox.EnsurePermissions'   = 'ExchangeOnline | IdentityKey, Permissions'
+                    'IdLE.Step.Mailbox.EnsureType'          = 'ExchangeOnline | IdentityKey, MailboxType'
+                    'IdLE.Step.Mailbox.GetInfo'             = 'ExchangeOnline | IdentityKey'
+                    'IdLE.Step.MoveIdentity'                = 'Identity | IdentityKey, TargetContainer'
+                    'IdLE.Step.PruneEntitlements'           = 'Identity | IdentityKey, Kind'
+                    'IdLE.Step.PruneEntitlementsEnsureKeep' = 'Identity | IdentityKey, Kind'
+                    'IdLE.Step.RevokeIdentitySessions'      = 'Identity | IdentityKey'
+                    'IdLE.Step.TriggerDirectorySync'        = 'DirectorySync | '
+                }
+
+                $catalog = Resolve-IdleStepMetadataCatalog -Providers $null
+                $actual = @{}
+                foreach ($stepType in @($catalog.Keys | Where-Object { $_ -like 'IdLE.*' })) {
+                    $metadata = $catalog[$stepType]
+                    $keys = (Get-IdleStepWithSchema -Metadata $metadata).Keys
+                    $required = @($keys.PSBase.Keys | Where-Object { $keys[$_]['Required'] -eq $true } | Sort-Object)
+                    $alias = if ($metadata.ContainsKey('Provider')) { $metadata['Provider']['DefaultAlias'] } else { '' }
+                    $actual[$stepType] = '{0} | {1}' -f $alias, ($required -join ', ')
+                }
+
+                @($actual.Keys | Sort-Object) | Should -Be @($expected.Keys | Sort-Object)
+                foreach ($stepType in $expected.Keys) {
+                    $actual[$stepType] | Should -Be $expected[$stepType] -Because "$stepType is a contract"
+                }
+            }
+        }
+    }
+
     Context 'Common keys and provider resolution' {
         It 'rejects common keys for steps without Provider, even with AllowAdditionalKeys' {
             { Invoke-ContractWorkflow -Handler 'Invoke-IdleContractTestHandler' -With "@{ Provider = 'Echo' }" -Metadata @{

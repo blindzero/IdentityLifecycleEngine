@@ -249,36 +249,6 @@ Describe 'Invoke-IdleStepMailboxPermissionsEnsure' {
     }
 
     Context 'Validation' {
-        It 'throws when Permissions is missing' {
-            $step = [pscustomobject]@{
-                Name = 'Missing Permissions'
-                Type = 'IdLE.Step.Mailbox.EnsurePermissions'
-                With = @{
-                    Provider    = 'ExchangeOnline'
-                    IdentityKey = 'shared@contoso.com'
-                }
-            }
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxPermissionsEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw "*WithKeyMissing*With.Permissions*"
-        }
-
-        It 'throws when IdentityKey is missing' {
-            $step = [pscustomobject]@{
-                Name = 'Missing IdentityKey'
-                Type = 'IdLE.Step.Mailbox.EnsurePermissions'
-                With = @{
-                    Provider    = 'ExchangeOnline'
-                    Permissions = @(
-                        @{ AssignedUser = 'user1@contoso.com'; Right = 'FullAccess'; Ensure = 'Present' }
-                    )
-                }
-            }
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxPermissionsEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw "*WithKeyMissing*With.IdentityKey*"
-        }
-
         It 'throws when a Permissions entry is missing AssignedUser' {
             $step = [pscustomobject]@{
                 Name = 'Bad entry'
@@ -345,13 +315,6 @@ Describe 'Invoke-IdleStepMailboxPermissionsEnsure' {
 
             $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxPermissionsEnsure'
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw "*ScriptBlocks are not allowed*"
-        }
-
-        It 'throws when provider is missing' {
-            $script:Context.Providers.Clear()
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxPermissionsEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw -ErrorId *
         }
     }
 }

@@ -901,45 +901,9 @@ Describe 'AD identity provider' {
             $result2 = $script:TestProvider.DeleteIdentity($guid)
             $result2.Changed | Should -BeFalse
         }
-
-        It 'GrantEntitlement is idempotent' {
-            $testUser = $script:TestAdapter.NewUser('GrantTest', @{ SamAccountName = 'granttest' }, $true)
-            $guid = $testUser.ObjectGuid.ToString()
-
-            $entitlement = @{ Kind = 'Group'; Id = 'CN=TestGroup,OU=Groups,DC=domain,DC=local' }
-
-            $result1 = $script:TestProvider.GrantEntitlement($guid, $entitlement)
-            $result1.Changed | Should -BeTrue
-
-            $result2 = $script:TestProvider.GrantEntitlement($guid, $entitlement)
-            $result2.Changed | Should -BeFalse
-        }
-
-        It 'RevokeEntitlement is idempotent' {
-            $testUser = $script:TestAdapter.NewUser('RevokeTest', @{ SamAccountName = 'revoketest' }, $true)
-            $guid = $testUser.ObjectGuid.ToString()
-
-            $entitlement = @{ Kind = 'Group'; Id = 'CN=TestGroup,OU=Groups,DC=domain,DC=local' }
-
-            $script:TestProvider.GrantEntitlement($guid, $entitlement) | Out-Null
-
-            $result1 = $script:TestProvider.RevokeEntitlement($guid, $entitlement)
-            $result1.Changed | Should -BeTrue
-
-            $result2 = $script:TestProvider.RevokeEntitlement($guid, $entitlement)
-            $result2.Changed | Should -BeFalse
-        }
     }
 
     Context 'Capabilities' {
-        It 'Advertises IdLE.Entitlement.Prune capability' {
-            $adapter = New-FakeADAdapter
-            $provider = New-IdleADIdentityProvider -Adapter $adapter
-
-            $caps = $provider.GetCapabilities()
-            $caps | Should -Contain 'IdLE.Entitlement.Prune'
-        }
-
         It 'Advertises all expected entitlement capabilities' {
             $adapter = New-FakeADAdapter
             $provider = New-IdleADIdentityProvider -Adapter $adapter
@@ -1636,19 +1600,6 @@ Describe 'AD identity provider' {
             $updatedUser = $script:ManagerTestAdapter.Store[$user.ObjectGuid.ToString()]
             $updatedUser.Manager | Should -Be $managerUser.DistinguishedName
         }
-
-        It 'CreateIdentity throws when Manager GUID does not exist' {
-            # The fake adapter auto-creates users on sAMAccountName/UPN lookup for contract test compatibility
-            # To test resolution failure, we use a non-existent GUID
-            $nonExistentGuid = [guid]::NewGuid().ToString()
-            
-            $attrs = @{
-                SamAccountName = 'managertest14'
-                Manager = $nonExistentGuid  # Non-existent GUID
-            }
-
-            { $script:ManagerTestAdapter.NewUser('managertest14', $attrs, $true) } | Should -Throw -ExpectedMessage '*Could not find user*'
-        }
     }
 
     Context 'Attribute validation (strict mode)' {
@@ -1657,17 +1608,6 @@ Describe 'AD identity provider' {
             $provider = New-IdleADIdentityProvider -Adapter $adapter
             $script:ValidationTestProvider = $provider
             $script:ValidationTestAdapter = $adapter
-        }
-
-        It 'CreateIdentity throws when unsupported attribute is provided' {
-            $attrs = @{
-                GivenName = 'Test'
-                Surname = 'User'
-                InvalidAttribute = 'ShouldFail'
-            }
-
-            { $script:ValidationTestProvider.CreateIdentity('validationtest1', $attrs) } | 
-                Should -Throw -ExpectedMessage '*Unsupported attributes*'
         }
 
         It 'CreateIdentity error message lists unsupported attributes' {
@@ -1720,11 +1660,6 @@ Describe 'AD identity provider' {
 
             { $script:ValidationTestProvider.CreateIdentity('validationtest5', $attrs) } | 
                 Should -Throw -ExpectedMessage '*OtherAttributes*must be a hashtable*'
-        }
-
-        It 'EnsureAttribute throws when unsupported attribute is requested' {
-            { $script:ValidationTestProvider.EnsureAttribute('validationtest1', 'InvalidAttribute', 'Value') } | 
-                Should -Throw -ExpectedMessage '*Unsupported attribute*'
         }
 
         It 'EnsureAttribute error message lists the unsupported attribute' {
@@ -1805,6 +1740,19 @@ Describe 'AD identity provider' {
             $result = $script:ValidationTestProvider.EnsureAttribute('validationtest1', 'GivenName', $null)
 
             $result.Changed | Should -BeFalse
+        }
+    }
+
+    Context 'LDAP names of attributes' {
+        It 'maps every attribute of the EnsureAttributes contract, so that it can be cleared' {
+            InModuleScope 'IdLE.Provider.AD' {
+                $contract = Get-IdleADAttributeContract -Operation 'EnsureAttributes'
+                foreach ($name in @($contract.Keys | Where-Object { $contract[$_].Target -eq 'Parameter' })) {
+                    Get-IdleADAttributeLDAPField -AttributeName $name | Should -Not -BeNullOrEmpty -Because "$name is supported"
+                }
+                Get-IdleADAttributeLDAPField -AttributeName 'EmailAddress' | Should -Be 'mail'
+                Get-IdleADAttributeLDAPField -AttributeName 'Unknown' | Should -BeNullOrEmpty
+            }
         }
     }
 

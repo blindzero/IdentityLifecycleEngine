@@ -136,43 +136,6 @@ Describe 'Invoke-IdleStepEnsureAttributes (built-in step)' {
     }
 
     Context 'Validation' {
-        It 'throws when With is missing' {
-            $step = [pscustomobject]@{
-                Name = 'Test'
-                Type = 'IdLE.Step.EnsureAttributes'
-            }
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureAttributes'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw '*WithKeyMissing*'
-        }
-
-        It 'throws when With is not a hashtable' {
-            $step = [pscustomobject]@{
-                Name = 'Test'
-                Type = 'IdLE.Step.EnsureAttributes'
-                With = 'not-a-hashtable'
-            }
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureAttributes'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw '*WithKeyTypeMismatch*With must be a Hashtable*'
-        }
-
-        It 'throws when With.IdentityKey is missing' {
-            $step = $script:StepTemplate
-            $step.With.Remove('IdentityKey')
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureAttributes'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw '*WithKeyMissing*With.IdentityKey*'
-        }
-
-        It 'throws when With.Attributes is missing' {
-            $step = $script:StepTemplate
-            $step.With.Remove('Attributes')
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureAttributes'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw '*WithKeyMissing*With.Attributes*'
-        }
-
         It 'throws when With.Attributes is not a hashtable' {
             $step = $script:StepTemplate
             $step.With.Attributes = 'not-a-hashtable'
@@ -187,13 +150,6 @@ Describe 'Invoke-IdleStepEnsureAttributes (built-in step)' {
 
             $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureAttributes'
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw '*requires With.Attributes to contain at least one attribute*'
-        }
-
-        It 'throws when provider is missing' {
-            $script:Context.Providers.Clear()
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureAttributes'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw '*Provider*was not supplied*'
         }
     }
 
@@ -370,31 +326,6 @@ Describe 'Invoke-IdleStepEnsureAttributes (built-in step)' {
             $result.PSObject.Properties.Name | Should -Contain 'Error'
             $result.PSObject.Properties.Name | Should -Contain 'Data'
             $result.Error | Should -BeNullOrEmpty
-        }
-    }
-
-    Context 'Default provider alias' {
-        It 'uses "Identity" as default provider when not specified' {
-            $step = $script:StepTemplate
-            $step.With.Remove('Provider')
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureAttributes'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
-            $script:FakeProviderLegacy.CallLog.Count | Should -BeGreaterThan 0
-        }
-
-        It 'supports custom provider alias' {
-            $script:Context.Providers['CustomAD'] = $script:FakeProviderLegacy
-            $step = $script:StepTemplate
-            $step.With.Provider = 'CustomAD'
-
-            $handler = 'IdLE.Steps.Common\Invoke-IdleStepEnsureAttributes'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
-            $script:FakeProviderLegacy.CallLog.Count | Should -BeGreaterThan 0
         }
     }
 }

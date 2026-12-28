@@ -123,28 +123,5 @@ Describe 'Invoke-IdleStepMailboxTypeEnsure' {
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } |
                 Should -Throw "*WithValueNotAllowed*"
         }
-
-        It 'throws when provider is missing' {
-            $script:Context.Providers.Clear()
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxTypeEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw -ErrorId *
-        }
-
-        It 'throws when IdentityKey is missing' {
-            $step = $script:StepTemplate
-            $step.With.Remove('IdentityKey')
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxTypeEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw "*WithKeyMissing*With.IdentityKey*"
-        }
-
-        It 'throws when MailboxType is missing' {
-            $step = $script:StepTemplate
-            $step.With.Remove('MailboxType')
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxTypeEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw "*WithKeyMissing*With.MailboxType*"
-        }
     }
 }

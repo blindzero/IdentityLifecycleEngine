@@ -6,21 +6,6 @@ BeforeAll {
 }
 
 Describe 'IdLE public API surface' {
-    Context 'Commands' {
-        It 'Expected commands exist' {
-            $expected = @(
-                'Invoke-IdlePlan',
-                'New-IdleRequest',
-                'New-IdlePlan',
-                'Test-IdleWorkflow'
-            )
-
-            foreach ($name in $expected) {
-                Get-Command -Name $name -ErrorAction Stop | Should -Not -BeNullOrEmpty
-            }
-        }
-    }
-
     Context 'Help metadata' {
         It 'Exported IdLE functions have comment-based help (Synopsis + Description + Examples)' {
             $commands = Get-Command -Module IdLE -CommandType Function

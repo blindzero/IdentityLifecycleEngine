@@ -170,4 +170,38 @@ Describe 'Workflow schema validation - ContextResolvers' {
             @($errors).Count | Should -Be 0
         }
     }
+
+    Context 'Error collection' {
+        It 'reports all structural errors of a workflow at once' {
+            InModuleScope 'IdLE.Core' {
+                $workflow = @{
+                    Name             = ''
+                    LifecycleEvent   = ''
+                    Steps            = @(
+                        'no hashtable'
+                        @{ Name = ''; Type = 'T'; With = 'x'; Condition = 'x'; RetryProfile = ' ' }
+                        @{ Name = 'A'; Type = 'T'; RetryProfile = 'a b'; Precondition = 'x'; PreconditionEvent = 'x' }
+                        @{ Name = 'A'; Type = 'T'; PreconditionEvent = @{ Type = 'IdLE.X'; Level = 'Loud'; Data = 'x' } }
+                    )
+                    ContextResolvers = @{ Capability = 'x' }
+                }
+
+                $errors = @(Test-IdleWorkflowSchema -Workflow $workflow) -join "`n"
+
+                foreach ($expected in @(
+                        "root key 'Name'", "root key 'LifecycleEvent'", 'Steps`[0`]*must be a hashtable', '.Name', '.With', '.Condition'
+                        'must not be an empty string', 'Must match pattern', '.Precondition', '.PreconditionEvent', 'uses the reserved prefix'
+                        'PreconditionEvent.Level', 'PreconditionEvent.Message', 'PreconditionEvent.Data', "'ContextResolvers' must be an array"
+                    )) {
+                    $errors | Should -BeLike "*$expected*"
+                }
+            }
+        }
+
+        It 'reports missing Steps' {
+            InModuleScope 'IdLE.Core' {
+                @(Test-IdleWorkflowSchema -Workflow @{ Name = 'x'; LifecycleEvent = 'Joiner' }) -join ' ' | Should -BeLike "*Missing required root key 'Steps'*"
+            }
+        }
+    }
 }
