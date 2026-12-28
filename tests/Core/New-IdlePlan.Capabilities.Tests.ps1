@@ -42,7 +42,7 @@ Describe 'New-IdlePlan - required provider capabilities' {
             } -Force
 
             $providers = @{
-                IdentityProvider = $provider
+                Identity = $provider
             }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
@@ -63,7 +63,7 @@ Describe 'New-IdlePlan - required provider capabilities' {
             } -Force
 
             $providers = @{
-                IdentityProvider = $provider
+                Identity = $provider
             }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
@@ -92,7 +92,7 @@ Describe 'New-IdlePlan - required provider capabilities' {
                 return @('IdLE.Entitlement.List', 'IdLE.Entitlement.Grant', 'IdLE.Entitlement.Revoke')
             } -Force
 
-            $providers = @{ Entitlement = $provider }
+            $providers = @{ Identity = $provider }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
 
@@ -122,6 +122,53 @@ Describe 'New-IdlePlan - required provider capabilities' {
         }
     }
 
+    Context 'Provider of a step' {
+        BeforeAll {
+            function New-CapabilityTestProvider {
+                param([string[]] $Capability)
+
+                [pscustomobject]@{ Capability = $Capability } |
+                    Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value { $this.Capability } -PassThru
+            }
+
+            function Get-PlanError {
+                param([string] $Step, [hashtable] $Providers)
+
+                $path = Join-Path -Path $TestDrive -ChildPath 'workflow.psd1'
+                Set-Content -Path $path -Value "@{ Name = 'Test'; LifecycleEvent = 'Joiner'; Steps = @( $Step ) }"
+                try { $null = New-IdlePlan -WorkflowPath $path -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers $Providers }
+                catch { return $_.Exception.Message }
+                return $null
+            }
+
+            $script:Disable = "@{ Name = 'Disable'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'u1'; Provider = '{0}' } }"
+            $script:Full = New-CapabilityTestProvider -Capability 'IdLE.Identity.Disable'
+            $script:Empty = New-CapabilityTestProvider -Capability 'IdLE.Identity.Read'
+        }
+
+        It 'reports an alias that was not supplied, although another provider has the capability' {
+            $message = Get-PlanError -Step $script:Disable.Replace('{0}', 'Direktory') -Providers @{ Directory = $script:Full }
+
+            $message | Should -BeLike "*'Disable'*'Direktory' was not supplied*Supplied providers: Directory*"
+        }
+
+        It 'reports a provider without the capability, although another provider has it' {
+            $message = Get-PlanError -Step $script:Disable.Replace('{0}', 'B') -Providers @{ A = $script:Full; B = $script:Empty }
+
+            $message | Should -BeLike "*provider 'B' does not support IdLE.Identity.Disable*"
+        }
+
+        It 'accepts the alias in a different case' {
+            Get-PlanError -Step $script:Disable.Replace('{0}', 'directory') -Providers @{ Directory = $script:Full } | Should -BeNullOrEmpty
+        }
+
+        It 'does not check a step that is not applicable' {
+            $step = $script:Disable.Replace('{0}', 'Missing').Replace("Name = 'Disable';", "Name = 'Disable'; Condition = @{ Exists = 'Request.Context.Nothing' };")
+
+            Get-PlanError -Step $step -Providers @{ Directory = $script:Full } | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'Metadata validation' {
         It 'rejects host metadata for a first-party step type (ReservedNamespace)' {
             $wfPath = Join-Path -Path $script:FixturesPath -ChildPath 'joiner-override.psd1'
@@ -134,7 +181,7 @@ Describe 'New-IdlePlan - required provider capabilities' {
             } -Force
 
             $providers = @{
-                IdentityProvider = $provider
+                Identity = $provider
                 StepMetadata     = @{
                     'IdLE.Step.DisableIdentity' = @{
                         RequiredCapabilities = @('Custom.IdLE.Capability.Override')

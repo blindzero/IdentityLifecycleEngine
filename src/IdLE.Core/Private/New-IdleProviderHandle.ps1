@@ -65,12 +65,10 @@ function New-IdleProviderHandle {
         )
     }
 
-    # Providers that expose an EventSink property emit diagnostics events through the run's event sink
-    # (e.g. IdLE.Provider.ExchangeOnline.*). Steps no longer see the raw provider, so the engine wires it.
+    # Providers that expose an EventSink property emit events through the run's event sink. Steps do not see the raw
+    # provider, so the engine sets it, but only during a call: the host can use the same provider after the run.
     # Indexer lookups: member enumeration (.Properties.Name) fails under StrictMode for objects without properties.
-    if ($null -ne $provider.PSObject.Properties['EventSink'] -and $null -ne $Context.PSObject.Properties['EventSink']) {
-        $provider.EventSink = $Context.EventSink
-    }
+    $usesEventSink = $null -ne $provider.PSObject.Properties['EventSink'] -and $null -ne $Context.PSObject.Properties['EventSink']
 
     # Capture command references once: script methods created with GetNewClosure() cannot resolve
     # private module functions by name.
@@ -152,6 +150,12 @@ function New-IdleProviderHandle {
             }
         }
 
+        $previousEventSink = $null
+        if ($usesEventSink) {
+            $previousEventSink = $provider.EventSink
+            $provider.EventSink = $Context.EventSink
+        }
+
         try {
             return $method.Invoke($callArguments)
         }
@@ -160,6 +164,9 @@ function New-IdleProviderHandle {
             # so callers see one level of wrapping, as with direct provider calls.
             if ($null -ne $_.Exception.InnerException) { throw $_.Exception.InnerException }
             throw
+        }
+        finally {
+            if ($usesEventSink) { $provider.EventSink = $previousEventSink }
         }
     }.GetNewClosure()
 

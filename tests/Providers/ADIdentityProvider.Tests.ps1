@@ -2125,6 +2125,46 @@ Describe 'AD identity provider' {
         }
     }
 
+    Context 'Events in a run' {
+        It 'writes the documented events when a plan creates and changes a user' {
+            $workflow = Join-Path -Path $TestDrive -ChildPath 'events.psd1'
+            Set-Content -Path $workflow -Value @'
+@{
+    Name = 'Events'; LifecycleEvent = 'Joiner'
+    Steps = @(
+        @{ Name = 'Create'; Type = 'IdLE.Step.CreateIdentity'; With = @{ IdentityKey = 'eventuser'; Attributes = @{ SamAccountName = 'eventuser'; AccountPasswordAsPlainText = 'Secret-1!' } } }
+        @{ Name = 'Change'; Type = 'IdLE.Step.EnsureAttributes'; With = @{ IdentityKey = 'eventuser'; Attributes = @{ Department = 'IT'; Manager = 'boss'; OtherAttributes = @{ info = 'Secret-2!' } } } }
+    )
+}
+'@
+            # The fake adapter creates every user that is looked up. Here, the user must not exist before the first step.
+            $adapter = New-FakeADAdapter
+            $null = $adapter.GetUserBySam('boss')
+            $adapter | Add-Member -MemberType ScriptMethod -Name GetUserBySam -Force -Value {
+                param($SamAccountName)
+                $this.Store.Values | Where-Object { $_.sAMAccountName -eq $SamAccountName } | Select-Object -First 1
+            }
+            $providers = @{
+                Identity          = New-IdleADIdentityProvider -Adapter $adapter
+                # A session without a credential keeps the fake adapter.
+                AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession 'no-credential' -AuthSessionType OAuth
+            }
+            $plan = New-IdlePlan -WorkflowPath $workflow -Request (New-IdleRequest -LifecycleEvent Joiner) -Providers $providers
+
+            $result = Invoke-IdlePlan -Plan $plan
+
+            @($result.Steps | ForEach-Object { $_.Error } | Where-Object { $_ }) | Should -BeNullOrEmpty
+            $requested = @($result.Events | Where-Object { $_.Type -eq 'IdLE.Provider.AD.AttributesRequested' })
+            $changed = @($result.Events | Where-Object { $_.Type -eq 'IdLE.Provider.AD.AttributeChanged' })
+            $requested.Count | Should -Be 1
+            @($changed.Data.AttributeName | Sort-Object) | Should -Be @('Department', 'info', 'Manager')
+            ($changed.Data | Where-Object { $_.AttributeName -eq 'Department' }).NewValue | Should -Be 'IT'
+            ($changed.Data | Where-Object { $_.AttributeName -eq 'Manager' }).NewValue | Should -Be 'CN=boss,OU=Users,DC=domain,DC=local'
+            $result.Events | ConvertTo-Json -Depth 10 | Should -Not -Match 'Secret-'
+            $providers.Identity.EventSink | Should -BeNullOrEmpty -Because 'the host can use the provider after the run'
+        }
+    }
+
     Context 'PruneEntitlementsEnsureKeep step integration with AD provider' {
         BeforeAll {
             # Engine-like step invocation (Invoke-IdleTestStepHandler, New-IdleTestEventSink).

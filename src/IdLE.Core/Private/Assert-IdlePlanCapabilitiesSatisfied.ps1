@@ -10,6 +10,9 @@ function Assert-IdlePlanCapabilitiesSatisfied {
     If one or more capabilities are missing, an ArgumentException is thrown with a
     deterministic error message listing missing capabilities and affected steps.
 
+    A step uses one provider (With.Provider, set by the planner). This provider must exist in the Providers map and
+    advertise the capabilities of the step. It is not enough that another provider advertises them.
+
     Advertised provider capabilities are validated on every planning run (namespace rules), even if no
     step requires a capability.
     #>
@@ -67,6 +70,7 @@ function Assert-IdlePlanCapabilitiesSatisfied {
 
     $missing = @($missing | Sort-Object -Unique)
     if (@($missing).Count -eq 0) {
+        Assert-IdleStepProviderSatisfied -Steps $Steps -Providers $Providers
         return
     }
 

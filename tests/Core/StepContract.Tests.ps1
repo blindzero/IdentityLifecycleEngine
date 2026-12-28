@@ -454,13 +454,24 @@ Describe 'Step contract' {
             }
         }
 
-        It 'wires the run event sink into providers that expose EventSink' {
-            InModuleScope 'IdLE.Core' -Parameters @{ Context = $script:Context } {
-                param($Context)
-                $null = New-IdleProviderHandle -Context $Context -Alias 'Echo'
+        It 'gives the run event sink to the provider only during a call, also if the call fails' {
+            $script:EchoProvider.EventSink = 'host sink'
+            $script:EchoProvider | Add-Member -MemberType ScriptMethod -Name ReadSink -Value {
+                param($Fail)
+                $this.Sessions.Add($this.EventSink)
+                if ($Fail) { throw 'failed' }
             }
 
-            $script:EchoProvider.EventSink | Should -Be $script:Context.EventSink
+            InModuleScope 'IdLE.Core' -Parameters @{ Context = $script:Context } {
+                param($Context)
+                $handle = New-IdleProviderHandle -Context $Context -Alias 'Echo'
+                $handle.Invoke('ReadSink', @($false))
+                { $handle.Invoke('ReadSink', @($true)) } | Should -Throw '*failed*'
+            }
+
+            $script:EchoProvider.Sessions.Count | Should -Be 2
+            $script:EchoProvider.Sessions | ForEach-Object { $_ | Should -Be $script:Context.EventSink }
+            $script:EchoProvider.EventSink | Should -Be 'host sink'
         }
 
         It 'throws ProviderNotSupplied for unknown aliases' {
