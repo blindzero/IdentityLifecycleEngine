@@ -16,29 +16,30 @@ Workflows that run out-of-the-box with `IdLE.Provider.Mock`. These are fully fun
 - `joiner-minimal-ensureattributes.psd1` — demonstrates EnsureAttributes step with multiple attributes
 - `joiner-ensureentitlement.psd1` — demonstrates EnsureEntitlement step for group assignment
 - `joiner-with-condition.psd1` — demonstrates conditional step execution
+- `joiner-with-context-resolvers.psd1` — reads provider data at planning time and uses it in conditions
 - `joiner-with-onfailure.psd1` — demonstrates OnFailureSteps for cleanup and notifications
-
-### Live
-Example workflows that require real providers and external systems (Active Directory, Entra ID, Entra Connect). These are intended as templates for production scenarios but cannot run without the necessary infrastructure.
-
-**Prerequisites:**
-- Real AD/Entra ID environment
-- The providers (`IdLE.Provider.AD`, `IdLE.Provider.EntraID`, `IdLE.Provider.DirectorySync.EntraConnect`) are part of the `IdLE` package; their external modules (e.g. `ActiveDirectory`, `ADSync`) must be installed
-- Appropriate authentication/credentials
-
-**Workflows:**
-- `ad-joiner-complete.psd1` — complete Active Directory joiner workflow
-- `ad-mover-department-change.psd1` — Active Directory department change workflow
-- `ad-leaver-offboarding.psd1` — Active Directory leaver offboarding workflow
-- `entraid-joiner-complete.psd1` — complete Entra ID joiner workflow
-- `entraid-mover-department-change.psd1` — Entra ID department change workflow
-- `entraid-leaver-offboarding.psd1` — Entra ID leaver offboarding workflow
-- `joiner-with-entraid-sync.psd1` — demonstrates cross-system workflow with AD and Entra ID sync
+- `joiner-with-retry-profiles.psd1` — demonstrates different retry profiles per step
 
 ### Templates
-Generic starting points for building custom workflows. These are structurally valid but not executed in CI.
+Starting points for production workflows with real systems (Active Directory, Entra ID, Exchange Online, Entra Connect).
+CI validates every template and builds a plan with stub providers. CI does not execute them.
 
-(Currently empty - reserved for future templates)
+**Prerequisites:**
+- A test environment for the target systems, with matching accounts and permissions
+- The providers are part of the `IdLE` package. Their external modules (for example `ActiveDirectory`,
+  `ExchangeOnlineManagement`) must be installed
+- A host script that creates the providers and the request. See [Providers](../docs/use/providers.md)
+
+**Workflows:**
+- `ad-joiner.psd1` — Active Directory joiner with optional mover steps
+- `ad-leaver.psd1` — Active Directory leaver with optional group cleanup and OU move
+- `ad-joiner-entraconnect-entraid.psd1` — AD joiner, Entra Connect sync and Entra ID group assignment
+- `directorysync-entraconnect-trigger-sync.psd1` — triggers an Entra Connect sync cycle
+- `entraid-joiner.psd1` — Entra ID joiner with optional mover steps
+- `entraid-leaver.psd1` — Entra ID leaver with optional cleanup
+- `entraid-exo-leaver.psd1` — Entra ID and Exchange Online leaver
+- `exo-joiner.psd1` — Exchange Online mailbox settings for joiners
+- `exo-leaver.psd1` — Exchange Online mailbox offboarding with manager contact
 
 ## Run the demo
 
@@ -56,8 +57,8 @@ By default, the demo runs **Mock** workflows only (deterministic, no external de
 # List Mock workflows (default)
 .\examples\Invoke-IdleDemo.ps1 -List
 
-# List Live workflows
-.\examples\Invoke-IdleDemo.ps1 -List -Category Live
+# List templates
+.\examples\Invoke-IdleDemo.ps1 -List -Category Templates
 
 # List all workflows
 .\examples\Invoke-IdleDemo.ps1 -List -Category All
@@ -71,12 +72,10 @@ By default, the demo runs **Mock** workflows only (deterministic, no external de
 
 # Run all Mock workflows (default category)
 .\examples\Invoke-IdleDemo.ps1 -All
-
-# Run all workflows in a specific category
-.\examples\Invoke-IdleDemo.ps1 -All -Category Live
 ```
 
-**Note:** The demo script defaults to Mock workflows which work out-of-the-box. Live workflows can be executed via the demo script, but will fail if the required providers and infrastructure are not available. To run Live workflows, you must modify the demo script to provide the necessary real providers (see lines 246-248 in `Invoke-IdleDemo.ps1`).
+**Note:** The demo script runs all workflows with the mock provider and without request values. This works for Mock
+workflows only. Templates need real providers and a matching request, so use the demo script only to list them.
 
 ### Interactive selection
 
@@ -88,8 +87,19 @@ The demo:
 
 - validates the workflow using `Test-IdleWorkflow`
 - builds a plan from the workflow (`.psd1`) using `New-IdlePlan`
-- executes the plan using `Invoke-IdlePlan` with mock or real providers
+- executes the plan using `Invoke-IdlePlan` with the mock provider
 - prints step results and buffered events
+
+## Host example: leaver with manager contact
+
+`Invoke-LeaverWithManagerOOF.ps1` shows how a host reads the manager of a leaver from Active Directory or Entra ID, adds
+the data to the request and builds a plan for `exo-leaver.psd1`. It uses a stub instead of the Exchange Online provider
+and stops after planning, so it does not change a mailbox. The manager lookup needs access to the selected directory.
+
+```powershell
+.\examples\Invoke-LeaverWithManagerOOF.ps1 -UserPrincipalName user@contoso.com
+.\examples\Invoke-LeaverWithManagerOOF.ps1 -UserPrincipalName user@contoso.com -DirectorySource EntraID
+```
 
 ## Workflow structure
 
@@ -109,7 +119,7 @@ Workflows are **data-only** PSD1 files. A minimal workflow looks like:
 }
 ```
 
-For details, see `docs/usage/workflows.md`.
+For details, see [Workflows](../docs/use/workflows.md).
 
 ## Events
 
@@ -129,11 +139,15 @@ Hosts can optionally stream events live by providing `-EventSink` as an object i
 | joiner-minimal-ensureattributes.psd1 | Mock | ✅ Yes | Identity (Mock) | None |
 | joiner-ensureentitlement.psd1 | Mock | ✅ Yes | Identity (Mock) | None |
 | joiner-with-condition.psd1 | Mock | ✅ Yes | Identity (Mock) | None |
+| joiner-with-context-resolvers.psd1 | Mock | ✅ Yes | Identity (Mock) | None |
 | joiner-with-onfailure.psd1 | Mock | ✅ Yes | Identity (Mock) | None |
-| ad-joiner-complete.psd1 | Live | ❌ No | Identity (AD) | Active Directory, credentials |
-| ad-mover-department-change.psd1 | Live | ❌ No | Identity (AD) | Active Directory, credentials |
-| ad-leaver-offboarding.psd1 | Live | ❌ No | Identity (AD) | Active Directory, credentials |
-| entraid-joiner-complete.psd1 | Live | ❌ No | Identity (Entra ID) | Entra ID, credentials |
-| entraid-mover-department-change.psd1 | Live | ❌ No | Identity (Entra ID) | Entra ID, credentials |
-| entraid-leaver-offboarding.psd1 | Live | ❌ No | Identity (Entra ID) | Entra ID, credentials |
-| joiner-with-entraid-sync.psd1 | Live | ❌ No | Identity (AD), Cloud (Entra ID), DirectorySync | AD, Entra ID, Entra Connect, credentials |
+| joiner-with-retry-profiles.psd1 | Mock | ✅ Yes | Identity (Mock) | None |
+| ad-joiner.psd1 | Templates | ❌ No | Identity (AD) | Active Directory, credentials |
+| ad-leaver.psd1 | Templates | ❌ No | Identity (AD) | Active Directory, credentials |
+| ad-joiner-entraconnect-entraid.psd1 | Templates | ❌ No | Directory (AD), DirectorySync, Identity (Entra ID) | AD, Entra Connect, Entra ID, credentials |
+| directorysync-entraconnect-trigger-sync.psd1 | Templates | ❌ No | DirectorySync | Entra Connect, credentials |
+| entraid-joiner.psd1 | Templates | ❌ No | Identity (Entra ID) | Entra ID, credentials |
+| entraid-leaver.psd1 | Templates | ❌ No | Identity (Entra ID) | Entra ID, credentials |
+| entraid-exo-leaver.psd1 | Templates | ❌ No | Identity (Entra ID), ExchangeOnline | Entra ID, Exchange Online, credentials |
+| exo-joiner.psd1 | Templates | ❌ No | ExchangeOnline | Exchange Online, credentials |
+| exo-leaver.psd1 | Templates | ❌ No | ExchangeOnline | Exchange Online, credentials |

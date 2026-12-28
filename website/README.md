@@ -43,4 +43,23 @@ npm run build
 
 ## Deployment
 
-TBD
+The website is hosted on GitHub Pages: <https://blindzero.github.io/IdentityLifecycleEngine/>.
+`idle-engine.io` redirects to this address.
+
+| Workflow | When | What |
+| --- | --- | --- |
+| `.github/workflows/ci.yml` | pull requests that change `docs/`, `website/`, `tools/` or the workflow templates | docs audit and build, no deployment |
+| `.github/workflows/pages.yml` | the same changes on `main` | docs audit, build and deployment to the `github-pages` environment |
+
+Both workflows call `.github/workflows/docs-build.yml`. There is no manual deployment step: merge to `main` and wait for
+the workflow **Website (Docs) - Build & Deploy**.
+
+The build fails on broken links and images. Run the same steps locally before you open a pull request:
+
+```powershell
+pwsh -NoProfile -File ./tools/Test-DocsConsistency.ps1 -DocsPath ./docs -WebsitePath ./website
+cd website
+npm ci
+npm run sync-assets
+npm run build
+```

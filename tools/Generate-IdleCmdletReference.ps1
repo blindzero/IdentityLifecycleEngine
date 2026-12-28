@@ -163,6 +163,9 @@ function ConvertTo-IdleMdxSafeMarkdown {
     # Normalize newlines first (helps with stable diffs).
     $text = $Markdown -replace "`r`n", "`n" -replace "`r", "`n"
 
+    # PowerShell 7.4+ adds the common parameter ProgressAction, which this platyPS version does not know.
+    $text = $text -replace '\{\{\s*Fill ProgressAction Description\s*\}\}', 'Common parameter (PowerShell 7.4 and later). Controls how PowerShell responds to progress updates of this command.'
+
     # platyPS placeholders: `{{ Fill ... }}` or {{ Fill ... }}.
     # These can trigger MDX parser warnings. Replace with a stable TODO marker.
     $text = $text -replace '`\{\{\s*Fill\s+([^}]+?)\s*\}\}`', '`TODO: $1`'

@@ -4,13 +4,30 @@ Host example showing request enrichment with manager data for OOF templates.
 
 .DESCRIPTION
 This script demonstrates how to enrich a lifecycle request with manager information
-from Active Directory or Entra ID before executing a leaver workflow that uses
+from Active Directory or Entra ID before planning a leaver workflow that uses
 template variables in Out of Office messages.
+
+The script stops after planning. It uses a stub instead of the Exchange Online provider, so it never changes a mailbox.
 
 Key concepts:
 - Manager lookup is performed HOST-SIDE, not inside workflow steps
 - Request enrichment happens before calling New-IdlePlan
 - Templates like {{Request.Intent.Manager.DisplayName}} are resolved during planning
+
+.PARAMETER UserPrincipalName
+User principal name of the leaver.
+
+.PARAMETER DirectorySource
+Directory for the manager lookup: AD or EntraID.
+
+.PARAMETER WorkflowPath
+Path to the leaver workflow. Defaults to workflows/templates/exo-leaver.psd1.
+
+.EXAMPLE
+./examples/Invoke-LeaverWithManagerOOF.ps1 -UserPrincipalName user@contoso.com
+
+.OUTPUTS
+IdLE.Plan
 
 .NOTES
 This is an example only. Adapt authentication, provider setup, and directory queries
@@ -39,7 +56,7 @@ $ErrorActionPreference = 'Stop'
 
 # Resolve paths relative to script location for portability
 if ([string]::IsNullOrWhiteSpace($WorkflowPath)) {
-    $WorkflowPath = Join-Path $PSScriptRoot 'workflows' 'templates' 'exo-leaver-mailbox-offboarding.psd1'
+    $WorkflowPath = Join-Path $PSScriptRoot 'workflows' 'templates' 'exo-leaver.psd1'
     $WorkflowPath = (Resolve-Path -LiteralPath $WorkflowPath -ErrorAction Stop).Path
 }
 
@@ -117,6 +134,10 @@ Write-Host "==> Building lifecycle request..." -ForegroundColor Cyan
 
 $enrichedIntent = @{
     UserPrincipalName = $UserPrincipalName
+    ServiceDesk       = @{
+        DisplayName = 'Service Desk'
+        Mail        = 'servicedesk@contoso.com'
+    }
 }
 
 if ($managerInfo) {
@@ -133,7 +154,7 @@ else {
 
 $request = New-IdleRequest `
     -LifecycleEvent 'Leaver' `
-    -Actor $env:USERNAME `
+    -Actor ([System.Environment]::UserName) `
     -Intent $enrichedIntent
 
 Write-Host "  Request CorrelationId: $($request.CorrelationId)" -ForegroundColor Gray
@@ -141,21 +162,19 @@ Write-Host "  Request CorrelationId: $($request.CorrelationId)" -ForegroundColor
 # 3. Set up providers
 Write-Host "==> Setting up providers..." -ForegroundColor Cyan
 
-# For this example, we'll use mock providers (replace with real providers in production)
-
-$exoProvider = New-IdleMockProvider -Name 'ExchangeOnline' -Capabilities @(
-    'IdLE.Mailbox.Info.Read'
-    'IdLE.Mailbox.Type.Ensure'
-    'IdLE.Mailbox.OutOfOffice.Ensure'
-)
-
-$authSessionBroker = New-IdleAuthSession `
-    -AuthSessionType 'OAuth' `
-    -DefaultAuthSession ([pscustomobject]@{ Token = 'mock-token' })
+# Planning only reads the capabilities of a provider, so a small stub is enough here.
+# In production, use New-IdleExchangeOnlineProvider and add an AuthSessionBroker.
+$exoProvider = [pscustomobject]@{}
+$exoProvider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value {
+    return @(
+        'IdLE.Mailbox.Info.Read'
+        'IdLE.Mailbox.Type.Ensure'
+        'IdLE.Mailbox.OutOfOffice.Ensure'
+    )
+}
 
 $providers = @{
-    ExchangeOnline    = $exoProvider
-    AuthSessionBroker = $authSessionBroker
+    ExchangeOnline = $exoProvider
 }
 
 # 4. Build plan (templates are resolved here)
@@ -179,26 +198,7 @@ if ($oofStep) {
     Write-Host "    $($oofStep.With.Config.ExternalMessage)" -ForegroundColor Gray
 }
 
-# 5. Execute plan
 Write-Host ""
-Write-Host "==> Executing plan..." -ForegroundColor Cyan
+Write-Host "==> Done. The plan was not executed (the provider is a stub)." -ForegroundColor Cyan
 
-$result = Invoke-IdlePlan `
-    -Plan $plan `
-    -Providers $providers
-
-Write-Host "  Status: $($result.Status)" -ForegroundColor $(if ($result.Status -eq 'Completed') { 'Green' } else { 'Red' })
-Write-Host "  Steps executed: $($result.Steps.Count)"
-
-foreach ($step in $result.Steps) {
-    $statusColor = switch ($step.Status) {
-        'Completed' { 'Green' }
-        'Skipped'   { 'Yellow' }
-        default     { 'Red' }
-    }
-    Write-Host "    - $($step.Name): $($step.Status)" -ForegroundColor $statusColor
-}
-
-Write-Host ""
-Write-Host "==> Done." -ForegroundColor Cyan
-
+$plan

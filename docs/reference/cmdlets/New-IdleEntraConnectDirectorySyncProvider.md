@@ -46,7 +46,7 @@ $result = $provider.StartSyncCycle('Delta', 'ad-sync1.corp.local', $credential)
 ## PARAMETERS
 
 ### -ProgressAction
-TODO: ProgressAction Description
+Common parameter (PowerShell 7.4 and later). Controls how PowerShell responds to progress updates of this command.
 
 ```yaml
 Type: ActionPreference
