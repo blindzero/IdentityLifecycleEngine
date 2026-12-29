@@ -677,7 +677,8 @@ function New-IdleADIdentityProvider {
 
         $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
 
-        $currentOu = $user.DistinguishedName -replace '^CN=[^,]+,', ''
+        # A name can contain escaped characters, for example CN=Power\, Max. The first comma without a backslash ends it.
+        $currentOu = $user.DistinguishedName -replace '^CN=(?:\\.|[^,\\])+,', ''
 
         $changed = $false
         if ($currentOu -ne $TargetContainer) {
