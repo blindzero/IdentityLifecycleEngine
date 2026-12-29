@@ -100,12 +100,13 @@ The sections between `Summary` and `Example` depend on the subject. Provider pag
 ## Terms
 
 <!-- vale IdLE.Terms = NO -->
+<!-- vale IdLE.Names = NO -->
 
 | Use | For | Do not use |
 | --- | --- | --- |
 | planning, during planning | The phase in which `New-IdlePlan` builds the plan | plan time, planning time, plan build |
 | execution, during execution | The phase in which `Invoke-IdlePlan` runs the steps | run time, runtime, execution time, invoke time |
-| request | The object from `New-IdleRequest` | lifecycle request |
+| request, lifecycle request | The object from `New-IdleRequest` | LifecycleRequest |
 | step type | The value of `Type`, for example `IdLE.Step.EmitEvent` | StepType |
 | provider alias | The key of a provider in the map for `-Providers` | provider name |
 | target system | The system that a provider changes | endpoint, external system |
@@ -114,6 +115,10 @@ The sections between `Summary` and `Example` depend on the subject. Provider pag
 | PowerShell 7 | The required version, with a minor version only if it matters | PowerShell Core, PowerShell 7.x |
 
 <!-- vale IdLE.Terms = YES -->
+<!-- vale IdLE.Names = YES -->
+
+The last column applies only to the meaning in the column "For". Some of its words are correct in another meaning. A host
+has a runtime, an API has an endpoint, and an HR system is an external system.
 
 Names of commands, parameters, files and URLs stay as they are.
 
@@ -143,13 +148,16 @@ duplicated. The rules are in `tools/vale/styles/IdLE/`.
 
 | Rule | Finds |
 | --- | --- |
-| `Terms` | Words from the column "Do not use" |
+| `Terms` | Words from the column "Do not use" that are wrong in every context |
+| `Names` | Names from the code that are not marked as code, for example `StepType`, and wrong spelling of IdLE |
 | `Filler` | Filler words and announcements |
 | `SentenceLength` | Sentences with more than 25 words |
 | `Sections` | An unknown `doc_type`, missing fixed sections or a wrong order |
 
-All findings are warnings. CI checks the changed pages in `docs/` and shows the findings as annotations.
-To check locally, [install Vale](https://vale.sh/docs/install) and run:
+All findings are warnings. CI shows them as annotations, but only for the lines in `docs/` that a pull request changes.
+Findings of the rule `Sections` are always shown for a changed page.
+
+To check complete pages locally, [install Vale](https://vale.sh/docs/install) and run:
 
 ```powershell
 vale docs README.md examples/README.md
