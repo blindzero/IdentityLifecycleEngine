@@ -77,7 +77,7 @@ Plan export is useful when you want to:
 - keep a record for audits
 
 An exported plan **cannot be executed**. A separate run builds a new plan, and you compare its export with the
-reviewed one. See [Plan Export](../plan-export.md#review-gate).
+reviewed one. See [Run only an approved plan](../how-to/run-only-an-approved-plan.md).
 
 ---
 
