@@ -27,7 +27,7 @@ The page of each step type in the [step reference](./steps.md) lists the capabil
 | `IdLE.Entitlement.List` | Read the entitlements of an account, for example groups |
 | `IdLE.Entitlement.Grant` | Add an entitlement |
 | `IdLE.Entitlement.Revoke` | Remove an entitlement |
-| `IdLE.Entitlement.Prune` | Remove all entitlements of a kind except a list. The provider must also have `List` and `Revoke`. It is separate, because it removes many entitlements at once. |
+| `IdLE.Entitlement.Prune` | Remove all entitlements of a kind except a list. The provider must also have `List` and `Revoke`. |
 | `IdLE.Mailbox.Info.Read` | Read the settings of a mailbox, not its messages |
 | `IdLE.Mailbox.Type.Ensure` | Convert a mailbox, for example to a shared mailbox |
 | `IdLE.Mailbox.OutOfOffice.Ensure` | Set the automatic reply |
@@ -48,8 +48,8 @@ The page of each step type in the [step reference](./steps.md) lists the capabil
 | `<Owner>.IdLE.<Domain>.<Verb>` | Your own capabilities | `Contoso.IdLE.Hr.Manager.Read` |
 
 - Each part starts with an upper-case letter and contains only letters and digits. The last part is a verb if possible.
-- The name says what is possible, not which provider does it.
-- Do not rename a capability. Workflows and modules of other people can depend on it.
+- A name contains no provider.
+- A name is a stable contract: a change of it is a breaking change.
 
 ## Errors
 
