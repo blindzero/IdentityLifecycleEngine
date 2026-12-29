@@ -28,6 +28,9 @@ BeforeDiscovery {
         }
     }
     $planned = @($examples | Where-Object { $_.Kind -ne 'Other' })
+
+    $providerPages = @(Get-ChildItem -Path (Join-Path -Path $repoRoot -ChildPath 'docs/reference/providers') -Filter 'provider-*.md' -File |
+            ForEach-Object { @{ Name = $_.BaseName; Path = $_.FullName } })
 }
 
 BeforeAll {
@@ -98,5 +101,45 @@ Describe 'Examples in the documentation' {
         $plan = New-IdlePlan -WorkflowPath $path -Request (New-ExampleRequest -Code $Code -LifecycleEvent $lifecycleEvent) -Providers $script:Providers
 
         $plan.Steps | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'Provider pages' {
+    BeforeAll {
+        # The prerequisites of the providers, for example the module ActiveDirectory, are not installed here.
+        $script:ProviderByPage = @{
+            'provider-ad'                         = New-IdleADIdentityProvider -AllowDelete -WarningAction SilentlyContinue
+            'provider-directorysync-entraconnect' = New-IdleEntraConnectDirectorySyncProvider
+            'provider-entraID'                    = New-IdleEntraIDIdentityProvider -AllowDelete
+            'provider-exchangeonline'             = New-IdleExchangeOnlineProvider -WarningAction SilentlyContinue
+            'provider-mock'                       = New-IdleMockIdentityProvider
+        }
+        $script:RequiredCapabilities = InModuleScope 'IdLE.Core' {
+            $catalog = Resolve-IdleStepMetadataCatalog -Providers $null
+            $result = @{}
+            foreach ($type in $catalog.Keys) { $result[$type] = @($catalog[$type].RequiredCapabilities) }
+            $result
+        }
+    }
+
+    It '<Name> has the sections of the template and all step types' -ForEach $providerPages {
+        $text = (Get-Content -Path $Path -Raw) -replace "`r`n", "`n"
+        $sections = @([regex]::Matches($text, '(?m)^## (.+)$') | ForEach-Object { $_.Groups[1].Value })
+        $optional = 'Attributes', 'Errors'
+        @($sections | Where-Object { $_ -notin $optional }) |
+            Should -Be @('Summary', 'Requirements', 'Authentication', 'Step types', 'Data for context resolvers', 'Options', 'Example')
+
+        $capabilities = @($script:ProviderByPage[$Name].GetCapabilities())
+        $expected = @($script:RequiredCapabilities.Keys | Where-Object {
+                $required = @($script:RequiredCapabilities[$_])
+                $required.Count -gt 0 -and @($required | Where-Object { $_ -notin $capabilities }).Count -eq 0
+            } | Sort-Object)
+
+        $table = [regex]::Match($text, '(?s)\n## Step types\n(.*?)\n## ').Groups[1].Value
+        $documented = @([regex]::Matches($table, '(?m)^\| .*$') | ForEach-Object {
+                [regex]::Matches(($_.Value -split '\|')[1], '`(IdLE\.Step\.[A-Za-z.]+)`') | ForEach-Object { $_.Groups[1].Value }
+            } | Sort-Object -Unique)
+
+        $documented | Should -Be $expected
     }
 }
