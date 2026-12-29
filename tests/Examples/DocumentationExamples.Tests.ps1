@@ -75,12 +75,12 @@ Describe 'docs/use/workflows/conditions.md' {
     }
 }
 
-Describe 'docs/use/workflows/skip-step-for-protected-accounts.md' {
+Describe 'docs/use/how-to/skip-step-for-protected-accounts.md' {
     It 'gives <Status> for a member of <Group>' -ForEach @(
         @{ Group = 'CN=Protected-Accounts,OU=Groups,DC=example,DC=com'; Status = 'NotApplicable' }
         @{ Group = 'CN=Sales,OU=Groups,DC=example,DC=com'; Status = 'Planned' }
     ) {
-        $workflow, $plan, $check, $groups = Get-DocumentationExample -Page 'docs/use/workflows/skip-step-for-protected-accounts.md'
+        $workflow, $plan, $check, $groups = Get-DocumentationExample -Page 'docs/use/how-to/skip-step-for-protected-accounts.md'
         $providers = @{
             Identity = New-IdleMockIdentityProvider -InitialStore @{
                 breakglass = @{ IdentityKey = 'breakglass'; Enabled = $true; Attributes = @{}; Entitlements = @(@{ Kind = 'Group'; Id = $Group }) }

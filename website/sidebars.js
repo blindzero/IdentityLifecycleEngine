@@ -53,14 +53,21 @@ const sidebars = {
           items: [
             'use/workflows',
             'use/workflows/conditions',
-            'use/workflows/skip-step-for-protected-accounts',
             'use/workflows/preconditions',
             'use/workflows/templates',
             'use/workflows/context-resolver',
           ],
         },
         'use/providers',
-        'use/plan-export',
+        {
+          type: 'category',
+          label: 'How-to guides',
+          collapsed: true,
+          items: [
+            'use/how-to/skip-step-for-protected-accounts',
+            'use/plan-export',
+          ],
+        },
       ],
     },
     {

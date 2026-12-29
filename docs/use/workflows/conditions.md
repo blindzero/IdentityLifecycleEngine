@@ -121,4 +121,4 @@ The second step runs only for requests with a manager, and not if the manager is
 }
 ```
 
-How-to: [Skip a step for protected accounts](./skip-step-for-protected-accounts.md)
+How-to: [Skip a step for protected accounts](../how-to/skip-step-for-protected-accounts.md)
