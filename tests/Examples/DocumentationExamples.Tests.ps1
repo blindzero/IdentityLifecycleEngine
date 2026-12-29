@@ -102,3 +102,25 @@ Describe 'docs/use/how-to/skip-step-for-protected-accounts.md' {
         }
     }
 }
+
+Describe 'docs/use/how-to/stop-until-manual-task-is-done.md' {
+    It 'blocks the first run and completes the second' {
+        $workflow, $firstRun, $readEvent, $secondRun, $check = Get-DocumentationExample -Page 'docs/use/how-to/stop-until-manual-task-is-done.md'
+        # Used by the examples, which run in this scope.
+        $providers = @{ Identity = New-IdleMockIdentityProvider }
+        $null = $providers
+
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './leaver.psd1' -Value $workflow
+            . ([scriptblock]::Create($firstRun))
+            (. ([scriptblock]::Create($readEvent))).Message | Should -Be 'Wipe the company data on the private devices.'
+            . ([scriptblock]::Create($secondRun))
+
+            . ([scriptblock]::Create($check)) | Should -Be @('Blocked', 'Completed')
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}
