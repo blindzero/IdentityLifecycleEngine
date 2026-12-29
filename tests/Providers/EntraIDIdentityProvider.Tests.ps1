@@ -1100,14 +1100,18 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         # Regression for #470: only the object ID was removed.
         It 'EnsureEntitlement removes a <Kind> by its display name' -ForEach @(@{ Kind = 'Group' }, @{ Kind = 'AdministrativeUnit' }) {
-            $script:EntProvider.Adapter | Add-Member -MemberType ScriptMethod -Name GetGroupByDisplayName -Force -Value {
-                param($DisplayName, $AccessToken)
-                @{ id = "resolved-au-$DisplayName"; displayName = $DisplayName }
+            # Object IDs are GUIDs. The provider reads every other Id as a name.
+            $objectId = '33333333-3333-4333-8333-333333333333'
+            foreach ($method in 'GetGroupByDisplayName', 'GetAdministrativeUnitByDisplayName') {
+                $script:EntProvider.Adapter | Add-Member -MemberType ScriptMethod -Name $method -Force -Value {
+                    param($DisplayName, $AccessToken)
+                    @{ id = '33333333-3333-4333-8333-333333333333'; displayName = $DisplayName }
+                }
             }
             $userId = [guid]::NewGuid().ToString()
             [void]$script:EntProvider.GetIdentity($userId)
             [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = $Kind; Id = 'EU Sales' })
-            @($script:EntProvider.ListEntitlements($userId)).Id | Should -Be @('resolved-au-EU Sales')
+            @($script:EntProvider.ListEntitlements($userId)).Id | Should -Be @($objectId)
             $context = [pscustomobject]@{ PSTypeName = 'IdLE.ExecutionContext'; Plan = $null; Providers = @{ Identity = $script:EntProvider }; EventSink = New-IdleTestEventSink }
             $step = [pscustomobject]@{
                 Name = 'Remove'
