@@ -1,74 +1,37 @@
 ---
 title: About IdLE
 sidebar_label: Introduction
+doc_type: explanation
 ---
-
-# IdentityLifecycleEngine (IdLE)
 
 ![IdLE Logo](/assets/idle_logo_flat_white_text_small.png)
 
-## Introduction
-
-IdLE (Identity Lifecycle Engine) is a **generic, configurable orchestration framework for identity lifecycle processes**
-(Joiner / Mover / Leaver and similar cases), built for **PowerShell 7+**.
-
----
+IdLE (IdentityLifecycleEngine) runs identity lifecycle workflows with PowerShell 7. A person joins, changes the role or
+leaves. IdLE makes the changes for this in Active Directory, Entra ID, Exchange Online and other systems.
 
 ## Why IdLE exists
 
-**JML (joiner/mover/leavers) processes** are
+Manual changes for joiners, movers and leavers take time and cause errors. The usual alternatives have disadvantages too:
 
-- **error prone**, especially if performed manually
-- **time consuming** and therefore
-- quite **annoying for operators**
+- **Your own scripts** start small. Later they contain the rules, the order of the steps and the access to each system in
+  one place. They are hard to test, and a change is a risk.
+- **Identity management systems** are expensive or complex. Often they do not support all systems that a company uses.
 
-**Self-made identity lifecycle automation** often turns into long scripts that are:
+IdLE is between the two. You write what should happen as data, and tested modules make the changes.
 
-- **tightly coupled to one environment**
-- **hard to test**
-- **hard to change** safely
-- **hard to maintain**
+## What is different to a script
 
-**Identity Management Systems (IdMS)** on the other side are **either complex or expensive** (or both of it) and then often do not care about supplementary systems that also need to be covered within the workflows.
+- **You see the changes first.** IdLE builds a plan and executes it later. You can review the plan or export it.
+- **The workflow contains no code.** You can review a change of the workflow without reading a script.
+- **The target system can be replaced.** The same step works with Active Directory, with Entra ID or with a mock provider
+  for tests.
+- **Every run is documented.** IdLE writes an event for each step.
 
----
+## What IdLE is not
 
-## Start using IdLE
+IdLE has no user interface, no scheduler and no database. It does not decide who joins or leaves. Your host does this: a
+script, a CI job or a service that creates a request and calls IdLE.
 
-- If you want to **run IdLE now**: start with [Quick Start](../use/quickstart).
-- If you want a **guided path**: follow the [Walkthrough](../use/walkthrough/01-workflow-definition).
-- If you want the **architecture and responsibility model**: read [Concepts](./concepts).
+IdLE does not undo changes. If a step fails, the run stops, and the workflow can define steps that run after a failure.
 
----
-
-## Key ideas
-
-- **Workflows** are data-only `.psd1` files describing what to do.
-- A **Request** captures intent + input data.
-- A **Plan** is the validated, resolved execution contract.
-- **Invoke** executes the plan and emits structured events.
-- **Providers** implement system-specific behavior.
-
-IdLE is designed to be:
-
-- **portable** run in different environments with PowerShell 7+ without a hard dependency on a specific host or UI
-- **configuration-driven** workflows are defined as data, not code.
-- **modular** a small core and pluggable providers and steps that even support **extending** with your own custom add-ons.
-- **testable** deterministic planning, mockable providers, and strong contracts.
-
-:::info
-IdLE is **headless**. Your host (script, CI job, service) provides providers and authentication.
-Workflows and requests remain data-only.
-:::
-
----
-
-## Next
-
-- [How to use IdLE?](../use/intro-use.md)
-  - [Installation](../use/installation.md)
-  - [QuickStart](../use/quickstart.md)
-  - [Walkthrough - Step 1: Workflow Definition](../use/walkthrough/01-workflow-definition.md)
-- More details on
-  - [Concepts](./concepts)
-  - [Security](./security.md)
+Next: try the [quick start](../use/quickstart.md), or read how the [concepts](./concepts.md) fit together.
