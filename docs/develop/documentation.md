@@ -175,8 +175,10 @@ pages:
 | Workflow, step or list of steps | IdLE plans it. The request gets a value for every key that the example uses. |
 | Other PowerShell code | The syntax is valid. |
 
-It also checks that every provider page has the sections of the template and lists all step types that the provider
-supports.
+It also checks:
+
+- Every `IdLE.Step.*` name in the text is a step type, or an event type from the tables in `docs/extend/events.md`.
+- Every provider page has the sections of the template and lists all step types that the provider supports.
 
 For a page with expected results, add a test to `tests/Examples/DocumentationExamples.Tests.ps1`. To check all pages:
 
@@ -226,9 +228,9 @@ pwsh -NoProfile -File ./tools/Test-DocsConsistency.ps1 -DocsPath ./docs -Website
 | Check | Finds | Result in CI |
 | --- | --- | --- |
 | Orphan docs | Pages that are not in `website/sidebars.js` | Error |
-| Internal links | Relative links and `/docs/...` links without a target file. Anchors are not checked. | Error |
+| Internal links | Relative links and `/docs/...` links without a target file, on all pages. Anchors are not checked. | Error |
 | MDX risks | Text that MDX reads as code, for example `<name>` or braces outside of code | Error |
 | Long pages | Pages with 350 lines or more | Warning |
 
-Pages that `website/docusaurus.config.js` excludes from the website are not checked. With
-`-IncludeExcludedDocs` they are checked too, but each of them is also reported as an orphan. The report is written to `artifacts/docs-audit.json`.
+For pages that `website/docusaurus.config.js` excludes from the website, only the links are checked. The report is written to
+`artifacts/docs-audit.json`.
