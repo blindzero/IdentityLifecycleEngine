@@ -14,6 +14,8 @@ Tests are organized by domain under `tests/`:
 - **`tests/Core/`** — Core engine functionality (plan creation, execution, conditions, workflows, capabilities, redaction)
 - **`tests/Steps/`** — Step implementations (built-in steps like EnsureEntitlement, Mailbox operations, DirectorySync)
 - **`tests/Providers/`** — Provider implementations (AD, EntraID, ExchangeOnline, Mock, DirectorySync)
+- **`tests/ProviderContracts/`** — Contract test suites that provider tests use
+- **`tests/Integration/`** — Active Directory provider against AD LDS, runs separately (see [Integration tests](#integration-tests))
 - **`tests/Packaging/`** — Module manifests, public API surface, release artifacts
 - **`tests/Examples/`** — Workflow samples and demo smoke tests
 - **`tests/fixtures/`** — Test data and workflow definitions for tests

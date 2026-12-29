@@ -47,7 +47,7 @@ IdLE (Identity Lifecycle Engine) is a **generic, configurable orchestration fram
 - A **Request** captures intent + input data.
 - A **Plan** is the validated, resolved execution contract.
 - **Invoke** executes the plan and emits structured events.
-- **Providers** implement system-specific behavior and authentication.
+- **Providers** implement system-specific behavior.
 
 IdLE is designed to be:
 

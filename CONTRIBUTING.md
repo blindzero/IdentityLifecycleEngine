@@ -85,6 +85,7 @@ git clone https://github.com/blindzero/IdentityLifecycleEngine.git
 | `ci/` | CI/CD workflows and build tooling |
 | `docs/` | documentation only |
 | `chore/` | maintenance (dependencies, cleanup, repo housekeeping) |
+| `release/` | release preparation, for example `release/v1.2.0` |
 
 Example: `feature/292-step-handler-registration-via-catalog`
 
