@@ -77,7 +77,6 @@ $testedMarkdown = @(
     'docs/use/plan-export.md'
     'docs/use/workflows/retry.md'
     'docs/use/how-to/find-the-path-of-a-value.md'
-    'docs/use/how-to/skip-step-for-protected-accounts.md'
     'docs/use/how-to/use-the-account-of-the-host-process.md'
     'docs/use/providers.md'
     'docs/use/workflows/context-resolver.md'
