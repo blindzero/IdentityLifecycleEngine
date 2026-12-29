@@ -69,6 +69,7 @@ const sidebars = {
             'use/how-to/use-the-account-of-the-host-process',
             'use/how-to/find-the-path-of-a-value',
             'use/how-to/stop-until-manual-task-is-done',
+            'use/how-to/read-the-password-of-a-new-account',
             'use/plan-export',
             'use/how-to/run-only-an-approved-plan',
           ],

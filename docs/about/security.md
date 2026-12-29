@@ -57,7 +57,7 @@ IdLE replaces secrets with `[REDACTED]` in the outputs that usually go to a log 
 | Export of a plan | Yes |
 | `Providers` in the result | Yes |
 | The plan object of `New-IdlePlan` | No |
-| `Data` and `State` of the steps in the result | No |
+| `Data` and `State` of the steps in the result, also a generated password | No |
 | Text, for example the message of an event or an error | No |
 
 In the redacted outputs, IdLE also replaces ScriptBlocks. It finds secrets by the type (`PSCredential`, `SecureString`) and by the name of the key, without case:
