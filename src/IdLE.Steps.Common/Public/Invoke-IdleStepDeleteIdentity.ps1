@@ -1,29 +1,29 @@
 function Invoke-IdleStepDeleteIdentity {
     <#
     .SYNOPSIS
-    Deletes an identity from the target system.
+    Deletes an account.
 
     .DESCRIPTION
-    This is a provider-agnostic step. The engine passes the provider resolved from With.Provider (default 'Identity') as -Provider.
-    The provider implements DeleteIdentity(identityKey)
-    and returns an object with properties 'IdentityKey' and 'Changed'.
+    If the account does not exist, the step changes nothing.
 
-    The step is idempotent by design: if the identity is already deleted, the provider
-    should return Changed = $false.
-
-    IMPORTANT: This step requires the provider to advertise the IdLE.Identity.Delete
-    capability, which is typically opt-in for safety. The provider must be configured
-    to allow deletion (e.g., AllowDelete = $true for AD provider).
-
-    Authentication is handled by the engine: With.AuthSessionName and With.AuthSessionOptions select the
-    auth session passed to provider methods that declare an AuthSession parameter.
+    Planning fails if the provider does not allow deletion. For Active Directory and Entra ID, create the provider with
+    `-AllowDelete`.
 
     .PARAMETER With
-    Validated With hashtable (see the step metadata catalog):
-    - IdentityKey (required): the identity identifier
+    Keys of With in the workflow:
+    - IdentityKey: Account, for example a UPN. The supported forms depend on the provider.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
+
+    .EXAMPLE
+    @{
+      Name = 'Delete account'
+      Type = 'IdLE.Step.DeleteIdentity'
+      With = @{
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
+      }
+    }
 
     .OUTPUTS
     System.Collections.Hashtable (Changed)
@@ -39,6 +39,7 @@ function Invoke-IdleStepDeleteIdentity {
         [object] $Provider
     )
 
+    # Provider contract: DeleteIdentity(IdentityKey) returns an object with the property Changed.
     $result = $Provider.Invoke('DeleteIdentity', @($With.IdentityKey))
 
     $changed = $null -ne $result -and ($result.PSObject.Properties.Name -contains 'Changed') -and [bool]$result.Changed

@@ -1,25 +1,21 @@
 <#
 .SYNOPSIS
-Exports an IdLE LifecyclePlan as a canonical JSON artifact.
+Exports a plan as JSON, for example for a review.
 
 .DESCRIPTION
-This cmdlet is the **user-facing** wrapper exposed by the IdLE meta module.
+The command returns the JSON as text. With -Path, it writes a file (UTF-8 without BOM) and returns nothing, except with
+-PassThru.
 
-It delegates to IdLE.Core's `Export-IdlePlanObject`, which implements the canonical
-plan export contract.
-
-By default, the cmdlet returns a pretty-printed JSON string. If -Path is provided,
-the JSON is written to disk as UTF-8 (no BOM). Use -PassThru to also return the JSON
-string when writing a file.
+Secrets are replaced with [REDACTED]. IdLE cannot execute an exported plan.
 
 .PARAMETER Plan
-The LifecyclePlan object to export. Accepts pipeline input.
+The plan from New-IdlePlan.
 
 .PARAMETER Path
-Optional file path to write the JSON artifact to. A relative path starts at the current location.
+Path of the file. The folder must exist. A relative path starts at the current location.
 
 .PARAMETER PassThru
-When -Path is used, returns the JSON string in addition to writing the file.
+Also returns the JSON as text if -Path is used.
 
 .EXAMPLE
 $plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $providers

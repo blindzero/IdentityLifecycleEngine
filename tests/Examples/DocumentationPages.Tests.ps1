@@ -3,10 +3,10 @@ Set-StrictMode -Version Latest
 BeforeDiscovery {
     $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
 
-    # Not tested: generated pages, and the provider template with its placeholders.
+    # Not tested: the provider template with its placeholders.
     $pages = @(Get-ChildItem -Path (Join-Path -Path $repoRoot -ChildPath 'docs') -Filter '*.md' -File -Recurse |
             ForEach-Object { [System.IO.Path]::GetRelativePath($repoRoot, $_.FullName).Replace('\', '/') } |
-            Where-Object { $_ -notmatch '^docs/reference/(cmdlets|steps)(/|\.md$)' -and $_ -notlike '*/_*' })
+            Where-Object { $_ -notlike '*/_*' })
     $pages += 'examples/README.md'
 
     $examples = foreach ($page in $pages) {
@@ -108,6 +108,22 @@ Describe 'Examples in the documentation' {
         $plan = New-IdlePlan -WorkflowPath $path -Request (New-ExampleRequest -Code $Code -LifecycleEvent $lifecycleEvent) -Providers $script:Providers
 
         $plan.Steps | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'Generated pages' {
+    # The generators escape text for MDX. In a code block, the website shows the escaped text as it is.
+    It '<Page> has no escaped text in code, and no code outside of a code block' -ForEach @(
+        $pages | Where-Object { $_ -match '^docs/reference/(cmdlets|steps)(/|\.md$)' } | ForEach-Object { @{ Page = $_ } }
+    ) {
+        $text = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath $Page) -Raw) -replace "`r`n", "`n"
+        $body = [regex]::Replace($text, '(?s)\A---\n.*?\n---\n', '')
+        $code = @([regex]::Matches($body, '(?ms)^```.*?^```') | ForEach-Object { $_.Value }) -join "`n"
+        $prose = [regex]::Replace($body, '(?ms)^```.*?^```$', '')
+
+        $code | Should -Not -Match '&(lt|gt);|\\[{}`]'
+        $prose | Should -Not -Match '\\`|(?m)^\s*(@\\?\{|\\?\}|# \$)'
+        $body | Should -Not -Match '(?m)^```$\n(?!\n|\z)'
     }
 }
 

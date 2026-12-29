@@ -1,45 +1,31 @@
 function Invoke-IdleStepMailboxTypeEnsure {
     <#
     .SYNOPSIS
-    Ensures that a mailbox is of the desired type (User, Shared, Room, Equipment).
+    Converts a mailbox to another type, for example to a shared mailbox.
 
     .DESCRIPTION
-    This is a provider-agnostic step. The engine passes the provider resolved from With.Provider
-    (default 'ExchangeOnline') as -Provider. The provider implements an EnsureMailboxType
-    method with the signature (IdentityKey, MailboxType, AuthSession) and return an object
-    that contains a boolean property 'Changed'.
-
-    The step is idempotent by design: it converges state to the desired type.
-
-    Supported mailbox types:
-    - User (regular user mailbox)
-    - Shared (shared mailbox for team use)
-    - Room (room resource mailbox)
-    - Equipment (equipment resource mailbox)
-
-    Authentication is handled by the engine: without With.AuthSessionName the session is named after the
-    provider alias (e.g. 'ExchangeOnline'); With.AuthSessionOptions is passed to the broker.
+    If the mailbox already has the type, the step changes nothing.
 
     .PARAMETER With
-    Validated With hashtable (see the step metadata catalog).
+    Keys of With in the workflow:
+    - IdentityKey: Mailbox: UPN, primary SMTP address or GUID.
+    - MailboxType: The new type.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
 
+    .EXAMPLE
+    @{
+      Name = 'Convert to shared mailbox'
+      Type = 'IdLE.Step.Mailbox.EnsureType'
+      With = @{
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
+        MailboxType = 'Shared'
+      }
+    }
+
     .OUTPUTS
     System.Collections.Hashtable (Changed)
-
-    .EXAMPLE
-    # In workflow definition (convert to shared mailbox):
-    @{
-        Name = 'Convert to shared mailbox'
-        Type = 'IdLE.Step.Mailbox.EnsureType'
-        With = @{
-            Provider    = 'ExchangeOnline'
-            IdentityKey = 'user@contoso.com'
-            MailboxType = 'Shared'
-        }
-    }
     #>
     [CmdletBinding()]
     param(
@@ -52,6 +38,7 @@ function Invoke-IdleStepMailboxTypeEnsure {
         [object] $Provider
     )
 
+    # Provider contract: EnsureMailboxType(IdentityKey, MailboxType) returns an object with the property Changed.
     $result = $Provider.Invoke('EnsureMailboxType', @($With.IdentityKey, $With.MailboxType))
 
     $changed = $null -ne $result -and ($result.PSObject.Properties.Name -contains 'Changed') -and [bool]$result.Changed

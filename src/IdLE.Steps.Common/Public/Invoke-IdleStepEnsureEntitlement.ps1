@@ -1,40 +1,33 @@
 function Invoke-IdleStepEnsureEntitlement {
     <#
     .SYNOPSIS
-    Ensures that an entitlement assignment is present or absent for an identity.
+    Adds or removes one entitlement of an account, for example a group membership.
 
     .DESCRIPTION
-    This provider-agnostic step uses entitlement provider contracts to converge
-    an assignment to the desired state. The engine passes the provider resolved from With.Provider (default 'Identity')
-    as -Provider. The provider implements:
-
-    - ListEntitlements(identityKey)
-    - GrantEntitlement(identityKey, entitlement)
-    - RevokeEntitlement(identityKey, entitlement)
-
-    The step is idempotent and only calls Grant/Revoke when the assignment needs
-    to change.
-
-    With.Entitlement.Kind selects the entitlement type (e.g., 'Group', 'AdministrativeUnit').
-    The provider rejects a Kind it does not support (e.g., 'AdministrativeUnit' on AD).
-
-    Authentication is handled by the engine (With.AuthSessionName, With.AuthSessionOptions).
+    If the account already has the right state, the step changes nothing. To remove all entitlements except a list, use
+    `IdLE.Step.PruneEntitlements`.
 
     .PARAMETER With
-    Validated With hashtable: IdentityKey, Entitlement (@{ Kind; Id; DisplayName }), State ('Present' or 'Absent').
+    Keys of With in the workflow:
+    - IdentityKey: Account, for example a UPN. The supported forms depend on the provider.
+    - Entitlement: The entitlement.
+    - Entitlement.Kind: Kind of the entitlement, for example `Group`. The provider page lists the supported kinds.
+    - Entitlement.Id: Identifier, for example the distinguished name or the object ID of a group.
+    - Entitlement.DisplayName: Name for readers of the workflow. IdLE does not use it.
+    - State: `Present` adds the entitlement, `Absent` removes it.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
 
     .EXAMPLE
     @{
-        Name = 'Ensure group access'
-        Type = 'IdLE.Step.EnsureEntitlement'
-        With = @{
-            IdentityKey = 'user1'
-            Entitlement = @{ Kind = 'Group'; Id = 'example-group' }
-            State       = 'Present'
-        }
+      Name = 'Add sales group'
+      Type = 'IdLE.Step.EnsureEntitlement'
+      With = @{
+        IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
+        Entitlement = @{ Kind = 'Group'; Id = 'CN=Sales,OU=Groups,DC=contoso,DC=com' }
+        State       = 'Present'
+      }
     }
 
     .OUTPUTS
@@ -70,6 +63,8 @@ function Invoke-IdleStepEnsureEntitlement {
         Id   = [string]$With.Entitlement.Id
     }
 
+    # Provider contract: ListEntitlements(IdentityKey[, Kind]), GrantEntitlement(IdentityKey, Entitlement) and
+    # RevokeEntitlement(IdentityKey, Entitlement).
     # Pass Kind to the provider when supported, so it can skip fetching unrelated objects
     # (e.g. avoid AU Graph calls for a Group entitlement check).
     $listArguments = if ($Provider.HasParameter('ListEntitlements', 'Kind')) { @($identityKey, $entitlement.Kind) } else { @($identityKey) }

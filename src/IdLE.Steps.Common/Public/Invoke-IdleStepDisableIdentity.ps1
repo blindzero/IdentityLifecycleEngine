@@ -1,25 +1,26 @@
 function Invoke-IdleStepDisableIdentity {
     <#
     .SYNOPSIS
-    Disables an identity in the target system.
+    Disables an account.
 
     .DESCRIPTION
-    This is a provider-agnostic step. The engine passes the provider resolved from With.Provider (default 'Identity') as -Provider.
-    The provider implements DisableIdentity(identityKey)
-    and returns an object with properties 'IdentityKey' and 'Changed'.
-
-    The step is idempotent by design: if the identity is already disabled, the provider
-    should return Changed = $false.
-
-    Authentication is handled by the engine: With.AuthSessionName and With.AuthSessionOptions select the
-    auth session passed to provider methods that declare an AuthSession parameter.
+    If the account is already disabled, the step changes nothing.
 
     .PARAMETER With
-    Validated With hashtable (see the step metadata catalog):
-    - IdentityKey (required): the identity identifier
+    Keys of With in the workflow:
+    - IdentityKey: Account, for example a UPN. The supported forms depend on the provider.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
+
+    .EXAMPLE
+    @{
+      Name = 'Disable account'
+      Type = 'IdLE.Step.DisableIdentity'
+      With = @{
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
+      }
+    }
 
     .OUTPUTS
     System.Collections.Hashtable (Changed)
@@ -35,6 +36,7 @@ function Invoke-IdleStepDisableIdentity {
         [object] $Provider
     )
 
+    # Provider contract: DisableIdentity(IdentityKey) returns an object with the property Changed.
     $result = $Provider.Invoke('DisableIdentity', @($With.IdentityKey))
 
     $changed = $null -ne $result -and ($result.PSObject.Properties.Name -contains 'Changed') -and [bool]$result.Changed
