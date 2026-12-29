@@ -16,6 +16,7 @@ IdLE reads the confirmation from the request. Your host must know it, for exampl
 ## Steps
 
 1. Save the workflow as `leaver.psd1`. The precondition compares the value from the host with `true`.
+   If it is false, the run stops. This is the default of [`OnPreconditionFalse`](../workflows/preconditions.md#results).
 
    ```powershell
    @{
@@ -70,5 +71,3 @@ $result.Status, $confirmedResult.Status
 ```
 
 The first run has the status `Blocked`, and no later step ran. The second run has the status `Completed`.
-
-All values of `OnPreconditionFalse`: [Preconditions](../workflows/preconditions.md)
