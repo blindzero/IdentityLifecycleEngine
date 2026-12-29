@@ -75,7 +75,8 @@ Describe 'Generate-IdleStepReference.ps1' {
             $output = & pwsh -NoProfile -NonInteractive -File "$script:CopyRoot/tools/Generate-IdleStepReference.ps1" 2>&1
 
             $LASTEXITCODE | Should -Not -Be 0
-            ($output -join ' ') -replace '\s+', ' ' -replace '\x1b\[[0-9;]*m', '' | Should -Match ([regex]::Escape($Message))
+            # PowerShell wraps the message at the width of the console and starts each line with a pipe character.
+            ($output -join ' ') -replace '\x1b\[[0-9;]*m', '' -replace '[\s|]+', ' ' | Should -Match ([regex]::Escape($Message))
         }
     }
 
