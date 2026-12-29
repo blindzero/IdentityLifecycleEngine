@@ -102,3 +102,54 @@ Describe 'docs/use/how-to/skip-step-for-protected-accounts.md' {
         }
     }
 }
+
+Describe 'docs/use/plan-export.md and docs/use/how-to/run-only-an-approved-plan.md' {
+    BeforeAll {
+        $workflow = @(Get-DocumentationExample -Page 'docs/use/walkthrough/01-workflow-definition.md')[0]
+        $createPlan, $exportPlan, $showExport = Get-DocumentationExample -Page 'docs/use/plan-export.md'
+        $addEnvironment, $newPlan, $compare, $run = Get-DocumentationExample -Page 'docs/use/how-to/run-only-an-approved-plan.md'
+    }
+
+    It 'gives "<Expected>" for <Case>' -ForEach @(
+        @{ Case = 'an equal plan'; Surname = 'Power'; Tenant = 'tenant-1'; Expected = 'Completed' }
+        @{ Case = 'another request value'; Surname = 'Other'; Tenant = 'tenant-1'; Expected = 'The plan differs from the approved plan. Approve it again.' }
+        @{ Case = 'another environment'; Surname = 'Power'; Tenant = 'tenant-2'; Expected = 'The providers are not connected to the approved environment.' }
+        @{ Case = 'an unknown environment'; Surname = 'Power'; Tenant = ''; Expected = 'The providers are not connected to the approved environment.' }
+    ) {
+        # The examples run in this scope and use these variables.
+        $providers = @{ Identity = New-IdleMockIdentityProvider }
+        $environment = 'tenant-1'
+        $null = $providers, $environment
+
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './joiner.psd1' -Value $workflow
+            . ([scriptblock]::Create($createPlan))
+            # A text that looks like a date must not change in the approved file.
+            $request.Intent.Start = '2027-01-01T00:00:00.000Z'
+            $plan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
+            . ([scriptblock]::Create($exportPlan))
+            (. ([scriptblock]::Create($showExport))).status | Should -Be @('Planned', 'Planned')
+            . ([scriptblock]::Create($addEnvironment))
+            $null = New-Item -ItemType Directory -Path './approved' -Force
+            Copy-Item -Path './artifacts/plan.json' -Destination './approved/plan.json'
+
+            $request.Intent.Surname = $Surname
+            $environment = $Tenant
+            $actual = try {
+                . ([scriptblock]::Create($newPlan))
+                . ([scriptblock]::Create($compare))
+                . ([scriptblock]::Create($run))
+                $result.Status
+            }
+            catch {
+                $_.Exception.Message
+            }
+
+            $actual | Should -Be $Expected
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}

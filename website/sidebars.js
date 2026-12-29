@@ -66,6 +66,7 @@ const sidebars = {
           items: [
             'use/how-to/skip-step-for-protected-accounts',
             'use/plan-export',
+            'use/how-to/run-only-an-approved-plan',
           ],
         },
       ],
