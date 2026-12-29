@@ -284,9 +284,8 @@ Guidelines:
 - The engine applies **redaction** at output boundaries (buffered events and host sinks) for
   common sensitive key names (for example: `password`, `token`, `secret`, `apiKey`).
   Redaction is a safety net, not a design strategy.
-- When acquiring authentication sessions, use `Providers.AuthSessionBroker` via
-  `Context.AcquireAuthSession(Name, Options)`. Auth session options are a data-only boundary
-  and reject ScriptBlocks.
+- Do not write the auth session or a part of it to an event. The engine passes it to the provider, see
+  [Auth session acquisition](./providers.md#auth-session-acquisition-authsessionbroker).
 
 ---
 
