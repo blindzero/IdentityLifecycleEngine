@@ -16,7 +16,7 @@ This cmdlet is part of IdLE.Core and must remain host-agnostic.
 The LifecyclePlan object to export. Accepts pipeline input.
 
 .PARAMETER Path
-Optional file path to write the JSON artifact to.
+Optional file path to write the JSON artifact to. A relative path starts at the current location.
 
 .PARAMETER PassThru
 When -Path is used, returns the JSON string in addition to writing the file.
@@ -78,10 +78,17 @@ function Export-IdlePlanObject {
         $json = ($exportObject | ConvertTo-Json -Depth $jsonDepth) -replace "`r`n", "`n"
 
         if (-not [string]::IsNullOrWhiteSpace($Path)) {
-            # Resolve to a full path early to avoid surprises and to improve error messages.
             $resolvedPath = $Path
 
             try {
+                # .NET resolves a relative path from the start folder of the process, not from the current location.
+                $pathProvider = $null
+                $pathDrive = $null
+                $resolvedPath = $PSCmdlet.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path, [ref] $pathProvider, [ref] $pathDrive)
+                if ($pathProvider.Name -ne 'FileSystem') {
+                    throw [System.ArgumentException]::new("The path is not in the file system: '$Path'.")
+                }
+
                 # If the parent directory does not exist, fail with a clear message.
                 $parent = Split-Path -Path $resolvedPath -Parent
                 if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-Path -LiteralPath $parent)) {

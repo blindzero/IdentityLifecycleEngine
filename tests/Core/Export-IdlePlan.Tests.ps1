@@ -79,6 +79,50 @@ Describe 'Export-IdlePlan' {
             $content = Get-Content -Path $outFile -Raw -Encoding utf8
             $content | Should -Not -BeNullOrEmpty
         }
+
+        Context 'after Set-Location' {
+            BeforeAll {
+                $workflow = New-IdleTestWorkflowFile -FileName 'export-path.psd1' -Content "@{ Name = 'Path'; LifecycleEvent = 'Joiner'; Steps = @() }"
+                $script:PathPlan = New-IdlePlan -WorkflowPath $workflow -Request (New-IdleRequest -LifecycleEvent 'Joiner')
+            }
+
+            BeforeEach {
+                # Set-Location does not change the start folder of the process, which .NET uses for relative paths.
+                $script:ProcessFolder = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'process') -Force).FullName
+                $script:Location = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'location [1]/sub') -Force).Parent.FullName
+                $script:PreviousFolder = [System.Environment]::CurrentDirectory
+                [System.Environment]::CurrentDirectory = $script:ProcessFolder
+                Push-Location -LiteralPath $script:Location
+            }
+
+            AfterEach {
+                Pop-Location
+                [System.Environment]::CurrentDirectory = $script:PreviousFolder
+                Remove-Item -LiteralPath $script:ProcessFolder, $script:Location -Recurse -Force
+            }
+
+            It 'writes <Path> relative to the current location' -ForEach @(
+                @{ Path = 'plan.json' }
+                @{ Path = './plan.json' }
+                @{ Path = './sub/plan.json' }
+                @{ Path = './sub/../plan.json' }
+            ) {
+                Export-IdlePlan -Plan $script:PathPlan -Path $Path
+
+                Test-Path -LiteralPath (Join-Path $script:Location $Path) | Should -BeTrue
+                Get-ChildItem -LiteralPath $script:ProcessFolder | Should -BeNullOrEmpty
+            }
+
+            It 'names the full path if the folder does not exist' {
+                { Export-IdlePlan -Plan $script:PathPlan -Path './missing/plan.json' } |
+                    Should -Throw -ExpectedMessage "*output directory does not exist*$([WildcardPattern]::Escape((Join-Path $script:Location 'missing')))*"
+            }
+
+            It 'fails for a path that is not in the file system' {
+                { Export-IdlePlan -Plan $script:PathPlan -Path 'Env:/plan.json' } | Should -Throw -ExpectedMessage '*not in the file system*'
+                Get-ChildItem -LiteralPath $script:ProcessFolder | Should -BeNullOrEmpty
+            }
+        }
     }
 
     Context 'Planning warnings export' {

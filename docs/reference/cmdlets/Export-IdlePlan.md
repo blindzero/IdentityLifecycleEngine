@@ -75,6 +75,7 @@ Accept wildcard characters: False
 
 ### -Path
 Optional file path to write the JSON artifact to.
+A relative path starts at the current location.
 
 ```yaml
 Type: String

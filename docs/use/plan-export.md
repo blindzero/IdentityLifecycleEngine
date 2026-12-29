@@ -32,12 +32,11 @@ plan.
    $plan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
    ```
 
-2. Export the plan. The folder must exist. Use a full path, because a relative path can point to another folder
-   ([issue 440](https://github.com/blindzero/IdentityLifecycleEngine/issues/440)).
+2. Export the plan. The folder must exist.
 
    ```powershell
    $null = New-Item -ItemType Directory -Path './artifacts' -Force
-   Export-IdlePlan -Plan $plan -Path "$PWD/artifacts/plan.json"
+   Export-IdlePlan -Plan $plan -Path './artifacts/plan.json'
    ```
 
 ## Result
