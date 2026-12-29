@@ -198,9 +198,7 @@ Describe 'docs/use/workflows/retry.md' {
         $result.Status | Should -Be $Status
         $provider.Calls | Should -Be $Attempts
         @($result.Events | Where-Object Type -EQ 'IdLE.Step.Retrying').Count | Should -Be ($Attempts - 1)
-        if ($Status -eq 'Completed') {
-            $result.Steps[0].Attempts | Should -Be $Attempts
-        }
+        $result.Steps[0].Attempts | Should -Be $Attempts
     }
 }
 
