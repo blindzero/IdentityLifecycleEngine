@@ -64,11 +64,14 @@ A backslash is a normal character. Only before `{{` without a valid template, it
 | `Template path error` | The path contains a character that is not allowed |
 | `Template type error` | The value is a list, a hashtable or another object |
 | `Template syntax error` | `{{` or `}}` is missing |
+| `StateReferenceInvalid` | The step name is missing, or it is not an identifier such as `GetMailbox` |
+| `StateReferenceAmbiguous` | In `OnFailureSteps`: a step with this name is in `Steps` and in `OnFailureSteps` |
 | `StateReferenceUnknownStep`, `StateReferenceNotDeclared` | No earlier step has this name, or it does not publish this key |
 | `StateReferenceNotAllowed` | `State.*` in `Provider`, `AuthSessionName` or `AuthSessionOptions` |
-| `StateReferenceUnresolved` | During execution: the earlier step did not run or did not return the value. Use a [precondition](./preconditions.md) with `Exists`. |
+| `StateReferenceUnresolved` | The earlier step did not run or did not return the value. Use a [precondition](./preconditions.md) with `Exists`. |
 
-All errors except `StateReferenceUnresolved` stop the planning.
+These errors stop the planning. Exception: in a text with a `State.*` template, a wrong type or a wrong value of `State.*`
+causes the error during execution, and the step fails.
 
 ## Example
 
