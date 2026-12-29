@@ -167,3 +167,16 @@ Describe 'Invoke-IdlePlan - safe retries for transient failures (fail-fast)' {
     }
 }
 
+
+Describe 'Get-IdleDeterministicJitter' {
+    # The values are from the implementation before the change for PowerShell 7.0.
+    It 'returns always the same value for the seed <Seed>' -ForEach @(
+        @{ Seed = 'seed-1'; Expected = 0.188498642803152 }
+        @{ Seed = 'seed-2'; Expected = 0.005617429380117978 }
+    ) {
+        InModuleScope -ModuleName 'IdLE.Core' -Parameters @{ Seed = $Seed } {
+            param($Seed)
+            Get-IdleDeterministicJitter -JitterRatio 0.2 -Seed $Seed
+        } | Should -Be $Expected
+    }
+}
