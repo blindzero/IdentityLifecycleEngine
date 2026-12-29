@@ -6,14 +6,19 @@ function Assert-IdleStepProviderSatisfied {
     Validates that the provider of every step was supplied and advertises the capabilities of the step.
 
     .DESCRIPTION
-    Checks only steps that require capabilities and use a provider. Steps that do not run (NotApplicable) are skipped.
+    Checks only steps that require capabilities and use a provider. Steps that are not applicable are checked too: a
+    workflow needs the same providers for every request, so a wrong alias is an error in every plan (fail fast).
     Throws an ArgumentException that lists all affected steps.
 
     .PARAMETER Steps
-    Plan steps, including OnFailureSteps. The planner stores the provider alias in With.Provider.
+    Plan steps, including OnFailureSteps. The planner stores the provider alias in With.Provider, except for steps that
+    are not applicable: they keep the With of the workflow.
 
     .PARAMETER Providers
     The Providers map passed to planning. A list of providers has no aliases, so it is not checked.
+
+    .PARAMETER StepMetadataCatalog
+    Step metadata catalog, for the default alias of steps that are not applicable.
     #>
     [CmdletBinding()]
     param(
@@ -23,7 +28,11 @@ function Assert-IdleStepProviderSatisfied {
 
         [Parameter()]
         [AllowNull()]
-        [object] $Providers
+        [object] $Providers,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNull()]
+        [hashtable] $StepMetadataCatalog
     )
 
     if ($Providers -isnot [System.Collections.IDictionary]) {
@@ -31,12 +40,22 @@ function Assert-IdleStepProviderSatisfied {
     }
 
     $problems = foreach ($step in @($Steps)) {
-        if ($null -eq $step -or [string](Get-IdlePropertyValue -Object $step -Name 'Status') -eq 'NotApplicable') {
+        if ($null -eq $step) {
             continue
         }
 
         $required = @(Get-IdlePropertyValue -Object $step -Name 'RequiresCapabilities' | Where-Object { $null -ne $_ })
         $alias = [string](Get-IdlePropertyValue -Object (Get-IdlePropertyValue -Object $step -Name 'With') -Name 'Provider')
+        if ([string](Get-IdlePropertyValue -Object $step -Name 'Status') -eq 'NotApplicable') {
+            if ([string]::IsNullOrWhiteSpace($alias)) {
+                $metadata = $StepMetadataCatalog[[string](Get-IdlePropertyValue -Object $step -Name 'Type')]
+                $alias = [string](Get-IdlePropertyValue -Object (Get-IdlePropertyValue -Object $metadata -Name 'Provider') -Name 'DefaultAlias')
+            }
+            elseif ($alias.Contains('{{')) {
+                # The value of the template can be missing in this request, so the alias is not known.
+                continue
+            }
+        }
         if ($required.Count -eq 0 -or [string]::IsNullOrWhiteSpace($alias)) {
             continue
         }
