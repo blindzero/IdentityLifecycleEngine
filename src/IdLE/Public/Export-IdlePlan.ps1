@@ -16,7 +16,7 @@ string when writing a file.
 The LifecyclePlan object to export. Accepts pipeline input.
 
 .PARAMETER Path
-Optional file path to write the JSON artifact to.
+Optional file path to write the JSON artifact to. A relative path starts at the current location.
 
 .PARAMETER PassThru
 When -Path is used, returns the JSON string in addition to writing the file.
