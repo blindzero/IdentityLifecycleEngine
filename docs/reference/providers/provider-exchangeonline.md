@@ -179,8 +179,7 @@ This provider has no options.
 - **Idempotency:** Yes — all `Ensure*` methods check current state before making changes; unchanged state = `Changed = $false`
 - **Consistency model:** Depends on Exchange Online replication (eventual consistency for permission changes)
 - **Retry:** The provider marks throttling and server errors of Exchange Online as transient. IdLE then runs the step again,
-  by default up to 3 attempts. To change this, use `-ExecutionOptions` of
-  [Invoke-IdlePlan](../cmdlets/Invoke-IdlePlan.md).
+  by default up to 3 attempts, see [Retry](../../use/workflows/retry.md).
 
 ---
 

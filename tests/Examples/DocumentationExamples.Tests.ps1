@@ -103,6 +103,108 @@ Describe 'docs/use/how-to/skip-step-for-protected-accounts.md' {
     }
 }
 
+Describe 'docs/use/how-to/stop-until-manual-task-is-done.md' {
+    It 'blocks the first run and completes the second' {
+        $workflow, $firstRun, $readEvent, $secondRun, $check = Get-DocumentationExample -Page 'docs/use/how-to/stop-until-manual-task-is-done.md'
+        # Used by the examples, which run in this scope.
+        $providers = @{ Identity = New-IdleMockIdentityProvider }
+        $null = $providers
+
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './leaver.psd1' -Value $workflow
+            . ([scriptblock]::Create($firstRun))
+            (. ([scriptblock]::Create($readEvent))).Message | Should -Be 'Wipe the company data on the private devices.'
+            . ([scriptblock]::Create($secondRun))
+
+            . ([scriptblock]::Create($check)) | Should -Be @('Blocked', 'Completed')
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}
+
+
+Describe 'docs/use/workflows/context-resolver.md and docs/use/how-to/find-the-path-of-a-value.md' {
+    It 'gives <Status> for Enabled = <Enabled> and the group <Group>' -ForEach @(
+        @{ Enabled = $true; Group = 'CN=Sales,OU=Groups,DC=example,DC=com'; Status = 'Planned' }
+        @{ Enabled = $false; Group = 'CN=Sales,OU=Groups,DC=example,DC=com'; Status = 'NotApplicable' }
+        @{ Enabled = $true; Group = 'CN=Protected-Accounts,OU=Groups,DC=example,DC=com'; Status = 'NotApplicable' }
+    ) {
+        $workflow = @(Get-DocumentationExample -Page 'docs/use/workflows/context-resolver.md')[0]
+        $plan, $showContext, $readValue = Get-DocumentationExample -Page 'docs/use/how-to/find-the-path-of-a-value.md'
+        $providers = @{
+            Identity = New-IdleMockIdentityProvider -InitialStore @{
+                mpower = @{
+                    IdentityKey  = 'mpower'
+                    Enabled      = $Enabled
+                    Attributes   = @{ DisplayName = 'Max Power' }
+                    Entitlements = @(@{ Kind = 'Group'; Id = $Group })
+                }
+            }
+        }
+        # Used by the examples, which run in this scope.
+        $null = $providers
+
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './leaver.psd1' -Value $workflow
+            . ([scriptblock]::Create($plan))
+
+            $plan.Steps[0].Status | Should -Be $Status
+            $context = . ([scriptblock]::Create($showContext)) | ConvertFrom-Json
+            $context.Profile.Attributes.DisplayName | Should -Be 'Max Power'
+            $context.Entitlements.Id | Should -Be $Group
+            . ([scriptblock]::Create($readValue)) | Should -Be 'Max Power'
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}
+
+
+Describe 'docs/use/workflows/retry.md' {
+    It 'uses the profile of the step: <Failures> transient errors give <Status> after <Attempts> attempts' -ForEach @(
+        @{ Failures = 0; Status = 'Completed'; Attempts = 1 }
+        @{ Failures = 5; Status = 'Completed'; Attempts = 6 }
+        @{ Failures = 6; Status = 'Failed'; Attempts = 6 }
+    ) {
+        Mock -ModuleName 'IdLE.Core' -CommandName 'Start-Sleep'
+        $step, $run = Get-DocumentationExample -Page 'docs/use/workflows/retry.md'
+
+        $provider = [pscustomobject]@{ Calls = 0; Failures = $Failures }
+        $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value { @('IdLE.Identity.Attribute.Ensure') }
+        $provider | Add-Member -MemberType ScriptMethod -Name EnsureAttribute -Value {
+            param($IdentityKey, $Name, $Value)
+            $this.Calls++
+            if ($this.Calls -le $this.Failures) {
+                $exception = [System.Exception]::new('Throttled')
+                $exception.Data['Idle.IsTransient'] = $true
+                throw $exception
+            }
+            [pscustomobject]@{ Changed = $true }
+        }
+
+        $path = New-IdleTestWorkflowFile -FileName 'retry.psd1' -Content "@{ Name = 'Retry'; LifecycleEvent = 'Mover'; Steps = @($step) }"
+        $request = New-IdleRequest -LifecycleEvent 'Mover' -IdentityKeys @{ UserPrincipalName = 'mpower@example.com' } -Intent @{ Department = 'IT' }
+        # Used by the example, which runs in this scope.
+        $plan = New-IdlePlan -WorkflowPath $path -Request $request -Providers @{ Identity = $provider }
+        $null = $plan
+
+        $null = . ([scriptblock]::Create($run))
+
+        $result.Status | Should -Be $Status
+        $provider.Calls | Should -Be $Attempts
+        @($result.Events | Where-Object Type -EQ 'IdLE.Step.Retrying').Count | Should -Be ($Attempts - 1)
+        if ($Status -eq 'Completed') {
+            $result.Steps[0].Attempts | Should -Be $Attempts
+        }
+    }
+}
+
+
 Describe 'docs/use/providers.md' {
     BeforeAll {
         # Used by the example, which runs in this scope.

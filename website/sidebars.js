@@ -56,6 +56,7 @@ const sidebars = {
             'use/workflows/preconditions',
             'use/workflows/templates',
             'use/workflows/context-resolver',
+            'use/workflows/retry',
           ],
         },
         'use/providers',
@@ -66,6 +67,8 @@ const sidebars = {
           items: [
             'use/how-to/skip-step-for-protected-accounts',
             'use/how-to/use-the-account-of-the-host-process',
+            'use/how-to/find-the-path-of-a-value',
+            'use/how-to/stop-until-manual-task-is-done',
             'use/plan-export',
           ],
         },

@@ -1,194 +1,104 @@
 ---
-title: Template Substitution
-sidebar_label: Template Substitution
+title: Templates
+sidebar_label: Templates
+doc_type: reference
 ---
 
-# Template Substitution
+## Summary
 
-Template substitution allows you to reference values from the **planning context** inside step configuration (`With`) values during planning, and values published by earlier steps (`State.*`) right before a step runs. Conditions and Preconditions use the condition DSL and path resolution and do **not** support `{{...}}` templates.
+A template inserts a value of the request, or of an earlier step, into `With`. Its form is `{{<Path>}}`. For the
+difference to conditions and context resolvers, see
+[Concepts](../../about/concepts.md#context-resolvers-templates-conditions-and-preconditions).
 
-Templates are **data-only** and safe.  
-No ScriptBlocks or dynamic PowerShell expressions are supported.
+## Where templates are allowed
 
----
+| Place | Allowed paths |
+| --- | --- |
+| `With` of a step, also in nested hashtables and lists | `Request.*` and `State.*` |
+| `Provider`, `AuthSessionName` and `AuthSessionOptions` in `With` of a step | `Request.*` |
+| `With` of a [context resolver](./context-resolver.md) | `Request.*` |
 
-## What is Template Substitution?
+IdLE does not resolve templates in other keys or in the names of keys.
 
-Template substitution resolves values from: `Request.*` and `State.<StepName>.*`
+## Paths
 
-It replaces template placeholders with actual values before execution.
+| Path | Value |
+| --- | --- |
+| `Request.LifecycleEvent`, `Request.Actor`, `Request.CorrelationId` | Properties of the request |
+| `Request.IdentityKeys.<Key>`, `Request.Intent.<Key>` | Values that the host sets in the request |
+| `Request.Context.<Key>` | Values from the host and from [context resolvers](./context-resolver.md) |
+| `State.<StepName>.<Key>` | [Values of earlier steps](./preconditions.md#state-of-earlier-steps) |
 
-Think of template substitution as **value resolution**, not logic execution. \
-It simply reads values from the context and inserts them into configuration fields.
+- `Request`, `Intent`, `Context`, `IdentityKeys` and `State` must have exactly this case.
+- A path contains only letters, digits, underscores and dots.
 
----
+IdLE resolves `Request.*` during planning. A text with a `State.*` template is resolved right before the step runs,
+including its `Request.*` templates. The plan and its export contain this text without changes.
 
-## ⚠️ Context Resolvers vs Templates vs Conditions vs Preconditions
+## Values
 
-:::warning Do not confuse these concepts
-**[Context Resolvers](./context-resolver.md)** populate `Request.Context.*` during **planning**.  
-**Template Substitution** consumes allowlisted `Request.*` values to build strings.  
-**[Conditions](./conditions.md)** decide step applicability during **planning** (`NotApplicable`).  
-**[Preconditions](./preconditions.md)** guard step behavior during **execution** (`Blocked` / `Fail` / `Continue`).
-:::
+| Template | Result |
+| --- | --- |
+| The template is the complete text: `'{{Request.Intent.Enabled}}'` | The value with its type, for example the Boolean `$true` |
+| The template is a part of the text: `'Enabled: {{Request.Intent.Enabled}}'` | Text: `Enabled: True` |
+| The value is an empty text | An empty text |
+| The value is `$null` or does not exist | Error |
+| The value is a list, a hashtable or another object | Error |
 
----
+## Backslash and braces
 
-## Resolution Context
+A backslash is a normal character. Only before `{{` without a valid template, it has a special meaning: `\{{` is the text
+`{{`. The text `}}` is only possible as the end of a template.
 
-Templates can reference:
+| Text | Result |
+| --- | --- |
+| `CONTOSO\{{Request.IdentityKeys.SamAccountName}}` | `CONTOSO\mpower` |
+| `Literal \{{ text` | `Literal {{ text` |
 
-| Root | Description |
-| ---- | ----------- |
-| `Request.Intent.*` | Caller-provided action inputs |
-| `Request.Context.*` | Read-only associated context (host/resolver-provided) |
-| `Request.IdentityKeys.*` | Identifiers of the target identity |
-| `Request.LifecycleEvent` | Lifecycle event type (e.g. `Joiner`) |
-| `Request.CorrelationId` | Stable correlation identifier |
-| `Request.Actor` | Originator of the request |
-| `State.<StepName>.*` | State published by an earlier step (step `With` only, see below) |
+## Errors
 
----
+| Message | Cause |
+| --- | --- |
+| `Template resolution error` | The value is `$null` or does not exist |
+| `Template security error` | The path does not start with an allowed path, or the value is a credential or a ScriptBlock |
+| `Template path error` | The path contains a character that is not allowed |
+| `Template type error` | The value is a list, a hashtable or another object |
+| `Template syntax error` | `{{` or `}}` is missing |
+| `StateReferenceInvalid` | The step name is missing, or it is not an identifier such as `GetMailbox` |
+| `StateReferenceAmbiguous` | In `OnFailureSteps`: a step with this name is in `Steps` and in `OnFailureSteps` |
+| `StateReferenceUnknownStep`, `StateReferenceNotDeclared` | No earlier step has this name, or it does not publish this key |
+| `StateReferenceNotAllowed` | `State.*` in `Provider`, `AuthSessionName` or `AuthSessionOptions` |
+| `StateReferenceUnresolved` | The earlier step did not run or did not return the value. Use a [precondition](./preconditions.md) with `Exists`. |
 
-## State of earlier steps
-
-`{{State.<StepName>.<Key>}}` reads a value that an earlier step published (see the **Outputs (State.\*)** table on
-the step's reference page):
-
-```powershell
-@{
-  Name = 'GetMailbox'
-  Type = 'IdLE.Step.Mailbox.GetInfo'
-  With = @{ IdentityKey = '{{Request.Intent.UserPrincipalName}}' }
-}
-@{
-  Name = 'NotifyServiceDesk'
-  Type = 'IdLE.Step.EmitEvent'
-  With = @{
-    Message = 'Offboarded {{Request.Intent.UserPrincipalName}} ({{State.GetMailbox.Mailbox.PrimarySmtpAddress}}).'
-  }
-}
-```
-
-- A string with a `State` placeholder is resolved **right before the step runs**, not during planning. The plan
-  (and the plan export) shows the template as written. All other strings are resolved during planning.
-- Planning checks that the producing step runs earlier and declares the key, and that the `Request` placeholders of
-  the string resolve. The `With` type check of the value runs after the resolution.
-- If the producing step did not run or did not return the value, the step fails (`StateReferenceUnresolved`).
-  Guard it with a [Precondition](./preconditions.md#state-of-earlier-steps) if the producer is optional.
-- `State` is not available in `Provider`, `AuthSessionName`, `AuthSessionOptions` and in Context Resolvers.
-
----
+These errors stop the planning. Exception: in a text with a `State.*` template, a wrong type or a wrong value of `State.*`
+causes the error during execution, and the step fails.
 
 ## Example
 
 ```powershell
 @{
-  Name = 'Create UPN'
-  Type = 'IdLE.Step.EnsureAttributes'
+  Name           = 'Leaver mailbox'
+  LifecycleEvent = 'Leaver'
 
-  With = @{
-    IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
-    Attributes  = @{
-      UserPrincipalName = '{{Request.Intent.FirstName}}.{{Request.Intent.LastName}}@example.com'
+  Steps          = @(
+    @{
+      Name = 'Mark account'
+      Type = 'IdLE.Step.EnsureAttributes'
+      With = @{
+        IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
+        Attributes  = @{ Description = 'Leaver, requested by {{Request.Actor}}' }
+      }
     }
-  }
+    @{
+      Name = 'GetMailbox'
+      Type = 'IdLE.Step.Mailbox.GetInfo'
+      With = @{ IdentityKey = '{{Request.Intent.UserPrincipalName}}' }
+    }
+    @{
+      Name = 'Report mailbox'
+      Type = 'IdLE.Step.EmitEvent'
+      With = @{ Message = 'Mailbox type: {{State.GetMailbox.Mailbox.Type}}' }
+    }
+  )
 }
 ```
-
-If:
-
-- FirstName = John
-- LastName = Doe
-
-The resolved value becomes:
-
-```
-John.Doe@example.com
-```
-
----
-
-## Common Patterns
-
-### Pure placeholder resolution
-
-A value containing **only** a single placeholder preserves the resolved type (bool, int, datetime, guid, string):
-
-```powershell
-# Resolves to the actual [bool] value, not the string "True"
-Enabled = '{{Request.Intent.IsEnabled}}'
-```
-
-### Build composite attributes
-
-```powershell
-DisplayName = '{{Request.Intent.FirstName}} {{Request.Intent.LastName}}'
-```
-
-### Include lifecycle event
-
-A value with surrounding text always produces a **string**:
-
-```powershell
-Description = 'Provisioned during {{Request.LifecycleEvent}}'
-```
-
-### Backslash and special characters
-
-Backslash (`\`) is a **literal character** in template strings and requires no escaping.
-Windows-style paths and domain-qualified names work as-is:
-
-```powershell
-# \ is kept as-is; only the placeholder is substituted
-IdentityKey = 'DOMAIN\{{Request.IdentityKeys.sAMAccountName}}'
-# → e.g. 'DOMAIN\jdoe'
-```
-
-### Escaping a literal `{{`
-
-To include a literal `{{` in the output, prefix it with `\`. The escape is applied whenever
-`\{{` is **not** immediately followed by a valid allowed-root template path and `}}`:
-
-```powershell
-# \{{ not followed by a valid path+}} → literal {{ in output
-Value = 'Literal \{{ braces here'
-# → 'Literal {{ braces here'
-
-# \{{ followed by an invalid/disallowed path → also escaped (literal {{ in output)
-Value = '\{{Request.InvalidRoot}}'
-# → '{{Request.InvalidRoot}}'
-```
-
-Summary of backslash behaviour:
-
-| Input | Result |
-| ----- | ------ |
-| `DOMAIN\{{Request.IdentityKeys.sAMAccountName}}` | `DOMAIN\jdoe` — `\` literal, valid template resolved |
-| `Literal \{{ braces here` | `Literal {{ braces here` — escape applied |
-| `\{{Request.InvalidRoot}}` | `{{Request.InvalidRoot}}` — invalid root, escape applied |
-| `Literal \{{ and {{Request.Intent.Name}}` | `Literal {{ and TestName` — escape + template |
-
-### Template Validation
-
-During plan build, IdLE validates every template value:
-
-- **Unbalanced braces** — mismatched `{{`/`}}` pairs throw a syntax error.
-- **Invalid path** — paths must use dot-separated identifiers (letters, numbers, underscores).
-- **Disallowed root** — paths outside the allowlist throw a security error.
-- **Null or missing value** — if the resolved path does not exist, an error is thrown.
-- **Non-scalar value** — resolving to a hashtable or array is not allowed.
-
----
-
-## Troubleshooting
-
-### Placeholder not resolved
-
-- Verify the path exists on the request object (allowed `Request.*` roots only).
-- Ensure correct casing and full path (for example, `Request.Context.*`).
-
-### Empty value after substitution
-
-- The referenced path may be `$null`.
-- Validate the request preparation logic before execution.
