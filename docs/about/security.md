@@ -17,7 +17,7 @@ These inputs may come **from users, CI pipelines, or external systems** and **mu
 
 - Workflow definitions (PSD1)
 - Lifecycle requests (input objects)
-- Step parameters (`With`, `When`)
+- Step parameters (`With`, `Condition`, `Precondition`)
 - Provider configuration maps (e.g., `Providers` passed into plan execution)
 - Event payloads (`Event.Data`) emitted by steps/providers
 

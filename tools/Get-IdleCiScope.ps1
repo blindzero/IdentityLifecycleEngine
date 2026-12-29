@@ -75,6 +75,7 @@ $testedMarkdown = @(
     'docs/use/how-to/find-the-path-of-a-value.md'
     'docs/use/how-to/skip-step-for-protected-accounts.md'
     'docs/use/workflows/context-resolver.md'
+    'docs/use/how-to/stop-until-manual-task-is-done.md'
     'examples/README.md'
     'LICENSE.md'
 )

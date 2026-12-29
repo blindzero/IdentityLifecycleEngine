@@ -89,42 +89,27 @@ $result = Invoke-IdlePlan -Plan $plan -Providers $providers
 ## Authentication
 
 This provider does **not** authenticate by itself. Your host/runtime must establish the Exchange Online session before IdLE runs.
-An **AuthSessionBroker** is required. It returns an access token, or `$null` to use the existing connection.
+An **AuthSessionBroker** is required, but the provider does not use the session that it returns. It always uses the
+connection that the host opened with `Connect-ExchangeOnline`. So the broker can return `$null`, see
+[Use the identity of the host process](../../use/providers.md#use-the-identity-of-the-host-process).
 
-- **Auth session name:** `ExchangeOnline`
-- **Auth session options:** `@{ Role = 'Admin' }` (optional routing key)
+Steps do not need `With.AuthSessionName` or `With.AuthSessionOptions`: every step uses the same connection.
 
-Workflow steps reference the session via:
+### Connect to Exchange Online
 
-```powershell
-With = @{
-  AuthSessionName    = 'ExchangeOnline'
-  AuthSessionOptions = @{ Role = 'Admin' }
-}
-```
+| Case | Command |
+| --- | --- |
+| Interactive, with a browser | `Connect-ExchangeOnline -UserPrincipalName admin@contoso.com` |
+| Interactive, without a browser on this computer | `Connect-ExchangeOnline -Device` |
+| Unattended, certificate in the certificate store (only on Windows) | `Connect-ExchangeOnline -CertificateThumbprint '<thumbprint>' -AppId '<app-id>' -Organization '<tenant>.onmicrosoft.com'` |
+| Unattended, certificate file (all platforms) | `Connect-ExchangeOnline -CertificateFilePath '<file>.pfx' -CertificatePassword $password -AppId '<app-id>' -Organization '<tenant>.onmicrosoft.com'` |
+| With a token that the host already has | `Connect-ExchangeOnline -AccessToken '<token>' -UserPrincipalName admin@contoso.com` |
 
-### Token requirements (delegated access)
+More information: [Connect to Exchange Online PowerShell](https://learn.microsoft.com/powershell/exchange/connect-to-exchange-online-powershell).
 
-When using delegated (user) authentication, mint the token for the Exchange Online resource:
+### Token requirements
 
-```powershell
-# Interactive (delegated) — requires user interaction at a browser prompt
-$token = Get-MsalToken `
-    -ClientId '<app-id>' `
-    -TenantId '<tenant-id>' `
-    -Scopes 'https://outlook.office365.com/.default' `
-    -DeviceCode
-
-Connect-ExchangeOnline -AccessToken $token.AccessToken -UserPrincipalName admin@contoso.com
-```
-
-> **Note:** `-DeviceCode` is interactive and requires a user to authenticate via a browser. For **automated/unattended** scenarios, use app-only authentication with a certificate.
-
-App-only authentication example:
-
-```powershell
-Connect-ExchangeOnline -CertificateThumbprint '<thumbprint>' -AppId '<app-id>' -Organization '<tenant>.onmicrosoft.com'
-```
+These requirements apply to `-AccessToken`. Request the token for `https://outlook.office365.com/.default`.
 
 For **delegated** flows, the token's `scp` claim must include:
 - `https://outlook.office365.com/Exchange.Manage` — full mailbox management (delegated)
@@ -185,7 +170,7 @@ $providers = @{
 
 ### Options reference
 
-This provider has no admin-facing option bag. Authentication is handled by your runtime via the AuthSessionBroker.
+This provider has no options.
 
 ---
 
@@ -193,8 +178,9 @@ This provider has no admin-facing option bag. Authentication is handled by your 
 
 - **Idempotency:** Yes — all `Ensure*` methods check current state before making changes; unchanged state = `Changed = $false`
 - **Consistency model:** Depends on Exchange Online replication (eventual consistency for permission changes)
-- **Throttling / rate limits:** Subject to Exchange Online service limits; no built-in retry — delegate retry to the host
-- **Retry behavior:** None built-in; host/runtime is responsible for retry on transient failures
+- **Retry:** The provider marks throttling and server errors of Exchange Online as transient. IdLE then runs the step again,
+  by default up to 3 attempts. To change this, use `-ExecutionOptions` of
+  [Invoke-IdlePlan](../cmdlets/Invoke-IdlePlan.md).
 
 ---
 
@@ -253,11 +239,11 @@ Each entry requires `AssignedUser` (UPN/SMTP), `Right`, and `Ensure` (`Present` 
   → No active Exchange Online session. Call `Connect-ExchangeOnline` before using the provider.
 
 - **`Connect-ExchangeOnline` fails when Microsoft Graph or Az modules are loaded in the same session**
-  → These modules can load different versions of the same assemblies. Get a token first and connect with `-AccessToken` (see [Token requirements](#token-requirements-delegated-access)).
+  → These modules can load different versions of the same assemblies. Get a token first and connect with `-AccessToken` (see [Token requirements](#token-requirements)).
 
 - **`Unauthorized` / 401 when using `-AccessToken`**
   → Token is not scoped for Exchange Online. Ensure you requested scopes for `https://outlook.office365.com/.default`, not `https://graph.microsoft.com/.default`.
-  Verify the token's `scp` claim contains `Exchange.Manage` or `Exchange.ManageAsApp`.
+  Check the claims of the token: `scp` contains `Exchange.Manage` (delegated), or `roles` contains `Exchange.ManageAsApp` (app-only).
 
 - **Access denied when changing mailbox settings**
   → The session identity must have the *Mail Recipients* management role (or Exchange Administrator) for mailbox changes, and *Recipient Management* for permission changes.
