@@ -74,14 +74,7 @@ function New-IdleEntraIDIdentityProvider {
     PSCustomObject with IdLE provider contract methods
 
     .NOTES
-    Requires Microsoft Graph API permissions (delegated or app-only):
-    - User.Read.All, User.ReadWrite.All
-    - Group.Read.All, GroupMember.ReadWrite.All
-    - AdministrativeUnit.Read.All (for ListEntitlements/GrantEntitlement/RevokeEntitlement with Kind=AdministrativeUnit)
-    - AdministrativeUnit.ReadWrite.All (for Grant/Revoke with Kind=AdministrativeUnit)
-    - For delete: User.ReadWrite.All
-
-    See docs/reference/providers/provider-entraID.md for detailed permission requirements.
+    The permissions for Microsoft Graph are in docs/reference/providers/provider-entraID.md.
     #>
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Used only for generated passwords that need to be returned to caller; conversion is necessary for ProtectedString output')]
@@ -153,7 +146,7 @@ function New-IdleEntraIDIdentityProvider {
         # Skip validation if a fake adapter is injected for tests
         # Check TypeNames collection (PSTypeName in hashtable adds to TypeNames, not as a property)
         $isRealAdapter = ($this.Adapter.PSObject.TypeNames -contains 'IdLE.EntraIDAdapter')
-        
+
         if ($isRealAdapter) {
             $prereqCheck = Test-IdleEntraIDPrerequisites
             if (-not $prereqCheck.IsHealthy) {
@@ -221,7 +214,7 @@ function New-IdleEntraIDIdentityProvider {
             $hexPart = $Matches[1]
             $isGuid = [System.Guid]::TryParseExact($hexPart, 'N', [ref]$guid)
         }
-        
+
         if ($isGuid) {
             $user = $this.Adapter.GetUserById($guid.ToString(), $accessToken)
             if ($null -ne $user) {
@@ -365,7 +358,7 @@ function New-IdleEntraIDIdentityProvider {
         $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
 
         $attributes = @{}
-        
+
         # Handle both hashtables and PSCustomObjects
         $getUserProperty = {
             param($obj, $propName)
@@ -379,34 +372,34 @@ function New-IdleEntraIDIdentityProvider {
             }
             return $null
         }
-        
+
         $givenName = & $getUserProperty $user 'givenName'
         if ($null -ne $givenName) { $attributes['GivenName'] = $givenName }
-        
+
         $surname = & $getUserProperty $user 'surname'
         if ($null -ne $surname) { $attributes['Surname'] = $surname }
-        
+
         $displayName = & $getUserProperty $user 'displayName'
         if ($null -ne $displayName) { $attributes['DisplayName'] = $displayName }
-        
+
         $upn = & $getUserProperty $user 'userPrincipalName'
         if ($null -ne $upn) { $attributes['UserPrincipalName'] = $upn }
-        
+
         $mail = & $getUserProperty $user 'mail'
         if ($null -ne $mail) { $attributes['Mail'] = $mail }
-        
+
         $dept = & $getUserProperty $user 'department'
         if ($null -ne $dept) { $attributes['Department'] = $dept }
-        
+
         $jobTitle = & $getUserProperty $user 'jobTitle'
         if ($null -ne $jobTitle) { $attributes['JobTitle'] = $jobTitle }
-        
+
         $officeLocation = & $getUserProperty $user 'officeLocation'
         if ($null -ne $officeLocation) { $attributes['OfficeLocation'] = $officeLocation }
-        
+
         $companyName = & $getUserProperty $user 'companyName'
         if ($null -ne $companyName) { $attributes['CompanyName'] = $companyName }
-        
+
         # Get accountEnabled
         $accountEnabled = & $getUserProperty $user 'accountEnabled'
 
@@ -508,7 +501,7 @@ function New-IdleEntraIDIdentityProvider {
         # Password policy for new users
         $generatedPassword = $null
         $passwordWasGenerated = $false
-        
+
         if ($Attributes.ContainsKey('PasswordProfile')) {
             $payload['passwordProfile'] = $Attributes['PasswordProfile']
         }
@@ -516,18 +509,18 @@ function New-IdleEntraIDIdentityProvider {
             # Generate initial password (GUID format - compliant with Entra ID requirements)
             $generatedPassword = [System.Guid]::NewGuid().ToString()
             $passwordWasGenerated = $true
-            
+
             # Default: force change on first sign-in
             $forceChange = $true
             if ($Attributes.ContainsKey('ForceChangePasswordNextSignIn')) {
                 $forceChange = [bool]$Attributes['ForceChangePasswordNextSignIn']
             }
-            
+
             $payload['passwordProfile'] = @{
                 forceChangePasswordNextSignIn = $forceChange
                 password                      = $generatedPassword
             }
-            
+
             Write-Verbose "Entra ID Provider: Generated initial password (GUID format)"
         }
 
@@ -559,26 +552,26 @@ function New-IdleEntraIDIdentityProvider {
             # Convert to SecureString and ProtectedString for controlled output
             $securePassword = ConvertTo-SecureString -String $generatedPassword -AsPlainText -Force
             $protectedPassword = ConvertFrom-SecureString -SecureString $securePassword
-            
+
             # Always include ProtectedString for reveal path (DPAPI-scoped)
             $result | Add-Member -MemberType NoteProperty -Name 'GeneratedAccountPasswordProtected' -Value $protectedPassword
-            
+
             # Check for explicit opt-in to plaintext output
             $allowPlainTextOutput = $false
             if ($Attributes.ContainsKey('AllowPlainTextPasswordOutput')) {
                 $allowPlainTextOutput = [bool]$Attributes['AllowPlainTextPasswordOutput']
             }
-            
+
             if ($allowPlainTextOutput) {
                 # Include plaintext password only when explicitly requested
                 $result | Add-Member -MemberType NoteProperty -Name 'GeneratedAccountPasswordPlainText' -Value $generatedPassword
                 Write-Verbose "Entra ID Provider: Plaintext password output enabled (AllowPlainTextPasswordOutput=true)"
             }
-            
+
             # Add metadata about password generation
             $result | Add-Member -MemberType NoteProperty -Name 'PasswordGenerated' -Value $true
             $result | Add-Member -MemberType NoteProperty -Name 'PasswordGenerationMethod' -Value 'GUID'
-            
+
             Write-Verbose "Entra ID Provider: Password was generated using GUID method"
         }
 
@@ -827,7 +820,7 @@ function New-IdleEntraIDIdentityProvider {
         # value=true means active sessions existed and were revoked
         # value=false means there were no active sessions to revoke
         $changed = $true
-        
+
         # Pass through the actual Graph API response for accurate Changed status
         if ($null -ne $response -and ($response.PSObject.Properties.Name -contains 'value')) {
             $changed = [bool]$response.value

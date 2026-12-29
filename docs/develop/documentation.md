@@ -33,7 +33,7 @@ The types follow [Diátaxis](https://diataxis.fr/). The front matter field `doc_
 - The title of a how-to names a task: "Skip a step for protected accounts", not "Conditions".
 - A new how-to for users is in `docs/use/how-to/`. In the sidebar, how-tos are in the group "How-to guides".
 - Split, move or delete a page that fits no type. Explanation is not the place for everything else.
-- A page without `doc_type` is not converted yet. Exceptions: generated pages and this page.
+- A page without `doc_type` is not converted yet. Exceptions: the generated pages of the commands, and this page.
 
 ## Templates
 
@@ -167,8 +167,7 @@ If a finding is wrong, change the rule.
 
 ## Examples
 
-`tests/Examples/DocumentationPages.Tests.ps1` reads all code blocks with the language `powershell`, except on generated
-pages:
+`tests/Examples/DocumentationPages.Tests.ps1` reads all code blocks with the language `powershell`, also on generated pages:
 
 | Example | Check |
 | --- | --- |
@@ -199,6 +198,17 @@ Do not edit these files. Change the comment-based help, run the generator and co
 pwsh -NoProfile -File ./tools/Generate-IdleCmdletReference.ps1
 pwsh -NoProfile -File ./tools/Generate-IdleStepReference.ps1
 ```
+
+The pages of the commands have the usual structure of PowerShell help. The pages of the step types follow the type
+`reference`. Their generator reads these parts of the help and fails if one is missing:
+
+| Part of the help | Used for |
+| --- | --- |
+| `.SYNOPSIS` | One sentence for the reader of a workflow, also in the list of all step types |
+| `.DESCRIPTION` | What else the reader needs. No internals: the provider contract is a comment in the code. |
+| `.PARAMETER With` | One line `- <Key>: <description>` for each key, also for nested keys such as `Config.Mode`. Type, default and allowed values come from the `StepMetadataCatalog.psd1`. |
+| `.EXAMPLE` | A step without empty lines. With more than one example, the first line is the title: `# <title>` |
+| `.OUTPUTS` | One line `- Data.<Key>: <description>` or `- State.<Key>: <description>` for each value in the result |
 
 CI also runs the generators. The jobs "Verify cmdlet reference is up to date" and "Verify step reference is up to date"
 fail if a file changes.

@@ -1,26 +1,28 @@
 function Invoke-IdleStepMoveIdentity {
     <#
     .SYNOPSIS
-    Moves an identity to a different container/OU in the target system.
+    Moves an account to another container, for example an OU.
 
     .DESCRIPTION
-    This is a provider-agnostic step. The engine passes the provider resolved from With.Provider (default 'Identity') as -Provider.
-    The provider implements MoveIdentity(identityKey, targetContainer)
-    and returns an object with properties 'IdentityKey' and 'Changed'.
-
-    The step is idempotent by design: if the identity is already in the target container,
-    the provider should return Changed = $false.
-
-    Authentication is handled by the engine: With.AuthSessionName and With.AuthSessionOptions select the
-    auth session passed to provider methods that declare an AuthSession parameter.
+    If the account is already in the container, the step changes nothing.
 
     .PARAMETER With
-    Validated With hashtable (see the step metadata catalog):
-    - IdentityKey (required): the identity identifier
-    - TargetContainer (required): the target container/OU DN
+    Keys of With in the workflow:
+    - IdentityKey: Account, for example a UPN. The supported forms depend on the provider.
+    - TargetContainer: The new container. For Active Directory, the distinguished name of the OU.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
+
+    .EXAMPLE
+    @{
+      Name = 'Move to the OU for leavers'
+      Type = 'IdLE.Step.MoveIdentity'
+      With = @{
+        IdentityKey     = '{{Request.IdentityKeys.SamAccountName}}'
+        TargetContainer = 'OU=Leavers,DC=contoso,DC=com'
+      }
+    }
 
     .OUTPUTS
     System.Collections.Hashtable (Changed)
@@ -36,6 +38,7 @@ function Invoke-IdleStepMoveIdentity {
         [object] $Provider
     )
 
+    # Provider contract: MoveIdentity(IdentityKey, TargetContainer) returns an object with the property Changed.
     $result = $Provider.Invoke('MoveIdentity', @($With.IdentityKey, $With.TargetContainer))
 
     $changed = $null -ne $result -and ($result.PSObject.Properties.Name -contains 'Changed') -and [bool]$result.Changed

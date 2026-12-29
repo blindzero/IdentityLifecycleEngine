@@ -9,37 +9,34 @@
 function New-IdleAuthSession {
     <#
     .SYNOPSIS
-    Creates a simple AuthSessionBroker for use with IdLE providers.
+    Creates a broker that selects the auth session for each step.
 
     .DESCRIPTION
-    Creates an AuthSessionBroker that routes authentication based on user-defined options.
-    The broker is used by steps to acquire credentials at runtime without embedding
-    secrets in workflows or provider construction.
-
-    This is a thin wrapper that delegates to IdLE.Core\New-IdleAuthSessionBroker.
+    Pass the broker in -Providers with the key AuthSessionBroker. A step selects its session with With.AuthSessionName
+    and With.AuthSessionOptions, so the workflow contains no secrets.
 
     .PARAMETER SessionMap
-    A hashtable that maps session configurations to auth sessions.
+    Hashtable that maps a selection to a session. The key is a hashtable with AuthSessionName, options, or both. The value
+    is the session, or a hashtable with AuthSessionType and Credential.
 
     .PARAMETER DefaultAuthSession
-    Optional default auth session to return when no session options are provided.
+    Session for steps that select no session, and for selections that are not in -SessionMap.
 
     .PARAMETER AuthSessionType
-    Optional default authentication session type. When provided, allows simple (untyped) 
-    session values. When not provided, values must be typed descriptors.
+    Type of the sessions. Without this parameter, each value needs its own AuthSessionType.
 
     Valid values:
-    - 'OAuth': Token-based authentication (e.g., Microsoft Graph, Exchange Online)
-    - 'PSRemoting': PowerShell remoting execution context (e.g., Entra Connect)
-    - 'Credential': Credential-based authentication (e.g., Active Directory, mock providers)
-    - 'HostProcess': The identity of the host process. Has no session value.
+    - Credential: PSCredential, for example for Active Directory and Entra Connect
+    - OAuth: access token, for example for Microsoft Graph
+    - PSRemoting: session for PowerShell remoting
+    - HostProcess: the identity of the host process. This type has no value.
 
     .EXAMPLE
-    # Simple broker with single credential
+    # One credential for all steps
     $authSessionBroker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSessionType 'Credential'
 
     .EXAMPLE
-    # Mixed-type broker for AD + EXO
+    # Different types of sessions
     $authSessionBroker = New-IdleAuthSession -SessionMap @{
         @{ AuthSessionName = 'AD' } = @{ AuthSessionType = 'Credential'; Credential = $adCred }
         @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $token }
@@ -53,10 +50,7 @@ function New-IdleAuthSession {
     }
 
     .OUTPUTS
-    PSCustomObject with AcquireAuthSession method
-
-    .NOTES
-    For detailed documentation, see: Get-Help IdLE.Core\New-IdleAuthSessionBroker -Full
+    PSCustomObject with the method AcquireAuthSession
     #>
     [CmdletBinding()]
     param(
@@ -85,7 +79,7 @@ function New-IdleAuthSession {
     if ($PSBoundParameters.ContainsKey('AuthSessionType')) {
         $params['AuthSessionType'] = $AuthSessionType
     }
-    
+
     return IdLE.Core\New-IdleAuthSessionBroker @params
 }
 

@@ -4,36 +4,35 @@ function New-IdleRequest {
     Creates a lifecycle request object.
 
     .DESCRIPTION
-    Creates and normalizes an IdLE LifecycleRequest representing business intent
-    (e.g. Joiner/Mover/Leaver). CorrelationId is generated if missing. Actor is optional.
+    The request contains the lifecycle event and the values for a workflow. Conditions and templates read them, for
+    example Request.Intent.Department.
 
     .PARAMETER LifecycleEvent
-    The lifecycle event name (e.g. Joiner, Mover, Leaver).
+    Name of the lifecycle event, for example Joiner, Mover or Leaver. It must be the same as in the workflow.
 
     .PARAMETER CorrelationId
-    Correlation identifier for audit/event correlation. Generated if missing.
+    Identifier of the run, which is also in all events. Without this parameter, IdLE creates a new one.
 
     .PARAMETER Actor
-    Optional actor claim who initiated the request. Not required by the core engine in V1.
+    Person or system that started the request, for the audit.
 
     .PARAMETER IdentityKeys
-    A hashtable of system-neutral identity keys (e.g. EmployeeId, UPN, ObjectId).
+    Hashtable with the keys of the identity, for example EmployeeId or UserPrincipalName.
 
     .PARAMETER Intent
-    A hashtable containing the caller-provided action inputs for the workflow (attributes,
-    entitlements, operator flags, etc.).
+    Hashtable with the values that the workflow sets or decides on, for example attributes.
 
     .PARAMETER Context
-    A hashtable containing read-only associated context provided by the host or resolvers
-    (e.g. identity snapshots, device hints). Must not be treated as mutable state within IdLE.
+    Hashtable with other data of the host, only for reading. Context resolvers add their data during planning.
 
     .EXAMPLE
-    # Minimal Joiner request — CorrelationId is auto-generated, Intent/Context default to empty
-    New-IdleRequest -LifecycleEvent Joiner -CorrelationId (New-Guid) -IdentityKeys @{ EmployeeId = '12345' }
+    New-IdleRequest -LifecycleEvent 'Leaver' -IdentityKeys @{ EmployeeId = '12345' }
 
     .EXAMPLE
-    # Joiner request with caller-provided action inputs (Intent) and read-only associated context (Context)
-    New-IdleRequest -LifecycleEvent Joiner -CorrelationId (New-Guid) -IdentityKeys @{ EmployeeId = '12345' } -Intent @{ Department = 'Engineering'; Title = 'Engineer' } -Context @{ Identity = @{ ObjectId = 'abc-123' } }
+    New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'hr-system' -IdentityKeys @{ EmployeeId = '12345' } -Intent @{
+        Department = 'Engineering'
+        Title      = 'Engineer'
+    }
 
     .OUTPUTS
     IdleLifecycleRequest
