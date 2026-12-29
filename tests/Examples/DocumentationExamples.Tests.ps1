@@ -102,3 +102,42 @@ Describe 'docs/use/how-to/skip-step-for-protected-accounts.md' {
         }
     }
 }
+
+Describe 'docs/use/workflows/retry.md' {
+    It 'uses the profile of the step: <Failures> transient errors give <Status> after <Attempts> attempts' -ForEach @(
+        @{ Failures = 0; Status = 'Completed'; Attempts = 1 }
+        @{ Failures = 5; Status = 'Completed'; Attempts = 6 }
+        @{ Failures = 6; Status = 'Failed'; Attempts = 6 }
+    ) {
+        Mock -ModuleName 'IdLE.Core' -CommandName 'Start-Sleep'
+        $step, $run = Get-DocumentationExample -Page 'docs/use/workflows/retry.md'
+
+        $provider = [pscustomobject]@{ Calls = 0; Failures = $Failures }
+        $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value { @('IdLE.Identity.Attribute.Ensure') }
+        $provider | Add-Member -MemberType ScriptMethod -Name EnsureAttribute -Value {
+            param($IdentityKey, $Name, $Value)
+            $this.Calls++
+            if ($this.Calls -le $this.Failures) {
+                $exception = [System.Exception]::new('Throttled')
+                $exception.Data['Idle.IsTransient'] = $true
+                throw $exception
+            }
+            [pscustomobject]@{ Changed = $true }
+        }
+
+        $path = New-IdleTestWorkflowFile -FileName 'retry.psd1' -Content "@{ Name = 'Retry'; LifecycleEvent = 'Mover'; Steps = @($step) }"
+        $request = New-IdleRequest -LifecycleEvent 'Mover' -IdentityKeys @{ UserPrincipalName = 'mpower@example.com' } -Intent @{ Department = 'IT' }
+        # Used by the example, which runs in this scope.
+        $plan = New-IdlePlan -WorkflowPath $path -Request $request -Providers @{ Identity = $provider }
+        $null = $plan
+
+        $null = . ([scriptblock]::Create($run))
+
+        $result.Status | Should -Be $Status
+        $provider.Calls | Should -Be $Attempts
+        @($result.Events | Where-Object Type -EQ 'IdLE.Step.Retrying').Count | Should -Be ($Attempts - 1)
+        if ($Status -eq 'Completed') {
+            $result.Steps[0].Attempts | Should -Be $Attempts
+        }
+    }
+}
