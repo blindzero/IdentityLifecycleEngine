@@ -73,6 +73,7 @@ $testedMarkdown = @(
     'docs/use/quickstart.md'
     'docs/use/workflows/conditions.md'
     'docs/use/how-to/skip-step-for-protected-accounts.md'
+    'docs/use/how-to/stop-until-manual-task-is-done.md'
     'examples/README.md'
     'LICENSE.md'
 )

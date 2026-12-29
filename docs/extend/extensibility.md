@@ -45,19 +45,18 @@ A new provider typically involves:
 
 1. A contract interface (if not already present)
 2. A provider implementation module
-3. Auth session acquisition via host execution context (AuthSessionBroker)
+3. An `AuthSession` parameter on every method that needs authentication
 4. Contract tests and unit tests
 
 ### Auth session acquisition
 
-IdLE keeps authentication out of the core engine. Providers acquire sessions through the execution context:
-
-- `Context.AcquireAuthSession(Name, Options)`
+The host authenticates. The engine gets the session from the broker of the host and passes it to every provider method
+that has an `AuthSession` parameter. Steps and providers do not acquire sessions.
 
 Key points:
 
 - Hosts provide an AuthSessionBroker via `Providers.AuthSessionBroker`
-- Providers request sessions by name (e.g., `MicrosoftGraph`, `ActiveDirectory`)
+- A step selects a session with `With.AuthSessionName`, for example `MicrosoftGraph`
 - Options are data-only (ScriptBlocks rejected)
 - The broker handles caching, interactive auth policy, and secret management
 

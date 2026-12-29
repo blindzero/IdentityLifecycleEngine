@@ -51,12 +51,21 @@ $providers = @{
 
 ## Authentication
 
-No authentication is required. The Mock provider ignores `AuthSessionName`.
+The Mock provider needs no authentication. A step with `With.AuthSessionName` still needs an
+`AuthSessionBroker` and fails without one.
 
 ## Supported operations
 
-- Identity: create/update attributes (in-memory)
-- Entitlements: ensure/remove group memberships (in-memory)
+All changes are only in memory.
+
+| Step type | Notes |
+| --- | --- |
+| `IdLE.Step.EnsureAttributes` | A missing identity is created. |
+| `IdLE.Step.DisableIdentity` | |
+| `IdLE.Step.EnsureEntitlement` | Every `Kind` is accepted. The identity must exist. |
+| `IdLE.Step.PruneEntitlements`, `IdLE.Step.PruneEntitlementsEnsureKeep` | |
+
+Other step types cannot be planned, for example `IdLE.Step.CreateIdentity`.
 
 ## Context Resolvers
 

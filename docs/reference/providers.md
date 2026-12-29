@@ -13,7 +13,7 @@ sidebar_label: Providers
 - **[Entra ID](providers/provider-entraID.md)** — Identity operations against Microsoft Entra ID via Microsoft Graph
 - **[Exchange Online](providers/provider-exchangeonline.md)** — Messaging / mailbox related operations against Exchange Online
 - **[DirectorySync.EntraConnect](providers/provider-directorysync-entraconnect.md)** — Directory synchronization provider for Entra Connect / sync-cycle related operations
-- **[Mock Provider](providers/provider-mock.md)** — In-memory / file-backed provider for tests and local development without live systems
+- **[Mock Provider](providers/provider-mock.md)** — In-memory provider for tests and local development without live systems
 
 ---
 
@@ -21,7 +21,7 @@ sidebar_label: Providers
 
 - Match the **capabilities required by your steps** to the provider’s `GetCapabilities()` output.
 - Steps acquire auth sessions via `Context.AcquireAuthSession(...)` and pass them to provider methods that accept an optional `AuthSession` parameter (host-controlled).
-- In workflows, steps select a provider by **alias** (defaults to `Identity` if omitted).
+- In workflows, steps select a provider by **alias** (if omitted: `Identity`, for mailbox steps `ExchangeOnline`, for `IdLE.Step.TriggerDirectorySync` `DirectorySync`).
 
 Related:
 
