@@ -138,13 +138,13 @@ and only the jobs of the affected areas run:
 | --- | --- | --- |
 | `code` | every file except `docs/**`, `website/**` and `*.md`, plus documentation files that tests read | Pester, PSScriptAnalyzer |
 | `reference` | `src/**`, `tools/**`, `docs/reference/**` | cmdlet and step reference checks |
-| `site` | `docs/**`, `website/**`, `examples/workflows/templates/**`, `tools/**` | docs audit, Vale (warnings only), website build |
+| `site` | `docs/**`, `website/**`, `examples/workflows/templates/**`, `tools/**` | docs audit with a test of the examples, Vale (warnings only), website build |
 
 - Unknown files count as `code`. Changes to `.github/workflows/**` and pushes to `main` run everything.
 - The final job **"CI Gate"** is the only required check of this workflow. It fails if a job failed, or if a job was
   skipped although its area is affected.
 - The mapping lives in `tools/Get-IdleCiScope.ps1`. If a test starts to read a documentation file, add that file to the
-  list in this script. A new CI job must be added to the `needs` list and to the checks of the `CI Gate` job.
+  list in this script (not for `tests/Examples/DocumentationPages.Tests.ps1`, it runs in the docs audit job). A new CI job must be added to the `needs` list and to the checks of the `CI Gate` job.
 
 ---
 

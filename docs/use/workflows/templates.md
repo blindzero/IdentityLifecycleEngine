@@ -57,6 +57,11 @@ the step's reference page):
 
 ```powershell
 @{
+  Name = 'GetMailbox'
+  Type = 'IdLE.Step.Mailbox.GetInfo'
+  With = @{ IdentityKey = '{{Request.Intent.UserPrincipalName}}' }
+}
+@{
   Name = 'NotifyServiceDesk'
   Type = 'IdLE.Step.EmitEvent'
   With = @{
@@ -83,7 +88,10 @@ the step's reference page):
   Type = 'IdLE.Step.EnsureAttributes'
 
   With = @{
-    UserPrincipalName = '{{Request.IdentityKeys.FirstName}}.{{Request.IdentityKeys.LastName}}@example.com'
+    IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
+    Attributes  = @{
+      UserPrincipalName = '{{Request.Intent.FirstName}}.{{Request.Intent.LastName}}@example.com'
+    }
   }
 }
 ```
@@ -115,7 +123,7 @@ Enabled = '{{Request.Intent.IsEnabled}}'
 ### Build composite attributes
 
 ```powershell
-DisplayName = '{{Request.IdentityKeys.FirstName}} {{Request.IdentityKeys.LastName}}'
+DisplayName = '{{Request.Intent.FirstName}} {{Request.Intent.LastName}}'
 ```
 
 ### Include lifecycle event

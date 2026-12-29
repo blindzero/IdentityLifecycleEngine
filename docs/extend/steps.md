@@ -283,7 +283,9 @@ Catalogs and handlers changed in one step without a compatibility layer.
         OptionalKeys = @('Provider', 'AuthSessionName', 'AuthSessionOptions')
     }
 }
+```
 
+```powershell
 # After
 'IdLE.Step.DisableIdentity' = @{
     Handler              = 'Invoke-IdleStepDisableIdentity'

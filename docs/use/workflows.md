@@ -88,6 +88,8 @@ This example shows a small workflow with:
       }
 
       OnPreconditionFalse = 'Continue'
+
+      With = @{ IdentityKey = '{{Request.IdentityKeys.EmployeeId}}' }
     }
   )
 }
@@ -103,7 +105,8 @@ At a high level, a workflow contains:
 - a list of context resolver instructions (`ContextResolvers`)
 - a list of steps (ordered) (`Steps`)
 - per-step configuration (`With`)
-- per-step optional execution logic (`Condition`, `Precondition`, `OnFailureSteps`, etc.)
+- per-step optional execution logic (`Condition`, `Precondition`, etc.)
+- a list of steps that run after a failure (`OnFailureSteps`)
 
 The Big Picture is described in [Concepts](../about/concepts.md).
 
@@ -154,11 +157,13 @@ Each step supports several optional execution control properties:
 |---|---|---|
 | `Condition` | Plan time | Include or skip the step based on request/intent data during planning. See [Conditions](workflows/conditions.md) |
 | `Precondition` | Execution time (runtime) | Guard the step against stale or unsafe state immediately before execution. See Runtime [Preconditions](workflows/preconditions.md). |
-| `OnFailureSteps` | After failure (workflow-level) | Cleanup/rollback steps run after a primary step fails. |
+
+`OnFailureSteps` is not a key of a step but of the workflow. These steps run after a step in `Steps` fails.
 
 :::warning Do not confuse Conditions and Preconditions
 **Conditions** decide step applicability during **planning** (a step becomes `NotApplicable`).  
-**Preconditions** guard step behavior during **execution** (`OnPreconditionFalse` can mark the step `Blocked`, `Failed`, or allow it to `Continue`).
+**Preconditions** guard step behavior during **execution** (`OnPreconditionFalse` is `Blocked`, `Fail` or `Continue`).
+:::
 
 ---
 
