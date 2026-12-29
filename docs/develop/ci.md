@@ -53,8 +53,12 @@ To get the same review for your local changes, use the skill in [Claude Code](ht
 
 ## Mentions of Claude
 
-If you write `@claude` in an issue or a pull request, the workflow `.github/workflows/claude.yml` answers. In a pull
-request it can also commit changes to the branch. This works only for people with write access.
+The workflow `.github/workflows/claude.yml` answers if you write `@claude` in one of these places:
+
+- Title, description or comment of an issue
+- Comment or review of a pull request, but not its title or description
+
+In a pull request it can also commit changes to the branch. This works only for people with write access.
 
 ## Example
 
