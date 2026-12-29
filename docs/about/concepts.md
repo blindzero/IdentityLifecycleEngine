@@ -7,7 +7,7 @@ IdLE is a **generic, headless, configuration-driven engine for identity lifecycl
 
 - **Workflows** (data-only PSD1 files) declare what should happen,
 - **Steps** implement provider-agnostic, idempotent convergence logic, and
-- **Providers** adapt to external systems and manage authentication.
+- **Providers** adapt to external systems. Your host supplies the authentication.
 
 The engine first builds a **deterministic, auditable execution plan** from a LifecycleRequest and a workflow (Plan → Execute). **Planning validates** conditions, inputs, and required provider capabilities; **Execution runs** only the produced plan to ensure repeatability, safe approvals, and reliable auditing.
 This design **prioritizes portability, testability (mockable providers), and minimal runtime assumptions** by keeping the core headless and side-effect free.
@@ -63,7 +63,7 @@ This page explains the **big picture**: responsibilities, trust boundaries, and 
   - Implement infrastructure-specific behavior
   - Fulfill contracts expected by steps
   - Encapsulate external system details
-  - Authenticate and manage sessions
+  - Use the auth session that the engine gets from the broker of the host
 
 If you want the practical version of this (how to supply providers/auth in a run), see:
 [Walkthrough 5: Providers and authentication](../use/walkthrough/05-providers-authentication.md).

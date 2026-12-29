@@ -6,8 +6,8 @@
 [![Latest](https://img.shields.io/github/v/release/blindzero/IdentityLifecycleEngine?sort=semver)](https://github.com/blindzero/IdentityLifecycleEngine/releases?q=prerelease%3Afalse)
 [![All Releases](https://img.shields.io/github/v/release/blindzero/IdentityLifecycleEngine?include_prereleases&sort=semver)](https://github.com/blindzero/IdentityLifecycleEngine/releases)
 
-[![PowerShell](https://img.shields.io/badge/PowerShell-7%2B-blue)](#requirements)
-[![Pester](https://img.shields.io/badge/Tests-Pester%205-blueviolet)](#testing)
+[![PowerShell](https://img.shields.io/badge/PowerShell-7%2B-blue)](docs/use/installation.md)
+[![Pester](https://img.shields.io/badge/Tests-Pester%205-blueviolet)](docs/develop/testing.md)
 [![License](https://img.shields.io/badge/License-See%20LICENSE-lightgrey)](LICENSE.md)
 
 ---

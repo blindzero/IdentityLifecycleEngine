@@ -150,7 +150,7 @@ For stable releases, all shipped module manifests must have:
 
 Pre-releases use tags in the form:
 
-- `vMAJOR.MINOR.PATCH-&lt;label&gt;` (example: `v1.2.0-preview.1`, `v1.2.0-rc.1`)
+- `vMAJOR.MINOR.PATCH-<label>` (example: `v1.2.0-preview.1`, `v1.2.0-rc.1`)
 
 **Important:** the module manifests still use the *base* version:
 
@@ -280,7 +280,7 @@ The bundle content is defined by the `NestedModules` list in `src/IdLE/IdLE.psd1
 
 **Workflow Behavior:**
 
-- On tag pushes matching `v*`, the workflow publishes the `IdLE` package to PSGallery.
+- On pushes of a stable tag (`vMAJOR.MINOR.PATCH`), the workflow publishes the `IdLE` package to PSGallery.
 - For manual runs (`workflow_dispatch`), publishing is only performed when **publish_psgallery** is set to `true`.
 - Before publishing, the `psgallery_local_test` job publishes the package to a local PSRepository, installs and imports it,
   and verifies that all bundled modules are loaded from the installed package.

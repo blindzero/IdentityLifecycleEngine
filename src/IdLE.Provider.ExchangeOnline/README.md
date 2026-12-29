@@ -28,7 +28,7 @@ $plan = New-IdlePlan -WorkflowPath '.\leaver.psd1' -Request $request -Providers 
 - PowerShell 7.0+
 - ExchangeOnlineManagement module v3.1.0 or later (`Install-Module ExchangeOnlineManagement -MinimumVersion 3.1.0`)
 - Authenticated Exchange Online session (host-managed)
-- **App-only auth**: Windows only (MVP)
+- App-only authentication: `-CertificateThumbprint` works only on Windows, `-CertificateFilePath` on all platforms
 
 ## Documentation
 

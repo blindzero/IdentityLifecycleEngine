@@ -81,17 +81,8 @@ Steps must:
 - not perform authentication
 - write only declared `State.*` outputs
 
-### ScriptBlock Validation in Steps
-
-**All step implementations must validate their inputs using the centralized helper:**
-
-```powershell
-Assert-IdleNoScriptBlock -InputObject $config -Path 'With.Config'
-```
-
-- Do not implement custom ScriptBlock checks
-- Use `Assert-IdleNoScriptBlock` from `IdLE.Core` for consistent enforcement
-- The helper recursively validates hashtables, arrays, and PSCustomObjects
+The engine validates `With` before it calls the step, so a step does not repeat these checks.
+See [docs/extend/steps.md](docs/extend/steps.md#security-data-only-constraint).
 
 ---
 
@@ -99,8 +90,8 @@ Assert-IdleNoScriptBlock -InputObject $config -Path 'With.Config'
 
 Providers:
 
-- handle authentication
-- use `ExecutionContext.AcquireAuthSession()`
+- use the auth session that the engine passes to the `AuthSession` parameter
+- must not implement authentication flows
 - must be mockable
 - must not assume global state
 
