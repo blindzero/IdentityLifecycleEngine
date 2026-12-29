@@ -139,8 +139,8 @@ function New-IdleExchangeOnlineProvider {
             return $AuthSession.GetNetworkCredential().Password
         }
 
-        # Default: allow null for existing session-based commands
-        return $null
+        # Do not use the connection of the host if the session has another form.
+        throw "AuthSession format not recognized. Expected: access token (text, object with an AccessToken property or a GetAccessToken() method, PSCredential), or the session type 'HostProcess'."
     }
 
     $normalizeMailboxType = {

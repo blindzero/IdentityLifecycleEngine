@@ -326,6 +326,22 @@ Describe 'ExchangeOnline provider - Unit tests' {
         }
     }
 
+    Context 'Auth session' {
+        It 'uses the connection of the host for the session type HostProcess' {
+            Add-TestMailbox -PrimarySmtpAddress 'host@contoso.com'
+            $session = [pscustomobject]@{ PSTypeName = 'IdLE.HostProcessAuthSession'; AuthSessionType = 'HostProcess' }
+
+            $provider.GetMailbox('host@contoso.com', $session).PrimarySmtpAddress | Should -Be 'host@contoso.com'
+        }
+
+        It 'rejects a session of another form, and does not use the connection of the host' {
+            Add-TestMailbox -PrimarySmtpAddress 'host@contoso.com'
+
+            { $provider.GetMailbox('host@contoso.com', [pscustomobject]@{ Name = 'unknown' }) } |
+                Should -Throw -ExpectedMessage '*AuthSession format not recognized*'
+        }
+    }
+
     Context 'EnsureMailboxType' {
         It 'converts user mailbox to shared mailbox' {
             Add-TestMailbox -PrimarySmtpAddress 'user2@contoso.com' -RecipientTypeDetails 'UserMailbox'
