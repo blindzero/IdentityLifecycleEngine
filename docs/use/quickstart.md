@@ -1,69 +1,41 @@
 ---
-title: Quick Start
+title: Quick start
 sidebar_label: Quick Start
+doc_type: tutorial
 ---
 
-This Quick Start gets you from **zero** to a first successful run of the IdLE lifecycle:
+## Goal
 
-1. Define a **workflow** (data-only `.psd1`)
-2. Create a **request** (business intent)
-3. Build a **plan** (validation + template resolution)
-4. **Invoke** the plan (execution + events)
+You run a first workflow in five minutes. It uses the mock provider, so it changes no system.
 
-:::info
-IdLE does not ship a “live system host”.
-**Your host** (script, CI job, service) **must supply provider instances** and (if needed) authentication.
-:::
+## Steps
 
----
+You need PowerShell 7 and the module `IdLE`, see [Installation](./installation.md). Run all commands in one session.
 
-## Prerequisites
+### 1. Write a workflow
 
-- PowerShell **7.x** or later (`pwsh`)
-- IdLE is installed, see [Installation](installation.md)
-
----
-
-## 1) Import the module
+A workflow is a file that contains only data. This one has two steps: write an event and set two attributes.
 
 ```powershell
-# IdLE (engine, built-in steps and providers, incl. the safe Mock provider)
 Import-Module -Name IdLE
-```
 
----
+$workflowPath = Join-Path ([System.IO.Path]::GetTempPath()) 'idle-quickstart.psd1'
 
-## 2) Create a minimal workflow file
-
-Workflows are **data-only definitions of what to do**, represented as PowerShell hashtables stored in `.psd1` files.
-
-Create a temporary workflow file with two steps:
-
-- `IdLE.Step.EmitEvent` (no external side effects)
-- `IdLE.Step.EnsureAttributes` (runs against the mock provider)
-
-```powershell
-$workflowPath = Join-Path ([System.IO.Path]::GetTempPath()) 'idle-quickstart-joiner.psd1'
-
-$workflowContent = @'
+Set-Content -Path $workflowPath -Value @'
 @{
-  Name           = 'QuickStart - Joiner (Mock)'
+  Name           = 'Quick start'
   LifecycleEvent = 'Joiner'
 
   Steps          = @(
     @{
-      Name = 'Emit start'
+      Name = 'Start'
       Type = 'IdLE.Step.EmitEvent'
-      With = @{
-        Message = 'Starting Joiner workflow (QuickStart)'
-      }
+      With = @{ Message = 'Hello {{Request.Intent.GivenName}}' }
     }
-
     @{
-      Name = 'Ensure demo attributes'
+      Name = 'Set name'
       Type = 'IdLE.Step.EnsureAttributes'
       With = @{
-        Provider    = 'Identity'
         IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
         Attributes  = @{
           GivenName = '{{Request.Intent.GivenName}}'
@@ -74,22 +46,11 @@ $workflowContent = @'
   )
 }
 '@
-
-Set-Content -Path $workflowPath -Value $workflowContent -Encoding UTF8 -Force
-
-$workflowPath
 ```
 
-:::warning
-Workflow definitions are **data-only**. Do not embed executable code (ScriptBlocks).
-This is a [core security boundary](../about/security.md) in IdLE.
-:::
+### 2. Create a request
 
----
-
-## 3) Create a request
-
-A request represents **business intent** (here a joiner) plus input data.
+The request says what happens to whom. IdLE inserts its values into the text between `{{` and `}}`.
 
 ```powershell
 $request = New-IdleRequest -LifecycleEvent 'Joiner' -IdentityKeys @{
@@ -100,82 +61,39 @@ $request = New-IdleRequest -LifecycleEvent 'Joiner' -IdentityKeys @{
 }
 ```
 
----
+### 3. Create a provider
 
-## 4) Provide providers (host responsibility)
-
-Providers are supplied by your host. For this Quick Start we use the in-memory mock provider.
+A provider makes the changes in a system. The mock provider stores them only in memory.
 
 ```powershell
-$providers = @{
-  Identity = New-IdleMockIdentityProvider
-}
+$providers = @{ Identity = New-IdleMockIdentityProvider }
 ```
 
----
+### 4. Build the plan
 
-## 5) Build the plan (validation + template resolution)
-
-Plan building is a **fail-fast** step. IdLE **validates the workflow** against provider capabilities and resolves templates like
-`{{Request.Intent.GivenName}}`.
+IdLE checks the workflow and inserts the values. It does not change anything yet.
 
 ```powershell
 $plan = New-IdlePlan -WorkflowPath $workflowPath -Request $request -Providers $providers
+$plan.Steps | Select-Object Name, Status
 ```
 
----
-
-## 6) Invoke the plan
-
-The plan is executed by the IdLE invocation engine.
+### 5. Execute the plan
 
 ```powershell
 $result = Invoke-IdlePlan -Plan $plan
 ```
 
----
-
-## 7) Inspect the result and events
+## Result
 
 ```powershell
 $result.Status
-
-# Step results (name, status, timings, messages)
-$result.Steps | Select-Object Name, Status, Type
-
-# Buffered events
-$result.Events | Select-Object StepName, Message, Type, TimestampUtc
+$result.Events | Select-Object StepName, Message
 ```
 
----
+The status is `Completed`. The events contain the message `Hello Max` and the start and the end of every step.
 
-## What to do next
+## Next
 
-- Full **walkthrough** with [1. Workflow definition](./walkthrough/01-workflow-definition.md)
-- **Details of workflow** structure, templates, and conditions: [Workflows](workflows.md)
-
-### Explore repository examples (optional)
-
-The IdLE repository contains an example runner and additional workflow samples.
-This is useful to browse patterns and larger examples, but it is **not required** for normal IdLE usage.
-
-```powershell
-git clone https://github.com/blindzero/IdentityLifecycleEngine
-cd IdentityLifecycleEngine
-
-# List demo workflows (mock category by default)
-.\examples\Invoke-IdleDemo.ps1 -List
-
-# Run one demo workflow (interactive selection)
-.\examples\Invoke-IdleDemo.ps1
-```
-
-:::note
-The demo script uses only the mock provider. The workflow templates in `examples/workflows/templates` are for real
-systems. Your host must supply their providers.
-:::
-
-```powershell
-# List all workflows, including the templates
-.\examples\Invoke-IdleDemo.ps1 -List -Category All
-```
+The [walkthrough](./walkthrough/01-workflow-definition.md) builds a workflow with conditions and groups, and shows how to
+connect a real system.

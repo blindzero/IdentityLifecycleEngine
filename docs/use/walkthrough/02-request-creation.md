@@ -1,75 +1,58 @@
 ---
-title: Walkthrough 2 - Request creation
-sidebar_label: "2. Request creation"
----
-
-This page covers the second artifact in the IdLE lifecycle:
-
-**Workflow → Request → Plan → Invoke → Providers/Auth**
-
-A **request represents business intent** (Joiner/Mover/Leaver) plus the input data used by workflows (identity keys, desired state, and optional context).
-
+title: Walkthrough 2 - Request
+sidebar_label: "2. Request"
+doc_type: tutorial
 ---
 
 ## Goal
 
-**Create a minimal request** that matches the workflow from [Walkthrough 1 - Workflow definition](01-workflow-definition.md).
+You create the request for a new employee in the sales department.
 
-## You will have
+## Steps
 
-- A request object that contains:
-  - `LifecycleEvent`
-  - `IdentityKeys.EmployeeId`
-  - `Intent.GivenName` and `Intent.Surname`
-
----
-
-## 1) Create the request
-
-In PowerShell, create the request like this:
+### 1. Create the request
 
 ```powershell
-$request = New-IdleRequest -LifecycleEvent 'Joiner' -IdentityKeys @{
+$request = New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'HR system' -IdentityKeys @{
   EmployeeId = '12345'
 } -Intent @{
-  GivenName = 'Max'
-  Surname   = 'Power'
+  GivenName  = 'Max'
+  Surname    = 'Power'
+  Department = 'Sales'
 }
 ```
 
-This request provides the values referenced in the workflow templates:
+### 2. Read it
 
-- `{{Request.IdentityKeys.EmployeeId}}`
-- `{{Request.Intent.GivenName}}`
-- `{{Request.Intent.Surname}}`
+- `IdentityKeys` says who it is.
+- `Intent` contains the values for this person. The workflow decides which values are necessary.
+- `Actor` says who or what started the change.
 
----
+In real use, a script or a service creates the request, for example from the data of the HR system.
 
-## 2) What belongs into a request
+### 3. Create a second request
 
-### IdentityKeys
+The second employee works in another department. You use this request on the next page.
 
-**Identity keys uniquely identify** the identity you are acting on (for example: EmployeeId, SamAccountName, UPN).
+```powershell
+$itRequest = New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'HR system' -IdentityKeys @{
+  EmployeeId = '67890'
+} -Intent @{
+  GivenName  = 'Anna'
+  Surname    = 'Field'
+  Department = 'IT'
+}
+```
 
-Identity keys are typically:
+## Result
 
-- stable
-- unique
-- provided by the upstream system (HR, IAM, ticket)
+```powershell
+$request.CorrelationId
+$request.Intent
+```
 
-### Intent
-
-**Intent contains the caller-provided action inputs** (attributes, entitlements, mailbox settings, …) that the workflow should act on.
-
-For this walkthrough we keep it minimal and only set two attributes.
-
-:::info
-Requests are **data-only**.
-Do not embed executable code (ScriptBlocks) and do not store secrets in requests.
-:::
-
----
+IdLE created a correlation ID. All events of this request will contain it, so you can find them later.
 
 ## Next
 
-Continue with [**Walkthrough 3: Plan build**](03-plan-creation.md).
+[Walkthrough 3: build the plan](./03-plan-creation.md)

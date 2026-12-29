@@ -25,8 +25,9 @@ plan.
    $request = New-IdleRequest -LifecycleEvent 'Joiner' -CorrelationId 'TICKET-4711' -Actor 'HR system' -IdentityKeys @{
      EmployeeId = '12345'
    } -Intent @{
-     GivenName = 'Max'
-     Surname   = 'Power'
+     GivenName  = 'Max'
+     Surname    = 'Power'
+     Department = 'IT'
    }
    $plan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
    ```
