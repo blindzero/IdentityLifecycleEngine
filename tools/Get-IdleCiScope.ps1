@@ -75,6 +75,8 @@ $testedMarkdown = @(
     'docs/use/workflows/retry.md'
     'docs/use/how-to/find-the-path-of-a-value.md'
     'docs/use/how-to/skip-step-for-protected-accounts.md'
+    'docs/use/how-to/use-the-account-of-the-host-process.md'
+    'docs/use/providers.md'
     'docs/use/workflows/context-resolver.md'
     'docs/use/how-to/stop-until-manual-task-is-done.md'
     'examples/README.md'

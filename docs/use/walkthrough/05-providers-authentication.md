@@ -167,7 +167,7 @@ $providers = @{
 
 :::info
 All providers for real systems need a broker. For integrated authentication, see
-[Use the identity of the host process](../providers.md#use-the-identity-of-the-host-process).
+[Use the account of the host process](../how-to/use-the-account-of-the-host-process.md).
 :::
 
 

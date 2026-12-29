@@ -203,3 +203,44 @@ Describe 'docs/use/workflows/retry.md' {
         }
     }
 }
+
+
+Describe 'docs/use/providers.md' {
+    BeforeAll {
+        # Used by the example, which runs in this scope.
+        $password = [securestring]::new()
+        $adCredential = [pscredential]::new('ad', $password)
+        $tier0Credential = [pscredential]::new('tier0', $password)
+        $graphToken = 'token'
+        $null = $adCredential, $tier0Credential, $graphToken
+
+        . ([scriptblock]::Create(@(Get-DocumentationExample -Page 'docs/use/providers.md')[0]))
+    }
+
+    It 'the broker of the example selects the documented session' {
+        $broker.AcquireAuthSession('AD', @{ Actor = 'x' }).UserName | Should -Be 'ad'
+        $broker.AcquireAuthSession('AD', @{ Actor = 'x'; Role = 'Tier0' }).UserName | Should -Be 'tier0'
+        $broker.AcquireAuthSession('MicrosoftGraph', $null) | Should -Be 'token'
+    }
+
+    It 'the broker of the example has no session for <Case>' -ForEach @(
+        @{ Case = 'an unknown name'; Name = 'Other'; Options = @{} }
+        @{ Case = 'an unknown option'; Name = 'AD'; Options = @{ Role = 'Other' } }
+        @{ Case = 'the default'; Name = ''; Options = $null }
+    ) {
+        { $broker.AcquireAuthSession($Name, $Options) } | Should -Throw -ExpectedMessage '*auth session*'
+    }
+}
+
+Describe 'docs/use/how-to/use-the-account-of-the-host-process.md' {
+    It 'the broker returns no session, and the step completes' {
+        . ([scriptblock]::Create(@(Get-DocumentationExample -Page 'docs/use/how-to/use-the-account-of-the-host-process.md')[0]))
+        $workflow = New-IdleTestWorkflowFile -FileName 'account.psd1' -Content "@{ Name = 'Account'; LifecycleEvent = 'Leaver'; Steps = @(
+            @{ Name = 'Disable'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'mpower'; AuthSessionName = 'AD' } }) }"
+        $providers = @{ Identity = New-IdleMockIdentityProvider; AuthSessionBroker = $broker }
+
+        $plan = New-IdlePlan -WorkflowPath $workflow -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers
+
+        (Invoke-IdlePlan -Plan $plan).Status | Should -Be 'Completed'
+    }
+}
