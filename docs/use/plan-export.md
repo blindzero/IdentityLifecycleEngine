@@ -14,6 +14,8 @@ plan.
 - IdLE cannot execute or import an exported plan. If only a reviewed plan may run, see
   [Run only an approved plan](./how-to/run-only-an-approved-plan.md).
 - Secrets are replaced with `[REDACTED]`. All other request values are in the file, also personal data.
+- If `IdentityKeys`, `Intent` or `Context` of the request is larger than 64 KB, the file contains only
+  `[TRUNCATED - N bytes]` instead of it.
 
 ## Steps
 
