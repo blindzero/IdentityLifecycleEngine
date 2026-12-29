@@ -1,6 +1,7 @@
 ---
-title: Provider Reference - Microsoft Entra ID (IdLE.Provider.EntraID)
+title: Entra ID provider
 sidebar_label: Entra ID
+doc_type: reference
 ---
 
 import CodeBlock from '@theme/CodeBlock';
@@ -10,194 +11,115 @@ import EntraLeaver from '@site/../examples/workflows/templates/entraid-leaver.ps
 
 ## Summary
 
-- **Module:** `IdLE.Provider.EntraID`
-- **What it’s for:** Entra ID user lifecycle + group and Administrative Unit entitlements (Microsoft Graph API)
-- **Targets:** Microsoft Entra ID (formerly Azure AD) via Microsoft Graph (v1.0)
+`New-IdleEntraIDIdentityProvider` creates a provider for user accounts, groups and administrative units in Entra ID. It uses Microsoft Graph v1.0. Default alias in the step types: `Identity`.
 
-## When to use
+## Requirements
 
-Use this provider when your workflow needs to manage **Entra ID user accounts**, for example:
+- Access to `https://graph.microsoft.com`
+- An access token with these permissions:
 
-- **Joiner:** create or update a user, set baseline attributes, assign baseline groups and Administrative Units
-- **Mover:** update org attributes and managed groups (covered as *optional patterns* inside the Joiner template)
-- **Leaver:** disable account, revoke sessions, optional cleanup (groups, Administrative Units, delete)
+| Task | Permission |
+| --- | --- |
+| Read accounts | `User.Read.All` |
+| Create accounts | `User.Create` and `User.Read.All` |
+| Change attributes | `User.ReadWrite.All` |
+| Enable or disable accounts | `User.EnableDisableAccount.All` and `User.Read.All` |
+| Delete accounts | `User.DeleteRestore.All` |
+| Revoke sessions | `User.RevokeSessions.All` |
+| Read group memberships | `Group.Read.All` |
+| Change group memberships | `GroupMember.ReadWrite.All` |
+| Read administrative units | `AdministrativeUnit.Read.All` |
+| Change administrative units | `AdministrativeUnit.ReadWrite.All` |
 
-Non-goals:
+The names are the same for application and delegated permissions. With delegated permissions, the signed-in user also needs
+an Entra role, for example *User Administrator*. Accounts with an administrator role can need more, see
+[Who can perform sensitive actions](https://learn.microsoft.com/graph/api/resources/users#who-can-perform-sensitive-actions).
 
-- Obtaining tokens or storing secrets (handled by your runtime + AuthSessionBroker pattern)
-- Exchange Online mailbox configuration (use the Exchange Online provider/steps)
+## Authentication
 
-## Getting started
+The auth session is an access token for Microsoft Graph in one of these forms:
 
-### Requirements
-
-- Your runtime must be able to supply a **Microsoft Graph auth session** (token/session object) to IdLE
-- Graph permissions must allow the actions you intend to run (users, groups, Administrative Units)
-
-### Install (PowerShell Gallery)
-
-The provider is part of the `IdLE` package.
-
-```powershell
-Install-Module IdLE -Scope CurrentUser
-Import-Module IdLE
-```
-
-## Quickstart
-
-Create provider (safe defaults):
+- Text
+- Object with the property `AccessToken` or the method `GetAccessToken()`
+- `PSCredential` with the token as password
 
 ```powershell
-$provider = New-IdleEntraIDIdentityProvider
-```
-
-Typical alias pattern:
-
-```powershell
-# Your host gets the Microsoft Graph access token, see Authentication
-$accessToken = '<Microsoft Graph access token>'
-
 $providers = @{
-  Identity          = $provider
+  Identity          = New-IdleEntraIDIdentityProvider
   AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $accessToken -AuthSessionType 'OAuth'
 }
 ```
 
-In a workflow template, reference your auth session via steps (example):
+## Step types
 
-```powershell
-With = @{
-  AuthSessionName    = 'MicrosoftGraph'
-  AuthSessionOptions = @{ Role = 'Admin' }
-}
-```
-
-> Keep tokens/secrets **out of workflow files**. Resolve them in the host/runtime and provide them via the broker.
-
-## Authentication
-
-This provider expects Graph authentication to be supplied at runtime (AuthSessionBroker pattern). Common session shapes used by hosts include:
-
-- raw access token string (Bearer token)
-- object with an `AccessToken` property
-- object that can produce a token (e.g., `GetAccessToken()`)
-
-Recommended wiring in examples:
-- `AuthSessionName = 'MicrosoftGraph'`
-- `AuthSessionOptions = @{ Role = 'Admin' }` for routing (optional)
-- Use a more privileged role only for privileged actions (e.g. delete)
-
-## Context Resolvers
-
-This provider supports Context Resolvers for the allowlisted, read-only capabilities below.
-
-### Capability: `IdLE.Identity.Read`
-
-Writes to scoped path: `Request.Context.Providers.<ProviderAlias>.<AuthSessionKey>.Identity.Profile`  
-Engine-defined View: `Request.Context.Views.Identity.Profile`  
-Type: `PSCustomObject` (`PSTypeName = 'IdLE.Identity'`)
-
-Top-level properties:
-
-| Property | Type | Notes |
-| --- | --- | --- |
-| `PSTypeName` | `string` | Always `IdLE.Identity`. |
-| `IdentityKey` | `string` | The identity key used by the workflow (typically the Entra user `id`). |
-| `Enabled` | `bool` | Derived from Entra user `accountEnabled`. |
-| `Attributes` | `hashtable` | Key/value bag; keys are strings; values are typically `string`. |
-
-`Attributes` keys populated by this provider (when present on the user object):
-
-| Attribute key | Type | Source (Graph field) |
-| --- | --- | --- |
-| `GivenName` | `string` | `givenName` |
-| `Surname` | `string` | `surname` |
-| `DisplayName` | `string` | `displayName` |
-| `UserPrincipalName` | `string` | `userPrincipalName` |
-| `Mail` | `string` | `mail` |
-| `Department` | `string` | `department` |
-| `JobTitle` | `string` | `jobTitle` |
-| `OfficeLocation` | `string` | `officeLocation` |
-| `CompanyName` | `string` | `companyName` |
-
-> **Attribute access**: Profile attributes are nested under the `Attributes` key. In Conditions, use `Request.Context.Views.Identity.Profile.Attributes.DisplayName` (or the scoped `Request.Context.Providers.<ProviderAlias>.<AuthSessionKey>.Identity.Profile.Attributes.DisplayName`), **not** `Request.Context.Views.Identity.Profile.DisplayName` (or `Request.Context.Providers.<ProviderAlias>.<AuthSessionKey>.Identity.Profile.DisplayName`).
-
-### Capability: `IdLE.Entitlement.List`
-
-Writes to scoped path: `Request.Context.Providers.<ProviderAlias>.<AuthSessionKey>.Identity.Entitlements`  
-Engine-defined View: `Request.Context.Views.Identity.Entitlements`  
-Type: `object[]` (array of `PSCustomObject`, `PSTypeName = 'IdLE.Entitlement'`)
-
-Each element represents one entitlement (group membership or Administrative Unit membership).
-Supported Kinds are `Group` and `AdministrativeUnit`; entitlement operations with any other Kind fail. With the
-resolver's `With.Kind`, only that Kind is listed.
-
-**Group entitlements (`Kind = 'Group'`):**
-
-| Property | Type | Notes |
-| --- | --- | --- |
-| `Kind` | `string` | Always `Group`. |
-| `Id` | `string` | Entra group object ID (GUID). |
-| `Mail` | `string` or `$null` | Group `mail` (if returned by Graph). |
-
-**Administrative Unit entitlements (`Kind = 'AdministrativeUnit'`):**
-
-| Property | Type | Notes |
-| --- | --- | --- |
-| `Kind` | `string` | Always `AdministrativeUnit`. |
-| `Id` | `string` | Entra Administrative Unit object ID (GUID). |
-
-Notes:
-- The output paths are fixed by the engine and cannot be changed.
-- Each entry is automatically annotated with `SourceProvider` and `SourceAuthSessionName` metadata.
-- Use the global View (`Request.Context.Views.Identity.Entitlements`) in **Conditions** when you don't need to filter by provider. Use the scoped path when you need results from a specific provider only.
-- See [Context Resolvers](../../use/workflows/context-resolver.md) for the full path reference.
-
-## Configuration
-
-### Provider constructor / factory
-
-- `New-IdleEntraIDIdentityProvider`
-
-**High-signal parameters**
-- `-AllowDelete` — opt-in to enable the `IdLE.Identity.Delete` capability (disabled by default for safety)
-
-### Provider-specific options reference
-
-This provider has **no provider-specific option bag**. Configuration is done through constructor parameters; authentication is handled by your runtime via the broker.
-
-## Required Microsoft Graph permissions
-
-At minimum, you typically need:
-- **Users:** read/write (create/update/disable/delete if enabled)
-- **Groups:** read/write memberships (if you use group entitlement steps)
-- **Administrative Units:** read/write memberships — only required when using `Kind = 'AdministrativeUnit'` in entitlement steps. Group-only workflows do not need these permissions because `ListEntitlements` skips AU Graph calls when `Kind = 'Group'` is specified. The entitlement steps always pass their Kind; an `IdLE.Entitlement.List` context resolver needs `With.Kind = 'Group'`, otherwise it lists both Kinds.
-
-Exact permission names depend on your auth model (delegated vs application) and what operations you enable.
-
-| Capability | Permission (Application) |
+| Step type | Effect |
 | --- | --- |
-| List/Read users | `User.Read.All` |
-| Create/update/disable users | `User.ReadWrite.All` |
-| List group memberships | `Group.Read.All` |
-| Grant/revoke group memberships | `GroupMember.ReadWrite.All` |
-| List AU memberships (`Kind = 'AdministrativeUnit'`) | `AdministrativeUnit.Read.All` |
-| Grant/revoke AU memberships (`Kind = 'AdministrativeUnit'`) | `AdministrativeUnit.ReadWrite.All` |
+| `IdLE.Step.CreateIdentity` | Create an account. An existing account is not changed. |
+| `IdLE.Step.EnsureAttributes` | Set or clear attributes |
+| `IdLE.Step.EnableIdentity`, `IdLE.Step.DisableIdentity` | Enable or disable the account |
+| `IdLE.Step.RevokeIdentitySessions` | Revoke the sign-in sessions. This can take some minutes. |
+| `IdLE.Step.DeleteIdentity` | Delete the account. Needs `-AllowDelete`. |
+| `IdLE.Step.EnsureEntitlement` | Add or remove one group or administrative unit |
+| `IdLE.Step.PruneEntitlements` | Remove all entitlements of one kind except a list |
+| `IdLE.Step.PruneEntitlementsEnsureKeep` | The same, and add the missing entitlements of the list |
 
-## Examples (canonical templates)
+- `IdentityKey` is the object ID, the UPN or the mail address.
+- The entitlement kinds are `Group` and `AdministrativeUnit`. `Id` is the object ID or the display name. If more than one
+  object has this name, the step fails.
+- The provider reads only direct memberships.
 
-These are the **two** canonical Entra ID templates, intended to be embedded directly in documentation.
-Mover scenarios are integrated as **optional patterns** in the Joiner template.
+## Attributes
+
+### CreateIdentity
+
+| Attribute | Notes |
+| --- | --- |
+| `UserPrincipalName` | Default: `IdentityKey` |
+| `DisplayName` | Default: `IdentityKey` |
+| `MailNickname` | Default: the part of the UPN before `@` |
+| `Enabled` | Default: `$true` |
+| `GivenName`, `Surname`, `Mail`, `Department`, `JobTitle`, `OfficeLocation`, `CompanyName` | |
+| `PasswordProfile` | Hashtable for Microsoft Graph with `password` and `forceChangePasswordNextSignIn` |
+| `ForceChangePasswordNextSignIn` | Only without `PasswordProfile`. Default: `$true` |
+
+The provider ignores other attributes. Set them with `IdLE.Step.EnsureAttributes` after the account is created.
+
+Without `PasswordProfile`, the provider generates a password. The result of the run does not contain it
+([issue 444](https://github.com/blindzero/IdentityLifecycleEngine/issues/444)).
+
+### EnsureAttributes
+
+The names in the first table, and every property that Microsoft Graph can change for a
+[user](https://learn.microsoft.com/graph/api/user-update), for example `EmployeeId`. The value `$null` clears an attribute.
+
+## Data for context resolvers
+
+| Capability | Values |
+| --- | --- |
+| `IdLE.Identity.Read` | `Enabled`, and in `Attributes`: `GivenName`, `Surname`, `DisplayName`, `UserPrincipalName`, `Mail`, `Department`, `JobTitle`, `OfficeLocation`, `CompanyName`. Empty attributes are missing. |
+| `IdLE.Entitlement.List` | `Kind` is `Group` or `AdministrativeUnit`, `Id` is the object ID. Groups also have `Mail`. |
+
+Without `Kind = 'Group'` in the context resolver, the provider also reads administrative units and needs the permission for
+it. Paths: [Context resolvers](../../use/workflows/context-resolver.md)
+
+## Options
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `-AllowDelete` | Off | Allows `IdLE.Step.DeleteIdentity`. Without it, planning fails. |
+
+## Errors
+
+| Error | Cause |
+| --- | --- |
+| HTTP status 401 | The token is missing or expired |
+| HTTP status 403 | The token does not have the permission |
+| `Identity with ... not found` | The account does not exist |
+| `is not in a recognized format` | `IdentityKey` is not an object ID, a UPN or a mail address |
+| `required provider capabilities are missing`: `IdLE.Identity.Delete` | The provider was created without `-AllowDelete` |
+
+## Example
 
 <CodeBlock language="powershell" title="examples/workflows/templates/entraid-joiner.psd1">{EntraJoiner}</CodeBlock>
 
 <CodeBlock language="powershell" title="examples/workflows/templates/entraid-leaver.psd1">{EntraLeaver}</CodeBlock>
-
-## Troubleshooting
-
-- **401/403 from Microsoft Graph**: token missing/expired or insufficient Graph permissions for the requested operation.
-- **Auth session not found**: check `AuthSessionName` matches your runtime/broker configuration.
-- **Delete doesn’t work**: deletion is opt-in. Create the provider with `-AllowDelete` and only use delete with a privileged auth role.
-- **Group cleanup is disruptive**: only enable revoke/remove operations when you fully understand the impact (prefer managed allow-lists).
-- **Administrative Unit not found**: the AU must exist in Entra before the workflow runs. When referencing by objectId, confirm the GUID is correct. When referencing by displayName, confirm the name matches exactly and `AdministrativeUnit.Read.All` permission is granted.
-- **Multiple AUs match displayName**: AU display names are not unique in Entra. If multiple AUs share the same name, use the objectId (GUID) instead to ensure deterministic lookup.

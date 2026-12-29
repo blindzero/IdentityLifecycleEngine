@@ -175,6 +175,9 @@ pages:
 | Workflow, step or list of steps | IdLE plans it. The request gets a value for every key that the example uses. |
 | Other PowerShell code | The syntax is valid. |
 
+It also checks that every provider page has the sections of the template and lists all step types that the provider
+supports.
+
 For a page with expected results, add a test to `tests/Examples/DocumentationExamples.Tests.ps1`. To check all pages:
 
 ```powershell

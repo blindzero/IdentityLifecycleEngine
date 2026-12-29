@@ -1,6 +1,7 @@
 ---
-title: Provider Reference - IdLE.Provider.AD (Active Directory)
+title: Active Directory provider
 sidebar_label: Active Directory
+doc_type: reference
 ---
 
 import CodeBlock from '@theme/CodeBlock';
@@ -10,243 +11,116 @@ import AdLeaver from '@site/../examples/workflows/templates/ad-leaver.psd1';
 
 ## Summary
 
-- **Module:** `IdLE.Provider.AD`
-- **Provider kind:** `Identity` + `Entitlement (Groups)`
-- **Targets:** On-premises Windows Active Directory domains
-- **Status:** Built-in
-- **Runs on:** Windows only (requires RSAT / `ActiveDirectory` PowerShell module)
-- **Default safety:** destructive operations are **opt-in** (e.g. delete)
+`New-IdleADIdentityProvider` creates a provider for user accounts and group memberships in Active Directory. Default alias
+in the step types: `Identity`.
 
-## When to use this provider
+## Requirements
 
-Use this provider when your workflow needs to manage **on-premises AD user accounts**, such as:
+- Windows with the PowerShell module `ActiveDirectory` (RSAT)
+- Permissions in Active Directory for the changes in the workflow
 
-- Joiner: create/update AD users and set baseline attributes
-- Mover: update org attributes and adjust managed group memberships
-- Leaver: disable accounts and apply offboarding changes
+## Authentication
 
-Non-goals:
-
-- Configuring connectivity/authentication itself (handled via your runtime context and the AuthSessionBroker)
-- Managing non-user object types (computers, GPOs, etc.)
-
-## Getting started
-
-### Requirements
-
-- Windows host with RSAT / `ActiveDirectory` module available
-- Permissions sufficient for the operations you plan to run (create/modify users, move OUs, manage group membership)
-
-### Install (PowerShell Gallery)
-
-The provider is part of the `IdLE` package.
-
-```powershell
-Install-Module IdLE -Scope CurrentUser
-Import-Module IdLE
-```
-
-## Quickstart
-
-Minimal provider map (safe defaults):
+The auth session is a `PSCredential`. If the broker returns `$null`, the provider uses the account of the host process, see
+[Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
 
 ```powershell
 $providers = @{
   Identity          = New-IdleADIdentityProvider
-  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession (Get-Credential) -AuthSessionType 'Credential'
+  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSessionType 'Credential'
 }
 ```
 
-Typical workflow usage:
+## Step types
 
-- Set the provider alias in your workflow (`With.Provider = 'Directory'` is a common convention)
-- Reference your auth session via `With.AuthSessionName` in steps (recommended for multi-role scenarios)
-
-## Authentication
-
-- An **AuthSessionBroker** is required. It returns a `[PSCredential]`, or `$null` for the **run-as** identity
-  (integrated authentication), see [Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
-- To select a credential per step, set `With.AuthSessionName` and optionally `With.AuthSessionOptions`.
-
-> Keep credentials/secrets **out of** workflow files. Use the broker/host to resolve them at runtime.
-
-## Supported Step Types
-
-The AD provider supports the common identity lifecycle and entitlement operations used by these step types:
-
-| Step type | Typical use | Notes |
-| --- | --- | --- |
-| `IdLE.Step.CreateIdentity` | Create user (if missing) | Identity can be addressed by GUID, UPN, or sAMAccountName |
-| `IdLE.Step.EnsureAttributes` | Set/update AD user attributes | Use placeholders from your request input |
-| `IdLE.Step.DisableIdentity` | Disable user account | Typical leaver action |
-| `IdLE.Step.EnableIdentity` | Enable user account | Rare (rehire) |
-| `IdLE.Step.MoveIdentity` | Move user to another OU | Useful for leaver or org changes |
-| `IdLE.Step.EnsureEntitlement` | Add or remove one group membership | AD entitlements are **groups** |
-| `IdLE.Step.PruneEntitlements` | Remove all groups except a keep list | Typical leaver action |
-| `IdLE.Step.PruneEntitlementsEnsureKeep` | Same, and add the missing groups of the keep list | Typical leaver action |
-| `IdLE.Step.DeleteIdentity` | Delete user | **Opt-in** via `-AllowDelete` (see Configuration) |
-
-## Context Resolvers
-
-This provider supports Context Resolvers for the allowlisted, read-only capabilities below.
-
-### Capability: `IdLE.Identity.Read`
-
-Writes to scoped path: `Request.Context.Providers.<ProviderAlias>.<AuthSessionKey>.Identity.Profile`  
-Engine-defined View: `Request.Context.Views.Identity.Profile`  
-Type: `PSCustomObject` (`PSTypeName = 'IdLE.Identity'`)
-
-Top-level properties:
-
-| Property | Type | Notes |
-| --- | --- | --- |
-| `PSTypeName` | `string` | Always `IdLE.Identity`. |
-| `IdentityKey` | `string` | The identity key used by the workflow (GUID/UPN/sAMAccountName). |
-| `Enabled` | `bool` | Derived from AD user `Enabled`. |
-| `Attributes` | `hashtable` | Key/value bag; keys are strings; values are typically `string`. |
-
-`Attributes` keys populated by this provider (when present on the AD user object):
-
-| Attribute key | Type |
+| Step type | Effect |
 | --- | --- |
-| `GivenName` | `string` |
-| `Surname` | `string` |
-| `DisplayName` | `string` |
-| `Description` | `string` |
-| `Department` | `string` |
-| `Title` | `string` |
-| `EmailAddress` | `string` |
-| `UserPrincipalName` | `string` |
-| `sAMAccountName` | `string` |
-| `DistinguishedName` | `string` |
+| `IdLE.Step.CreateIdentity` | Create an account. An existing account is not changed. |
+| `IdLE.Step.EnsureAttributes` | Set or clear attributes |
+| `IdLE.Step.EnableIdentity`, `IdLE.Step.DisableIdentity` | Enable or disable the account |
+| `IdLE.Step.MoveIdentity` | Move the account to another OU |
+| `IdLE.Step.DeleteIdentity` | Delete the account. Needs `-AllowDelete`. |
+| `IdLE.Step.EnsureEntitlement` | Add or remove one group |
+| `IdLE.Step.PruneEntitlements` | Remove all groups except a list |
+| `IdLE.Step.PruneEntitlementsEnsureKeep` | The same, and add the missing groups of the list |
 
-> **Attribute access**: Profile attributes are nested under the `Attributes` key. Use `Request.Context.Views.Identity.Profile.Attributes.DisplayName` in Conditions (or the scoped `Request.Context.Providers.<ProviderAlias>.<AuthSessionKey>.Identity.Profile.Attributes.DisplayName`), **not** `Request.Context.Views.Identity.Profile.DisplayName`.
+- `IdentityKey` is the object GUID, the UPN or the `sAMAccountName`.
+- The only entitlement kind is `Group`. A group is identified by its distinguished name, GUID or `sAMAccountName`.
+- The provider reads only direct memberships, and never the primary group.
 
-### Capability: `IdLE.Entitlement.List`
+## Attributes
 
-Writes to scoped path: `Request.Context.Providers.<ProviderAlias>.<AuthSessionKey>.Identity.Entitlements`  
-Engine-defined View: `Request.Context.Views.Identity.Entitlements`  
-Type: `object[]` (array of `PSCustomObject`, `PSTypeName = 'IdLE.Entitlement'`)
+### CreateIdentity
 
-Each element represents one AD group membership:
+| Attribute | Notes |
+| --- | --- |
+| `SamAccountName` | Required if `IdentityKey` is a UPN or a GUID. Otherwise the default is `IdentityKey`. |
+| `UserPrincipalName` | Default: `IdentityKey` if it is a UPN |
+| `Name` | Common name (CN). Default: `DisplayName`, then `GivenName` and `Surname`, then `IdentityKey` |
+| `Path` | Distinguished name of the OU |
+| `Enabled` | Default: `$true` |
+| `GivenName`, `Surname`, `DisplayName`, `Description`, `Department`, `Title`, `EmailAddress` | |
+| `Manager` | Distinguished name, UPN or `sAMAccountName` |
+| `OtherAttributes` | Hashtable with other attributes. The keys are the LDAP names, for example `extensionAttribute1`. |
 
-| Property | Type | Notes |
+Attributes for the password:
+
+| Attribute | Notes |
+| --- | --- |
+| `AccountPassword` | Text from `ConvertFrom-SecureString`, created by the same Windows user on the same computer |
+| `AccountPasswordAsPlainText` | Password as text. It is in the plan object, but not in exports and events. |
+| `ResetOnFirstLogin` | The user must change the password at the first sign-in. Default: `$true` |
+
+If the account is enabled and has no password, the provider generates one that fulfills the policy of the domain. The
+result of the run does not contain it, also with `AllowPlainTextPasswordOutput`
+([issue 444](https://github.com/blindzero/IdentityLifecycleEngine/issues/444)).
+
+### EnsureAttributes
+
+- **Name:** `GivenName`, `Surname`, `DisplayName`, `Initials`, `SamAccountName`, `UserPrincipalName`
+- **Organization:** `Description`, `Department`, `Title`, `Company`, `Division`, `Office`, `EmployeeID`, `EmployeeNumber`,
+  `Manager`
+- **Contact:** `EmailAddress`, `OfficePhone`, `MobilePhone`, `HomePhone`, `Fax`, `HomePage`
+- **Address:** `StreetAddress`, `City`, `State`, `PostalCode`, `POBox`, `Country`
+- **Profile:** `HomeDirectory`, `HomeDrive`, `ProfilePath`, `ScriptPath`
+- **Other:** `OtherAttributes`, as for `CreateIdentity`
+
+The value `$null` clears an attribute. `Country` is the code with two letters (`c`). The name (`co`) and the number
+(`countryCode`) are separate attributes, set them with `OtherAttributes`.
+
+Any other attribute name is an error.
+
+## Data for context resolvers
+
+| Capability | Values |
+| --- | --- |
+| `IdLE.Identity.Read` | `Enabled`, and in `Attributes`: `GivenName`, `Surname`, `DisplayName`, `Description`, `Department`, `Title`, `EmailAddress`, `UserPrincipalName`, `sAMAccountName`, `DistinguishedName`. Empty attributes are missing. |
+| `IdLE.Entitlement.List` | `Kind` is `Group`, `Id` is the distinguished name |
+
+Paths: [Context resolvers](../../use/workflows/context-resolver.md)
+
+## Options
+
+| Parameter | Default | Description |
 | --- | --- | --- |
-| `PSTypeName` | `string` | Always `IdLE.Entitlement`. |
-| `Kind` | `string` | Always `Group`. |
-| `Id` | `string` | AD group `DistinguishedName`. |
+| `-AllowDelete` | Off | Allows `IdLE.Step.DeleteIdentity`. Without it, planning fails. |
+| `-PasswordGenerationFallbackMinLength` | 24 | Minimum length of generated passwords |
+| `-PasswordGenerationRequireUpper`, `...Lower`, `...Digit`, `...Special` | `$true` | Characters in generated passwords |
+| `-PasswordGenerationSpecialCharSet` | `!@#$%&*+-_=?` | Special characters in generated passwords |
 
-Notes:
-- The output paths are fixed by the engine and cannot be changed.
-- Each entry is automatically annotated with `SourceProvider` and `SourceAuthSessionName` metadata.
-- Use the global View (`Request.Context.Views.Identity.Entitlements`) in **Conditions** when you don't need to filter by provider. Use the scoped path when you need results from a specific provider only.
-- See [Context Resolvers](../../use/workflows/context-resolver.md) for the full path reference.
+A stricter policy of the domain has priority over the options for passwords.
 
-## Configuration
+## Errors
 
-### Provider factory
+| Message | Cause |
+| --- | --- |
+| `Required component 'ActiveDirectory' is not available` | The module is not installed |
+| `Identity with ... not found` | The account does not exist, or the account of the provider cannot read it |
+| `SamAccountName is required` | `IdentityKey` is a UPN or a GUID, and the attribute is missing |
+| `required provider capabilities are missing`: `IdLE.Identity.Delete` | The provider was created without `-AllowDelete` |
 
-```powershell
-# Safe defaults
-$provider = New-IdleADIdentityProvider
-
-# Opt-in: allow identity deletion (advertises IdLE.Identity.Delete)
-$provider = New-IdleADIdentityProvider -AllowDelete
-```
-
-### Options reference
-
-| Option | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `AllowDelete` | `bool` | `false` | Enables identity deletion capability (opt-in for safety) |
-| `PasswordGenerationFallbackMinLength` | `int` | `24` | Fallback minimum length if domain policy cannot be read |
-| `PasswordGenerationRequireUpper` | `bool` | `true` | Require uppercase in generated passwords (fallback) |
-| `PasswordGenerationRequireLower` | `bool` | `true` | Require lowercase in generated passwords (fallback) |
-| `PasswordGenerationRequireDigit` | `bool` | `true` | Require digit in generated passwords (fallback) |
-| `PasswordGenerationRequireSpecial` | `bool` | `true` | Require special char in generated passwords (fallback) |
-
-## Operational behavior
-
-- **Identity addressing:** GUID (ObjectGuid), UPN, or sAMAccountName (fallback)
-- **Safety defaults:** deletion is disabled unless you pass `-AllowDelete`
-- **Entitlements:** groups only (`Kind='Group'`); entitlement operations with any other Kind (e.g. `AdministrativeUnit`) fail instead of being treated as a group
-
-## Attribute handling
-
-### CreateIdentity attributes
-
-`IdLE.Step.CreateIdentity` maps attributes to `New-ADUser` named parameters. Attributes not listed in the named parameter set can be passed via the `OtherAttributes` container using their **LDAP attribute names** as keys.
-
-```powershell
-@{
-    Name = 'Create AD user'
-    Type = 'IdLE.Step.CreateIdentity'
-    With = @{
-        IdentityKey = '{{Request.IdentityKeys.sAMAccountName}}'
-        Provider    = 'AD'
-        Attributes  = @{
-            GivenName   = '{{Request.Intent.GivenName}}'
-            Surname     = '{{Request.Intent.Surname}}'
-            OtherAttributes = @{
-                extensionAttribute1 = '{{Request.Intent.Department}}'
-            }
-        }
-    }
-}
-```
-
-> **Note:** Keys in `OtherAttributes` must be valid **LDAP attribute names** (e.g. `extensionAttribute1`, `employeeType`), not PowerShell parameter names.
-
-### EnsureAttributes attributes
-
-`IdLE.Step.EnsureAttributes` maps attributes to `Set-ADUser` named parameters. Setting an attribute to `$null` clears the value from the directory. Attributes not listed in the named parameter set can be set or cleared via the `OtherAttributes` container using their **LDAP attribute names** as keys.
-
-**Custom LDAP attributes** (via OtherAttributes container):
-
-```powershell
-@{
-    Name = 'Clear phone numbers'
-    Type = 'IdLE.Step.EnsureAttributes'
-    With = @{
-        IdentityKey = '{{Request.IdentityKeys.sAMAccountName}}'
-        Provider    = 'AD'
-        Attributes  = @{
-            MobilePhone     = $null      # Clears the mobile attribute
-            OfficePhone     = $null      # Clears the telephoneNumber attribute
-            OtherAttributes = @{
-                extensionAttribute1 = 'NewValue'    # Sets custom LDAP attribute
-                employeeType        = $null         # Clears custom LDAP attribute
-            }
-        }
-    }
-}
-```
-
-> **Note:** Keys in `OtherAttributes` must be valid **LDAP attribute names** (e.g. `mobile`, `telephoneNumber`, `extensionAttribute1`), not PowerShell parameter names. Setting a key to `$null` clears that LDAP attribute.
-
-> **Country:** `Country` is the two-letter country code (LDAP attribute `c`, for example `DE`). Active Directory stores the
-> country name (`co`) and the numeric code (`countryCode`) in separate attributes. Set them with `OtherAttributes` if you
-> need them.
-
-## Examples
-
-These are the canonical, **doc-embed friendly** templates for AD.
-Mover scenarios are intentionally folded into Joiner/Leaver (as optional patterns) to keep the template set small.
+## Example
 
 <CodeBlock language="powershell" title="examples/workflows/templates/ad-joiner.psd1">{AdJoiner}</CodeBlock>
 
 <CodeBlock language="powershell" title="examples/workflows/templates/ad-leaver.psd1">{AdLeaver}</CodeBlock>
-
-## Troubleshooting
-
-- **Import fails / ActiveDirectory module missing**  
-  Install RSAT / the `ActiveDirectory` module on the machine where you run IdLE.
-
-- **Access denied / insufficient rights**  
-  Ensure the account used (run-as or broker-provided credential) has the required rights for the operation (create user, set attributes, group membership, move OU).
-
-- **Delete step doesn’t work**  
-  Deletion is **opt-in**. Create the provider with `-AllowDelete` and ensure your workflow uses that provider instance.
-
-- **Group membership changes are risky**  
-  Prefer removing only explicit “managed groups” (allow-list) to avoid breaking access unexpectedly.
