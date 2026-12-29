@@ -16,12 +16,13 @@ import EntraLeaver from '@site/../examples/workflows/templates/entraid-leaver.ps
 ## Requirements
 
 - Access to `https://graph.microsoft.com`
-- An access token with these application permissions:
+- An access token with these permissions:
 
 | Task | Permission |
 | --- | --- |
 | Read accounts | `User.Read.All` |
-| Create accounts, change attributes | `User.ReadWrite.All` |
+| Create accounts | `User.Create` and `User.Read.All` |
+| Change attributes | `User.ReadWrite.All` |
 | Enable or disable accounts | `User.EnableDisableAccount.All` and `User.Read.All` |
 | Delete accounts | `User.DeleteRestore.All` |
 | Revoke sessions | `User.RevokeSessions.All` |
@@ -30,7 +31,8 @@ import EntraLeaver from '@site/../examples/workflows/templates/entraid-leaver.ps
 | Read administrative units | `AdministrativeUnit.Read.All` |
 | Change administrative units | `AdministrativeUnit.ReadWrite.All` |
 
-Accounts with an administrator role can need more, see
+The names are the same for application and delegated permissions. With delegated permissions, the signed-in user also needs
+an Entra role, for example *User Administrator*. Accounts with an administrator role can need more, see
 [Who can perform sensitive actions](https://learn.microsoft.com/graph/api/resources/users#who-can-perform-sensitive-actions).
 
 ## Authentication
