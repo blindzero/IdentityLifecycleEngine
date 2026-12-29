@@ -747,6 +747,16 @@ Describe 'Invoke-IdleStepPruneEntitlementsEnsureKeep (built-in step)' {
             } | Should -Be $Transient
         }
 
+        It 'writes no event for a grant if the account has all Keep entries (bulk method: <Bulk>)' -ForEach @(@{ Bulk = $false }, @{ Bulk = $true }) {
+            if ($Bulk) { & $script:AddBulkMethod }
+
+            # The template keeps an entry that the account already has.
+            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate
+
+            $result.Status | Should -Be 'Completed'
+            @($script:Context.EventSink.Events | Where-Object Type -Like '*.KeepGrant*').Count | Should -Be 0
+        }
+
         It 'reports only entries that could not be removed as Skipped' {
             & $script:AddBulkMethod
             $script:StepTemplate.With.Keep = @(@{ Id = 'CN=G-New' })
