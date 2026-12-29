@@ -726,14 +726,16 @@ Describe 'Invoke-IdleStepPruneEntitlementsEnsureKeep (built-in step)' {
             $failed[0].Level | Should -Be 'Error'
         }
 
-        It 'marks the error as transient only if the provider does (bulk method: <Bulk>, <Id>)' -ForEach @(
+        It 'marks the error as transient if the provider does for one entry (bulk method: <Bulk>, <Id>)' -ForEach @(
             @{ Bulk = $false; Id = 'CN=G-Denied'; Transient = $false }
             @{ Bulk = $false; Id = 'CN=G-Busy'; Transient = $true }
             @{ Bulk = $true; Id = 'CN=G-Denied'; Transient = $false }
             @{ Bulk = $true; Id = 'CN=G-Busy'; Transient = $true }
+            @{ Bulk = $false; Id = 'CN=G-Denied', 'CN=G-Busy'; Transient = $true }
+            @{ Bulk = $true; Id = 'CN=G-Denied', 'CN=G-Busy'; Transient = $true }
         ) {
             if ($Bulk) { & $script:AddBulkMethod }
-            $script:StepTemplate.With.Keep = @(@{ Id = $Id })
+            $script:StepTemplate.With.Keep = @($Id | ForEach-Object { @{ Id = $_ } })
 
             $exception = $null
             try { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } catch { $exception = $_.Exception }

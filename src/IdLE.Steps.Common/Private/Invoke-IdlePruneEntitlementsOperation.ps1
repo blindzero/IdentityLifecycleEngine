@@ -175,6 +175,10 @@ function Invoke-IdlePruneEntitlementsOperation {
                 catch {
                     $grant.Error = $_.Exception.Message
                     $grant.Exception = $_.Exception
+                    # PowerShell wraps an exception of a script method, so the marker is on an inner exception.
+                    for ($inner = $_.Exception; $null -ne $inner; $inner = $inner.InnerException) {
+                        if ($inner.Data['Idle.IsTransient'] -eq $true) { $grant.Transient = $true }
+                    }
                 }
                 $grant
             }
@@ -198,10 +202,10 @@ function Invoke-IdlePruneEntitlementsOperation {
 
         if ($failedGrants.Count -gt 0) {
             $list = @($failedGrants | ForEach-Object { "'$($_.Id)' ($($_.Error))" }) -join '; '
-            # The inner exception keeps the marker for transient errors, so that the engine can repeat the step.
             $exception = [System.InvalidOperationException]::new(
                 "PruneEntitlements: $($failedGrants.Count) entitlement(s) of With.Keep could not be added to '$identityKey': $list",
                 $failedGrants[0].Exception)
+            # The engine repeats the step if at least one error is transient: the next attempt can add this entry.
             if (@($failedGrants | Where-Object { $_.Transient }).Count -gt 0) {
                 $exception.Data['Idle.IsTransient'] = $true
             }
