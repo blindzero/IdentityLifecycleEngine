@@ -66,7 +66,9 @@ function Get-IdleDeterministicJitter {
     }
 
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($Seed)
-    $hash = [System.Security.Cryptography.SHA256]::HashData($bytes)
+    # SHA256.HashData does not exist in PowerShell 7.0.
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try { $hash = $sha256.ComputeHash($bytes) } finally { $sha256.Dispose() }
 
     $u64 = [System.BitConverter]::ToUInt64($hash, 0)
     $unit = $u64 / [double][UInt64]::MaxValue
