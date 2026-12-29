@@ -77,6 +77,7 @@ $testedMarkdown = @(
     'docs/use/walkthrough/03-plan-creation.md'
     'docs/use/walkthrough/04-invoke-results.md'
     'docs/use/workflows/conditions.md'
+    'docs/use/how-to/read-the-password-of-a-new-account.md'
     'docs/use/how-to/run-only-an-approved-plan.md'
     'docs/use/how-to/skip-step-for-protected-accounts.md'
     'docs/use/plan-export.md'

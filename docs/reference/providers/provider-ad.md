@@ -70,10 +70,11 @@ Attributes for the password:
 | `AccountPassword` | Text from `ConvertFrom-SecureString`, created by the same Windows user on the same computer |
 | `AccountPasswordAsPlainText` | Password as text. It is in the plan object, but not in exports and events. |
 | `ResetOnFirstLogin` | The user must change the password at the first sign-in. Default: `$true` |
+| `AllowPlainTextPasswordOutput` | `$true` also returns a generated password as plain text. Default: `$false` |
 
 If the account is enabled and has no password, the provider generates one that fulfills the policy of the domain. The
-result of the run does not contain it, also with `AllowPlainTextPasswordOutput`
-([issue 444](https://github.com/blindzero/IdentityLifecycleEngine/issues/444)).
+result of the run contains it, see
+[Read the password of a new account](../../use/how-to/read-the-password-of-a-new-account.md).
 
 ### EnsureAttributes
 

@@ -246,6 +246,33 @@ Describe 'docs/use/how-to/use-the-account-of-the-host-process.md' {
 }
 
 
+Describe 'docs/use/how-to/read-the-password-of-a-new-account.md' {
+    It 'reads the generated password from the result' {
+        $adapter = [pscustomobject]@{ Password = $null }
+        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByUpn -Value { param($Upn, $AccessToken) $null }
+        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByMail -Value { param($Mail, $AccessToken) $null }
+        $adapter | Add-Member -MemberType ScriptMethod -Name CreateUser -Value {
+            param($Payload, $AccessToken)
+            $this.Password = $Payload.passwordProfile.password
+        }
+        $providers = @{
+            Identity          = New-IdleEntraIDIdentityProvider -Adapter $adapter
+            AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession 'token' -AuthSessionType 'OAuth'
+        }
+        $request = New-IdleRequest -LifecycleEvent 'Joiner'
+        $workflow = New-IdleTestWorkflowFile -FileName 'joiner.psd1' -Content "@{ Name = 'Joiner'; LifecycleEvent = 'Joiner'; Steps = @(
+            @{ Name = 'Create'; Type = 'IdLE.Step.CreateIdentity'; With = @{ IdentityKey = 'mpower@contoso.com'; Attributes = @{} } }) }"
+
+        $run, $decrypt, $convert = Get-DocumentationExample -Page 'docs/use/how-to/read-the-password-of-a-new-account.md'
+        . ([scriptblock]::Create($run.Replace("'./joiner.psd1'", "'$workflow'")))
+        . ([scriptblock]::Create($decrypt))
+        . ([scriptblock]::Create($convert))
+
+        $plainText | Should -Not -BeNullOrEmpty
+        $plainText | Should -Be $adapter.Password
+    }
+}
+
 Describe 'docs/use/plan-export.md and docs/use/how-to/run-only-an-approved-plan.md' {
     BeforeAll {
         $workflow = @(Get-DocumentationExample -Page 'docs/use/walkthrough/01-workflow-definition.md')[0]

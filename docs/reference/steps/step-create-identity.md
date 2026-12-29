@@ -24,6 +24,10 @@ and returns an object with properties 'IdentityKey' and 'Changed'.
 The step is idempotent by design: if the identity already exists, the provider
 should return Changed = $false without creating a duplicate.
 
+If the provider generated a password, the step returns it in Data, so that the host can hand it over:
+GeneratedAccountPasswordProtected, and GeneratedAccountPasswordPlainText only if the attribute
+AllowPlainTextPasswordOutput is $true. IdLE does not redact Data, so do not write the result to a log or a file.
+
 Authentication is handled by the engine: With.AuthSessionName and With.AuthSessionOptions select the
 auth session passed to provider methods that declare an AuthSession parameter.
 

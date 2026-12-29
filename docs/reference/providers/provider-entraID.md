@@ -81,11 +81,12 @@ $providers = @{
 | `GivenName`, `Surname`, `Mail`, `Department`, `JobTitle`, `OfficeLocation`, `CompanyName` | |
 | `PasswordProfile` | Hashtable for Microsoft Graph with `password` and `forceChangePasswordNextSignIn` |
 | `ForceChangePasswordNextSignIn` | Only without `PasswordProfile`. Default: `$true` |
+| `AllowPlainTextPasswordOutput` | `$true` also returns a generated password as plain text. Default: `$false` |
 
 The provider ignores other attributes. Set them with `IdLE.Step.EnsureAttributes` after the account is created.
 
-Without `PasswordProfile`, the provider generates a password. The result of the run does not contain it
-([issue 444](https://github.com/blindzero/IdentityLifecycleEngine/issues/444)).
+Without `PasswordProfile`, the provider generates a password. The result of the run contains it, see
+[Read the password of a new account](../../use/how-to/read-the-password-of-a-new-account.md).
 
 ### EnsureAttributes
 

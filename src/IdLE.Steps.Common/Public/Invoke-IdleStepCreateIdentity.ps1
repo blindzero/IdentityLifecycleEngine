@@ -11,6 +11,10 @@ function Invoke-IdleStepCreateIdentity {
     The step is idempotent by design: if the identity already exists, the provider
     should return Changed = $false without creating a duplicate.
 
+    If the provider generated a password, the step returns it in Data, so that the host can hand it over:
+    GeneratedAccountPasswordProtected, and GeneratedAccountPasswordPlainText only if the attribute
+    AllowPlainTextPasswordOutput is $true. IdLE does not redact Data, so do not write the result to a log or a file.
+
     Authentication is handled by the engine: With.AuthSessionName and With.AuthSessionOptions select the
     auth session passed to provider methods that declare an AuthSession parameter.
 
@@ -23,7 +27,7 @@ function Invoke-IdleStepCreateIdentity {
     Provider handle created by the engine (see docs/extend/steps.md).
 
     .OUTPUTS
-    System.Collections.Hashtable (Changed)
+    System.Collections.Hashtable (Changed, Data)
     #>
     [CmdletBinding()]
     param(
@@ -39,5 +43,23 @@ function Invoke-IdleStepCreateIdentity {
     $result = $Provider.Invoke('CreateIdentity', @($With.IdentityKey, $With.Attributes))
 
     $changed = $null -ne $result -and ($result.PSObject.Properties.Name -contains 'Changed') -and [bool]$result.Changed
-    return @{ Changed = $changed }
+    $output = @{ Changed = $changed }
+
+    # Nobody else knows a generated password. Only these fields are passed on, not the complete provider result.
+    $passwordFields = @(
+        'PasswordGenerated'
+        'GeneratedAccountPasswordProtected'
+        'GeneratedAccountPasswordPlainText'
+        'PasswordGenerationPolicyUsed'
+        'PasswordGenerationMethod'
+    )
+    $data = @{}
+    foreach ($field in $passwordFields) {
+        if ($null -ne $result -and $result.PSObject.Properties.Name -contains $field) {
+            $data[$field] = $result.$field
+        }
+    }
+    if ($data.Count -gt 0) { $output.Data = $data }
+
+    return $output
 }
