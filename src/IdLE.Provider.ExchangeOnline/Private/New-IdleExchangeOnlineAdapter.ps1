@@ -105,8 +105,10 @@ function New-IdleExchangeOnlineAdapter {
 
         # The same session always gets the same prefix. A new token is a new session.
         $text = 'AccessToken', 'Organization', 'UserPrincipalName' | ForEach-Object { [string]$Session[$_] }
-        $hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text -join "`n"))
-        $prefix = 'IdLE' + [System.Convert]::ToHexString($hash).Substring(0, 12)
+        # SHA256.HashData and Convert.ToHexString do not exist in PowerShell 7.0.
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        try { $hash = $sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text -join "`n")) } finally { $sha256.Dispose() }
+        $prefix = 'IdLE' + [System.BitConverter]::ToString($hash).Replace('-', '').Substring(0, 12)
 
         $connections = @(Get-ConnectionInformation | Where-Object { [string]$_.ModulePrefix -match '^IdLE[0-9A-F]{12}$' })
 
