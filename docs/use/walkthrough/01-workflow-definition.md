@@ -1,83 +1,77 @@
 ---
-title: Walkthrough 1 - Workflow definition
-sidebar_label: "1. Workflow definition"
----
-
-In this walkthrough series, you build a complete IdLE run step by step:
-
-**Workflow → Request → Plan → Invoke → Providers/Auth**
-
-This page focuses on the first artifact: the **workflow definition**.
-
-:::info
-Workflows are **data-only** (`.psd1`). They describe *what* to do, not *how* to authenticate or connect.
-Providers and authentication are supplied by your host.
-:::
-
+title: Walkthrough 1 - Workflow
+sidebar_label: "1. Workflow"
+doc_type: tutorial
 ---
 
 ## Goal
 
-**Create a minimal workflow** file that IdLE can validate and turn into a plan.
+In this walkthrough, you build a joiner workflow, run it with the mock provider and prepare it for Active Directory. On
+this page, you write the workflow.
 
-## You will have
+## Steps
 
-- A workflow file on disk: `joiner.psd1`
-- A workflow with one safe step (`IdLE.Step.EmitEvent`) and one provider-backed step (`IdLE.Step.EnsureAttributes`)
+You need PowerShell 7 and the module `IdLE`, see [Installation](../installation.md). Use one folder and one PowerShell
+session for all pages.
 
----
+### 1. Write the file
 
-## 1) Create a minimal workflow file
-
-Create a file `joiner.psd1` with this content:
+Save this text as `joiner.psd1`:
 
 ```powershell
 @{
-  Name           = 'Walkthrough - Joiner (Minimal)'
+  Name           = 'Joiner'
   LifecycleEvent = 'Joiner'
 
   Steps          = @(
     @{
-      Name = 'Emit start'
-      Type = 'IdLE.Step.EmitEvent'
-      With = @{
-        Message = 'Starting Joiner workflow (Walkthrough)'
-      }
-    }
-
-    @{
-      Name = 'Ensure demo attributes'
+      Name = 'Set attributes'
       Type = 'IdLE.Step.EnsureAttributes'
       With = @{
-        Provider    = 'Identity'
         IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
         Attributes  = @{
-          GivenName = '{{Request.Intent.GivenName}}'
-          Surname   = '{{Request.Intent.Surname}}'
+          DisplayName = '{{Request.Intent.GivenName}} {{Request.Intent.Surname}}'
+          Department  = '{{Request.Intent.Department}}'
         }
       }
+    }
+    @{
+      Name      = 'Add sales group'
+      Type      = 'IdLE.Step.EnsureEntitlement'
+      Condition = @{ Equals = @{ Path = 'Request.Intent.Department'; Value = 'Sales' } }
+      With      = @{
+        IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
+        Entitlement = @{ Kind = 'Group'; Id = 'Sales' }
+        State       = 'Present'
+      }
+    }
+    @{
+      Name = 'Report'
+      Type = 'IdLE.Step.EmitEvent'
+      With = @{ Message = 'The account of {{Request.Intent.GivenName}} is ready.' }
     }
   )
 }
 ```
 
-:::warning
-Do not embed executable code (ScriptBlocks) and do not store secrets in workflow files.
-Workflows are treated as **untrusted input** and must remain **data-only**.
-:::
+### 2. Read it
 
----
+- `LifecycleEvent` says for which requests the workflow is.
+- Each step has a `Name` for you and a `Type` that says what it does. `With` contains its input.
+- IdLE replaces the text between `{{` and `}}` with values of the request.
+- `Condition` limits the second step to the sales department.
 
-## 2) What the workflow describes
+### 3. Check it
 
-- `LifecycleEvent` ties the workflow to a request intent (Joiner/Mover/Leaver).
-- `Steps` is an ordered list.
-- Each step references a **StepType** by name (`Type`).
-- Step configuration lives under `With`.
-- Template expressions like `{{Request.Intent.GivenName}}` are resolved when building the plan.
+```powershell
+Import-Module -Name IdLE
+Test-IdleWorkflow -WorkflowPath './joiner.psd1'
+```
 
----
+## Result
+
+`IsValid` is `True`, and `StepCount` is 3. If you made a typing error, the message names the step and the key.
 
 ## Next
 
-Continue with [**Walkthrough 2: Request creation**](02-request-creation.md).
+[Walkthrough 2: create a request](./02-request-creation.md)
