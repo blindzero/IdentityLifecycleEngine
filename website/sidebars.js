@@ -65,6 +65,7 @@ const sidebars = {
           collapsed: true,
           items: [
             'use/how-to/skip-step-for-protected-accounts',
+            'use/how-to/use-the-account-of-the-host-process',
             'use/plan-export',
           ],
         },

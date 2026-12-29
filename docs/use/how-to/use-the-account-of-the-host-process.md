@@ -1,0 +1,48 @@
+---
+title: Use the account of the host process
+sidebar_label: Use the account of the host process
+doc_type: how-to
+---
+
+## Goal
+
+IdLE changes Active Directory with the account that runs your script or service. You do not need a stored password.
+
+## Before you start
+
+- The account needs the permissions in Active Directory for all steps of the workflow.
+- For Exchange Online, open the connection with `Connect-ExchangeOnline` first. The other steps are the same.
+- This is not possible for Entra ID and Entra Connect, see [Auth sessions](../providers.md#auth-sessions).
+
+## Steps
+
+1. Create a broker that always returns `$null`:
+
+   ```powershell
+   $broker = [pscustomobject]@{}
+   $broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+   ```
+
+2. Add the broker to the provider map:
+
+   ```powershell
+   $providers = @{
+     Identity          = New-IdleADIdentityProvider
+     AuthSessionBroker = $broker
+   }
+   ```
+
+3. Run the workflow with the account:
+
+   ```powershell
+   $plan = New-IdlePlan -WorkflowPath './leaver.psd1' -Request $request -Providers $providers
+   $result = Invoke-IdlePlan -Plan $plan
+   ```
+
+## Result
+
+```powershell
+$result.Steps | Select-Object Name, Status, Error
+```
+
+All steps are `Completed`. If a step is `Failed` and `Error` reports missing access, check the permissions of the account.

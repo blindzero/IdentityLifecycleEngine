@@ -1,175 +1,107 @@
 ---
 title: Providers
 sidebar_label: Providers
+doc_type: reference
 ---
 
-Providers are **system-specific adapters** (for example: Active Directory, Entra ID, Exchange Online) that connect IdLE steps to external systems.
+## Summary
 
-In IdLE, providers are **supplied by your host** (script, CI job, service). Workflows and requests remain **data-only**.
+A provider connects IdLE to one target system. Your host creates the providers and passes them to IdLE in a hashtable,
+the provider map. The workflow refers only to the alias of a provider. All providers of IdLE are in the
+[provider reference](../reference/providers.md).
 
-:::info
-**Reference-first:** Provider contracts, authentication models, and provider-specific details live in the Reference section.
-This page explains how providers are used in the **lifecycle flow** (plan build and execution) without duplicating reference content.
-:::
+## Provider map
 
----
+| Key | Value | Used by |
+| --- | --- | --- |
+| Provider alias, for example `Identity` | Provider object, for example from `New-IdleADIdentityProvider` | `With.Provider` of steps and context resolvers |
+| `AuthSessionBroker` | Object that returns the auth sessions, see [Broker](#broker) | Every step whose provider needs a session |
 
-## What providers do
+The alias can be any name. If a step has no `With.Provider`, it uses the default alias of its step type: `Identity`,
+`ExchangeOnline` or `DirectorySync`.
 
-A provider typically:
+| Command | `-Providers` |
+| --- | --- |
+| `New-IdlePlan` | Required if a step needs a capability. Planning fails if no provider has it. The plan keeps the map. |
+| `Invoke-IdlePlan` | Optional. Replaces the complete map of the plan, including the broker. |
 
-- translates generic IdLE **operations to a system API**
-- **exposes capabilities** used during plan validation
-- **uses an AuthSessionBroker** (supplied by the host) to access systems
-- supports mocking for tests
+## Auth sessions
 
-See the big-picture responsibility model in [Concepts](../about/concepts.md#responsibilities).
+IdLE does not authenticate. Before a step calls the provider, IdLE asks the broker for an auth session. A step selects it
+with `With.AuthSessionName` and `With.AuthSessionOptions`. Without a name, IdLE asks for the default session, and
+`AuthSessionOptions` has no effect.
 
----
+| Provider | Auth session | If the broker returns `$null` |
+| --- | --- | --- |
+| Active Directory | `PSCredential` | Uses the account of the host process |
+| Entra ID | Access token for Microsoft Graph: text, or an object with `AccessToken` | Error |
+| Exchange Online | Not used, see [Authentication](../reference/providers/provider-exchangeonline.md#authentication) | Uses the connection of `Connect-ExchangeOnline` |
+| Entra Connect | `PSCredential` | Error |
+| Mock | Not used | No effect |
 
-## Provider mapping (alias → provider instance)
+Without a broker, the steps of all these providers fail, except for the mock provider without `AuthSessionName`.
 
-IdLE expects a hashtable of providers keyed by **alias**.
+## Broker
 
-The alias is what workflow steps reference via `With.Provider`.
+[New-IdleAuthSession](../reference/cmdlets/New-IdleAuthSession.md) creates a broker. `-AuthSessionType` is the type of its
+sessions: `Credential`, `OAuth` or `PSRemoting`.
+
+It selects the session in this order:
+
+| Case | Session |
+| --- | --- |
+| The step has no `AuthSessionName` | `-DefaultAuthSession` |
+| One key of `-SessionMap` contains the name, and all its other values are equal to the options | The value of this key |
+| No key contains the name, and one key contains only options that are equal | The value of this key |
+| No key fits | `-DefaultAuthSession` |
+| No key fits, and there is no default | Error |
+| More than one key fits | Error |
+
+A key with only `AuthSessionName` does not fit if the step has `AuthSessionOptions`.
+
+### Your own broker
+
+A broker is an object with the method `AcquireAuthSession(Name, Options)`.
+
+- `Name` is `With.AuthSessionName`, or an empty text for the default session.
+- `Options` contains `With.AuthSessionOptions`. During execution, IdLE adds `CorrelationId` and `Actor`.
+- The return value is the session, or `$null`.
+
+## Example
+
+A workflow uses Active Directory and Entra ID. The steps for administrators select another account with
+`AuthSessionOptions = @{ Role = 'Tier0' }`.
 
 ```powershell
-Import-Module -Name IdLE
-
-$providers = @{
-  Identity = New-IdleMockIdentityProvider
+$broker = New-IdleAuthSession -SessionMap @{
+  @{ AuthSessionName = 'AD' }                 = @{ AuthSessionType = 'Credential'; Credential = $adCredential }
+  @{ AuthSessionName = 'AD'; Role = 'Tier0' } = @{ AuthSessionType = 'Credential'; Credential = $tier0Credential }
+  @{ AuthSessionName = 'MicrosoftGraph' }     = @{ AuthSessionType = 'OAuth'; Credential = $graphToken }
 }
 ```
 
-:::tip
-You can use any provider alias, it is just a string used as a reference.
-:::
+```powershell
+$providers = @{
+  AD                = New-IdleADIdentityProvider
+  Entra             = New-IdleEntraIDIdentityProvider
+  AuthSessionBroker = $broker
+}
+$plan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
+```
 
-In your workflow, a step references that alias:
+A step in this workflow:
 
 ```powershell
 @{
-  Name = 'Ensure demo attributes'
+  Name = 'Set department'
   Type = 'IdLE.Step.EnsureAttributes'
   With = @{
-    Provider    = 'Identity'
-    IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
-    Attributes  = @{ Department = '{{Request.Intent.Department}}' }
+    Provider        = 'AD'
+    AuthSessionName = 'AD'
+    IdentityKey     = '{{Request.IdentityKeys.SamAccountName}}'
+    Attributes      = @{ Department = '{{Request.Intent.Department}}' }
   }
 }
 ```
 
----
-
-## When providers are supplied
-
-There are two supported patterns:
-
-### 1) Supply providers during plan build (recommended)
-
-This enables **fail-fast** validation (capabilities, required provider presence) at plan-build time.
-
-```powershell
-$plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $providers
-$result = Invoke-IdlePlan -Plan $plan
-```
-
-### 2) Override providers for the execution
-
-This is useful when:
-
-- you want to run the plan with other provider instances than the ones used during planning
-
-```powershell
-$plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $providers
-
-$result = Invoke-IdlePlan -Plan $plan -Providers $otherProviders
-```
-
-`-Providers` of `Invoke-IdlePlan` replaces the complete map of the plan, including `AuthSessionBroker`. It does not
-replace `-Providers` of `New-IdlePlan`: planning fails if a step needs a capability that no provider offers.
-
-An exported plan (JSON) cannot be executed. See [Plan Export](./plan-export.md).
-
----
-
-## Authentication (host responsibility)
-
-IdLE workflows **shall not** contain secrets.
-
-Authentication is provided by your host via an **AuthSessionBroker**. Steps that use the Active Directory, Entra ID,
-Exchange Online or Entra Connect provider fail without one, also if they do not set `With.AuthSessionName`. The mock
-provider does not need a broker.
-
-At a high level, the host is responsible for:
-
-- choosing the auth mechanism (token, certificate, managed identity, workload identity, etc.)
-- acquiring and caching sessions as needed
-- supplying the broker as `AuthSessionBroker` in the provider map
-
-Generic example (host-managed auth, provider-agnostic):
-
-```powershell
-# A step can request an auth session by name and optional options.
-$workflowStep = @{
-  Name = 'Ensure attributes (example)'
-  Type = 'IdLE.Step.EnsureAttributes'
-  With = @{
-    Provider           = 'Identity'
-    AuthSessionName    = 'AD'
-    AuthSessionOptions = @{ Role = 'Tier0' }
-
-    IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
-    Attributes  = @{ Department = '{{Request.Intent.Department}}' }
-  }
-}
-
-# Host configures a broker and supplies it alongside providers.
-$adCred   = Get-Credential
-$exoToken = '<token-or-object-from-your-exo-login-flow>'
-
-$authSessionBroker = New-IdleAuthSession -SessionMap @{
-  @{ AuthSessionName = 'AD' }  = @{ AuthSessionType = 'Credential'; Credential = $adCred }
-  @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth';       Credential = $exoToken }
-}
-
-$providers = @{
-  Identity          = New-IdleMockIdentityProvider
-  AuthSessionBroker = $authSessionBroker
-}
-
-# In a real host, $request would typically be created earlier from your JML/event payload.
-$request = New-IdleRequest -LifecycleEvent 'Joiner' -IdentityKeys @{ EmployeeId = '12345' } -Intent @{ Department = 'IT' }
-$plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $providers
-Invoke-IdlePlan -Plan $plan
-```
-
-During execution, the step will call `Context.AcquireAuthSession(AuthSessionName, AuthSessionOptions)` and pass the returned `AuthSession` to the provider method (if the provider supports an `AuthSession` parameter).
-
-### Use the identity of the host process
-
-The Active Directory and Exchange Online providers can work without a session object: Active Directory then uses the
-account that runs the process, Exchange Online the connection opened with `Connect-ExchangeOnline`. Supply a broker
-that returns `$null`:
-
-```powershell
-$authSessionBroker = [pscustomobject]@{}
-$authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
-```
-
-:::warning
-Do not store credentials, tokens, or executable ScriptBlocks in workflow files.
-Keep workflows and requests **data-only**.
-:::
-
-Provider-specific authentication variants and required options are documented in the provider reference. For authentication patterns and provider contracts, see:
-
-- [Reference: Providers](../reference/providers.md)
-
----
-
-## Next steps
-
-- If you have not done so yet, start with the [Quick Start](quickstart.md).
-- For the full end-to-end flow, follow the [Walkthrough](walkthrough/01-workflow-definition.md).
-- For full specifications and examples, use the [Reference](../reference/intro-reference.md) section.
+How-to: [Use the account of the host process](./how-to/use-the-account-of-the-host-process.md)
