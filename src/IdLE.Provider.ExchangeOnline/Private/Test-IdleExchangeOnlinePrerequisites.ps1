@@ -18,6 +18,9 @@ function Test-IdleExchangeOnlinePrerequisites {
     that can be used by the provider to emit warnings or by provider methods
     to throw actionable errors when prerequisites are missing.
 
+    .PARAMETER SkipConnection
+    Skips check 3. Without a connection of the host, the provider can still open its own one for an auth session.
+
     .OUTPUTS
     PSCustomObject with PSTypeName 'IdLE.PrerequisitesResult'
     - PSTypeName: 'IdLE.PrerequisitesResult'
@@ -35,7 +38,10 @@ function Test-IdleExchangeOnlinePrerequisites {
     }
     #>
     [CmdletBinding()]
-    param()
+    param(
+        [Parameter()]
+        [switch] $SkipConnection
+    )
 
     $missingRequired = @()
     $missingOptional = @()
@@ -46,7 +52,7 @@ function Test-IdleExchangeOnlinePrerequisites {
     if ($null -eq $exoModule) {
         $missingRequired += 'ExchangeOnlineManagement'
         $notes += 'The ExchangeOnlineManagement PowerShell module is required for all Exchange Online provider operations.'
-        $notes += 'Install via: Install-Module -Name ExchangeOnlineManagement -MinimumVersion 3.1.0 -Scope CurrentUser'
+        $notes += 'Install via: Install-Module -Name ExchangeOnlineManagement -MinimumVersion 3.2.0 -Scope CurrentUser'
     }
     else {
         # Module is available — now verify key cmdlets are accessible.
@@ -61,12 +67,11 @@ function Test-IdleExchangeOnlinePrerequisites {
 
         # Get-Mailbox is a session proxy cmdlet — only available after Connect-ExchangeOnline.
         # Its absence means no active Exchange Online session exists in this runspace.
-        $getMailboxCmd = Get-Command -Name 'Get-Mailbox' -ErrorAction SilentlyContinue
-        if ($null -eq $getMailboxCmd) {
+        if (-not $SkipConnection -and $null -eq (Get-Command -Name 'Get-Mailbox' -ErrorAction SilentlyContinue)) {
             $missingRequired += 'ExchangeOnlineSession'
             $notes += "No active Exchange Online session detected ('Get-Mailbox' is not available)."
-            $notes += 'Establish a session before using the provider: Connect-ExchangeOnline -UserPrincipalName admin@contoso.com'
-            $notes += "For delegated access, acquire a token scoped to 'https://outlook.office365.com/.default' and pass it via -AccessToken."
+            $notes += "The auth session type 'HostProcess' uses the connection of the host. Open it first: Connect-ExchangeOnline -UserPrincipalName admin@contoso.com"
+            $notes += "Or let the AuthSessionBroker return an access token for 'https://outlook.office365.com/.default', with Organization or UserPrincipalName."
         }
     }
 

@@ -16,25 +16,36 @@ import ExoLeaverMailboxOffboarding from '@site/../examples/workflows/templates/e
 
 ## Requirements
 
-- The module `ExchangeOnlineManagement` 3.1.0 or later
-- A connection that is open before IdLE runs, see [Authentication](#authentication)
+- The module `ExchangeOnlineManagement` 3.2.0 or later
 - The Exchange role *Mail Recipients* for mailbox settings, and *Recipient Management* for permissions
 
 ## Authentication
 
-The provider uses the connection that the host opened with `Connect-ExchangeOnline`. It ignores the auth session of the
-broker ([issue 429](https://github.com/blindzero/IdentityLifecycleEngine/issues/429)), so all steps have the same
-permissions. A broker is still required. Use the session type `HostProcess`, see
-[Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
+The auth session is an object with these properties:
+
+| Property | Notes |
+| --- | --- |
+| `AccessToken` | Token for `https://outlook.office365.com/.default`. It contains `Exchange.Manage` in `scp` (delegated), or `Exchange.ManageAsApp` in `roles` (application). The method `GetAccessToken()` is also possible. |
+| `Organization` | For an application, for example `contoso.onmicrosoft.com` |
+| `UserPrincipalName` | For a user, for example `admin@contoso.com` |
+
+`AccessToken` and one of the other two are required.
 
 ```powershell
-Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
+$session = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
 
 $providers = @{
   ExchangeOnline    = New-IdleExchangeOnlineProvider
-  AuthSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
+  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $session -AuthSessionType 'OAuth'
 }
 ```
+
+- The provider opens its own connection for each session. Every step has only the permissions of its session.
+- Later steps with the same session use the same connection. It stays open until PowerShell ends. When the provider opens
+  another connection, it closes its connections with an expired token.
+- A token is valid for a limited time. For long runs, the broker must return a new one when the old one expires.
+
+With the session type `HostProcess`, the provider uses the connection that the host opened with `Connect-ExchangeOnline`:
 
 | Case | Command |
 | --- | --- |
@@ -42,10 +53,8 @@ $providers = @{
 | Interactive, without a browser on this computer | `Connect-ExchangeOnline -Device` |
 | Unattended, certificate in the certificate store (only on Windows) | `Connect-ExchangeOnline -CertificateThumbprint '<thumbprint>' -AppId '<app-id>' -Organization '<tenant>.onmicrosoft.com'` |
 | Unattended, certificate file | `Connect-ExchangeOnline -CertificateFilePath '<file>.pfx' -CertificatePassword $password -AppId '<app-id>' -Organization '<tenant>.onmicrosoft.com'` |
-| With a token that the host already has | `Connect-ExchangeOnline -AccessToken '<token>' -UserPrincipalName admin@contoso.com` |
 
-A token must be for `https://outlook.office365.com/.default`. It contains `Exchange.Manage` in `scp` (delegated), or
-`Exchange.ManageAsApp` in `roles` (application). More information:
+See [Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md) and
 [Connect to Exchange Online PowerShell](https://learn.microsoft.com/powershell/exchange/connect-to-exchange-online-powershell)
 
 ## Step types
@@ -77,10 +86,12 @@ None.
 | --- | --- |
 | `'ExchangeOnlineManagement' is not available` | The module is not installed |
 | `'Get-EXOMailbox' is not available` | The module is not imported: `Import-Module ExchangeOnlineManagement` |
-| `No active Exchange Online session detected` | `Connect-ExchangeOnline` was not called |
+| `No active Exchange Online session detected` | Session type `HostProcess`, but the host did not call `Connect-ExchangeOnline` |
+| `the auth session has no access token`, `no Organization or UserPrincipalName` | The broker returned a session of another form |
+| `The command is not available for this auth session` | The Exchange roles of the account do not allow this command |
 | `Mailbox ... not found` | The mailbox does not exist |
-| HTTP status 401 with `-AccessToken` | The token is not for Exchange Online |
-| `Connect-ExchangeOnline` fails after Microsoft Graph or Az modules were loaded | The modules use other versions of the same libraries. Connect to Exchange Online first, or use `-AccessToken`. |
+| HTTP status 401 | The token is not for Exchange Online, or it has expired |
+| `Connect-ExchangeOnline` fails after Microsoft Graph or Az modules were loaded | The modules use other versions of the same libraries. Use an access token, or connect to Exchange Online first. |
 
 ## Example
 

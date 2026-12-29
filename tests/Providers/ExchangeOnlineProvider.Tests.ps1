@@ -338,7 +338,7 @@ Describe 'ExchangeOnline provider - Unit tests' {
             Add-TestMailbox -PrimarySmtpAddress 'host@contoso.com'
 
             { $provider.GetMailbox('host@contoso.com', [pscustomobject]@{ Name = 'unknown' }) } |
-                Should -Throw -ExpectedMessage '*AuthSession format not recognized*'
+                Should -Throw -ExpectedMessage '*the auth session has no access token*'
         }
     }
 

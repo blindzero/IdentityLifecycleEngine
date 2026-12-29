@@ -17,34 +17,35 @@ function New-IdleExchangeOnlineProvider {
     The canonical identity key for all outputs is the primary SMTP address.
 
     Authentication:
-    The provider always uses the connection that the host opened with Connect-ExchangeOnline.
-    An AuthSessionBroker is required, but the provider does not use the session that it returns.
+    An AuthSessionBroker in Providers is required. The auth session is an object with AccessToken, and Organization
+    or UserPrincipalName. The provider opens its own connection for each session, so every step runs with the
+    permissions of its session. With the session type 'HostProcess', the provider uses the connection that the host
+    opened with Connect-ExchangeOnline.
 
     Prerequisites:
     - ExchangeOnlineManagement PowerShell module must be installed
     - App-only authentication with -CertificateThumbprint works only on Windows. Use -CertificateFilePath on other platforms.
-    - Authenticated session must be established before using provider methods
+    - With the session type 'HostProcess': an open connection before the provider is used
 
     .PARAMETER Adapter
     Internal parameter for dependency injection during testing. Allows unit tests to inject
     a fake adapter without requiring a real Exchange Online environment.
 
     .EXAMPLE
-    # Basic usage with delegated auth
-    # Host establishes connection first
-    Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
-    # The broker selects this connection
-    $authSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
+    # The host has an access token for https://outlook.office365.com/.default
+    $session = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
     $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
         ExchangeOnline = New-IdleExchangeOnlineProvider
-        AuthSessionBroker = $authSessionBroker
+        AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $session -AuthSessionType 'OAuth'
     }
 
     .EXAMPLE
-    # Certificate-based app-only auth (Windows only)
-    # Host establishes connection first
-    Connect-ExchangeOnline -CertificateThumbprint $thumbprint -AppId $appId -Organization $tenantId
-    # Use the broker and the plan from the first example
+    # Use the connection of the host, for example with a certificate
+    Connect-ExchangeOnline -CertificateThumbprint $thumbprint -AppId $appId -Organization 'contoso.onmicrosoft.com'
+    $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
+        ExchangeOnline = New-IdleExchangeOnlineProvider
+        AuthSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
+    }
 
     .OUTPUTS
     PSCustomObject with IdLE mailbox provider contract methods
@@ -65,12 +66,11 @@ function New-IdleExchangeOnlineProvider {
     )
 
     # Run prerequisites check at construction for early diagnostic output only.
-    # The actual gate check is deferred to the first real operation so the provider
-    # can recover if Connect-ExchangeOnline is called after the provider is created.
+    # The connection is checked at the first operation: only the auth session tells if the host must open it.
     Write-Verbose "Provider.ExchangeOnline.Init.Start: Checking prerequisites (ProviderName=ExchangeOnlineProvider)"
-    $prereqs = Test-IdleExchangeOnlinePrerequisites
+    $prereqs = Test-IdleExchangeOnlinePrerequisites -SkipConnection
     Write-Verbose "Provider.ExchangeOnline.Prerequisites.ModuleImport: ExchangeOnlineManagement module available=$(-not ($prereqs.MissingRequired -contains 'ExchangeOnlineManagement'))"
-    Write-Verbose "Provider.ExchangeOnline.CommandAvailability: Get-EXOMailbox=$(-not ($prereqs.MissingRequired -contains 'Get-EXOMailbox')) ExchangeOnlineSession=$(-not ($prereqs.MissingRequired -contains 'ExchangeOnlineSession'))"
+    Write-Verbose "Provider.ExchangeOnline.CommandAvailability: Get-EXOMailbox=$(-not ($prereqs.MissingRequired -contains 'Get-EXOMailbox'))"
     if (-not $prereqs.IsHealthy) {
         foreach ($missing in $prereqs.MissingRequired) {
             Write-Warning "ExchangeOnline provider prerequisite check: Required component '$missing' is not available."
@@ -85,22 +85,25 @@ function New-IdleExchangeOnlineProvider {
         $Adapter = New-IdleExchangeOnlineAdapter
     }
 
-    $extractAccessToken = {
+    # Returns the prefix of the commands for the auth session, or $null for the connection that the host opened.
+    $openConnection = {
         param(
             [Parameter()]
             [AllowNull()]
             [object] $AuthSession
         )
 
+        $session = ConvertTo-IdleExchangeOnlineSession -AuthSession $AuthSession
+
         # Validate prerequisites only when using the real (default) adapter
         # Skip validation if a fake adapter is injected for tests
         # Check TypeNames collection (PSTypeName in hashtable adds to TypeNames, not as a property)
         $isRealAdapter = ($this.Adapter.PSObject.TypeNames -contains 'IdLE.ExchangeOnlineAdapter')
-        
+
         if ($isRealAdapter) {
             # Re-check prerequisites on each operation so the provider can recover
             # if Connect-ExchangeOnline is called after the provider was created.
-            $prereqCheck = Test-IdleExchangeOnlinePrerequisites
+            $prereqCheck = Test-IdleExchangeOnlinePrerequisites -SkipConnection:($null -ne $session)
             if (-not $prereqCheck.IsHealthy) {
                 $missingList = $prereqCheck.MissingRequired -join ', '
                 $errorMsg = "ExchangeOnline provider operation cannot proceed. Required prerequisite(s) missing: $missingList"
@@ -111,36 +114,11 @@ function New-IdleExchangeOnlineProvider {
             }
         }
 
-        if ($null -eq $AuthSession -or $AuthSession.PSObject.TypeNames -contains 'IdLE.HostProcessAuthSession') {
-            # The commands use the connection that the host opened. $null is only for direct calls of the provider.
+        if ($null -eq $session) {
             return $null
         }
 
-        # String token (for future Graph API integration)
-        if ($AuthSession -is [string]) {
-            return $AuthSession
-        }
-
-        # Object with AccessToken property
-        $hasAccessTokenProperty = $null -ne ($AuthSession.PSObject.Properties | Where-Object { $_.Name -eq 'AccessToken' })
-        if ($hasAccessTokenProperty) {
-            return $AuthSession.AccessToken
-        }
-
-        # Object with GetAccessToken() method
-        $hasGetAccessTokenMethod = $null -ne ($AuthSession.PSObject.Methods | Where-Object { $_.Name -eq 'GetAccessToken' })
-        if ($hasGetAccessTokenMethod) {
-            return $AuthSession.GetAccessToken()
-        }
-
-        # PSCredential (for certificate-based auth)
-        if ($AuthSession -is [PSCredential]) {
-            # Certificate thumbprint might be in password field
-            return $AuthSession.GetNetworkCredential().Password
-        }
-
-        # Do not use the connection of the host if the session has another form.
-        throw "AuthSession format not recognized. Expected: access token (text, object with an AccessToken property or a GetAccessToken() method, PSCredential), or the session type 'HostProcess'."
+        return $this.Adapter.Connect($session)
     }
 
     $normalizeMailboxType = {
@@ -167,7 +145,7 @@ function New-IdleExchangeOnlineProvider {
         EventSink  = $null
     }
 
-    $provider | Add-Member -MemberType ScriptMethod -Name ExtractAccessToken -Value $extractAccessToken -Force
+    $provider | Add-Member -MemberType ScriptMethod -Name OpenConnection -Value $openConnection -Force
     $provider | Add-Member -MemberType ScriptMethod -Name NormalizeMailboxType -Value $normalizeMailboxType -Force
 
     $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value {
@@ -193,9 +171,9 @@ function New-IdleExchangeOnlineProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
+        $connection = $this.OpenConnection($AuthSession)
 
-        $mailbox = $this.Adapter.GetMailbox($IdentityKey, $accessToken)
+        $mailbox = $this.Adapter.GetMailbox($IdentityKey, $connection)
 
         if ($null -eq $mailbox) {
             throw "Mailbox '$IdentityKey' not found."
@@ -234,7 +212,7 @@ function New-IdleExchangeOnlineProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
+        $connection = $this.OpenConnection($AuthSession)
 
         # Get current mailbox state
         $mailbox = $this.GetMailbox($IdentityKey, $AuthSession)
@@ -252,7 +230,7 @@ function New-IdleExchangeOnlineProvider {
         }
 
         # Perform conversion
-        $this.Adapter.SetMailboxType($mailbox.PrimarySmtpAddress, $DesiredType, $accessToken)
+        $this.Adapter.SetMailboxType($mailbox.PrimarySmtpAddress, $DesiredType, $connection)
 
         return [pscustomobject]@{
             PSTypeName  = 'IdLE.ProviderResult'
@@ -275,12 +253,12 @@ function New-IdleExchangeOnlineProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
+        $connection = $this.OpenConnection($AuthSession)
 
         # Verify mailbox exists first
         $mailbox = $this.GetMailbox($IdentityKey, $AuthSession)
 
-        $config = $this.Adapter.GetMailboxAutoReplyConfiguration($mailbox.PrimarySmtpAddress, $accessToken)
+        $config = $this.Adapter.GetMailboxAutoReplyConfiguration($mailbox.PrimarySmtpAddress, $connection)
 
         if ($null -eq $config) {
             throw "Out of Office configuration for mailbox '$IdentityKey' not found."
@@ -322,7 +300,7 @@ function New-IdleExchangeOnlineProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
+        $connection = $this.OpenConnection($AuthSession)
 
         # Validate Config shape
         if (-not $Config.ContainsKey('Mode')) {
@@ -402,7 +380,7 @@ function New-IdleExchangeOnlineProvider {
         }
 
         # Perform update
-        $this.Adapter.SetMailboxAutoReplyConfiguration($mailbox.PrimarySmtpAddress, $Config, $accessToken)
+        $this.Adapter.SetMailboxAutoReplyConfiguration($mailbox.PrimarySmtpAddress, $Config, $connection)
 
         return [pscustomobject]@{
             PSTypeName  = 'IdLE.ProviderResult'
@@ -414,9 +392,9 @@ function New-IdleExchangeOnlineProvider {
 
     # TestDelegate: Check if the user of a permission entry is in the current list, and report entries that cannot be resolved
     $provider | Add-Member -MemberType ScriptMethod -Name TestDelegate -Value {
-        param($MailboxSmtp, [string[]] $CurrentEntries, $Permission, $AccessToken, $Cache, $ReportedEntries)
+        param($MailboxSmtp, [string[]] $CurrentEntries, $Permission, $Connection, $Cache, $ReportedEntries)
 
-        $delegate = Test-IdleExchangeOnlineDelegate -Adapter $this.Adapter -CurrentEntry $CurrentEntries -AssignedUser ([string]$Permission.AssignedUser) -AccessToken $AccessToken -Cache $Cache
+        $delegate = Test-IdleExchangeOnlineDelegate -Adapter $this.Adapter -CurrentEntry $CurrentEntries -AssignedUser ([string]$Permission.AssignedUser) -ConnectionPrefix $Connection -Cache $Cache
 
         $hasEventSink = ($this.PSObject.Properties.Name -contains 'EventSink' -and $null -ne $this.EventSink)
         foreach ($entry in $delegate.Unresolved) {
@@ -450,7 +428,7 @@ function New-IdleExchangeOnlineProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
+        $connection = $this.OpenConnection($AuthSession)
 
         # Verify mailbox exists first
         $mailbox = $this.GetMailbox($IdentityKey, $AuthSession)
@@ -468,7 +446,7 @@ function New-IdleExchangeOnlineProvider {
         # --- FullAccess ---
         $desiredFullAccess = @($Permissions | Where-Object { $_.Right -eq 'FullAccess' })
         if ($desiredFullAccess.Count -gt 0) {
-            $currentPerms = $this.Adapter.GetMailboxPermissions($mailboxSmtp, $accessToken)
+            $currentPerms = $this.Adapter.GetMailboxPermissions($mailboxSmtp, $connection)
 
             # Normalize current delegates (case-insensitive)
             $filteredFullAccessPerms = $currentPerms | Where-Object { $_.AccessRight -eq 'FullAccess' -and -not $_.IsInherited }
@@ -484,7 +462,7 @@ function New-IdleExchangeOnlineProvider {
             }
 
             foreach ($entry in $desiredFullAccess) {
-                $isPresent = $this.TestDelegate($mailboxSmtp, $currentFullAccessUsers, $entry, $accessToken, $recipientCache, $reportedEntries)
+                $isPresent = $this.TestDelegate($mailboxSmtp, $currentFullAccessUsers, $entry, $connection, $recipientCache, $reportedEntries)
 
                 if ($entry.Ensure -eq 'Present' -and -not $isPresent) {
                     if ($hasEventSink) {
@@ -495,7 +473,7 @@ function New-IdleExchangeOnlineProvider {
                             @{ MailboxSmtp = $mailboxSmtp; Right = 'FullAccess'; User = [string]$entry.AssignedUser; Action = 'Add' }
                         )
                     }
-                    $this.Adapter.AddMailboxPermission($mailboxSmtp, [string]$entry.AssignedUser, $accessToken)
+                    $this.Adapter.AddMailboxPermission($mailboxSmtp, [string]$entry.AssignedUser, $connection)
                     $changed = $true
                 }
                 elseif ($entry.Ensure -eq 'Absent' -and $isPresent) {
@@ -507,7 +485,7 @@ function New-IdleExchangeOnlineProvider {
                             @{ MailboxSmtp = $mailboxSmtp; Right = 'FullAccess'; User = [string]$entry.AssignedUser; Action = 'Remove' }
                         )
                     }
-                    $this.Adapter.RemoveMailboxPermission($mailboxSmtp, [string]$entry.AssignedUser, $accessToken)
+                    $this.Adapter.RemoveMailboxPermission($mailboxSmtp, [string]$entry.AssignedUser, $connection)
                     $changed = $true
                 }
             }
@@ -516,7 +494,7 @@ function New-IdleExchangeOnlineProvider {
         # --- SendAs ---
         $desiredSendAs = @($Permissions | Where-Object { $_.Right -eq 'SendAs' })
         if ($desiredSendAs.Count -gt 0) {
-            $currentRecipientPerms = $this.Adapter.GetRecipientPermissions($mailboxSmtp, $accessToken)
+            $currentRecipientPerms = $this.Adapter.GetRecipientPermissions($mailboxSmtp, $connection)
 
             $filteredSendAsPerms = $currentRecipientPerms | Where-Object { $_.AccessRight -match 'SendAs' -and -not $_.IsInherited }
             $currentSendAsTrustees = @($filteredSendAsPerms | ForEach-Object { $_.Trustee.ToLowerInvariant() })
@@ -531,7 +509,7 @@ function New-IdleExchangeOnlineProvider {
             }
 
             foreach ($entry in $desiredSendAs) {
-                $isPresent = $this.TestDelegate($mailboxSmtp, $currentSendAsTrustees, $entry, $accessToken, $recipientCache, $reportedEntries)
+                $isPresent = $this.TestDelegate($mailboxSmtp, $currentSendAsTrustees, $entry, $connection, $recipientCache, $reportedEntries)
 
                 if ($entry.Ensure -eq 'Present' -and -not $isPresent) {
                     if ($hasEventSink) {
@@ -542,7 +520,7 @@ function New-IdleExchangeOnlineProvider {
                             @{ MailboxSmtp = $mailboxSmtp; Right = 'SendAs'; User = [string]$entry.AssignedUser; Action = 'Add' }
                         )
                     }
-                    $this.Adapter.AddRecipientPermission($mailboxSmtp, [string]$entry.AssignedUser, $accessToken)
+                    $this.Adapter.AddRecipientPermission($mailboxSmtp, [string]$entry.AssignedUser, $connection)
                     $changed = $true
                 }
                 elseif ($entry.Ensure -eq 'Absent' -and $isPresent) {
@@ -554,7 +532,7 @@ function New-IdleExchangeOnlineProvider {
                             @{ MailboxSmtp = $mailboxSmtp; Right = 'SendAs'; User = [string]$entry.AssignedUser; Action = 'Remove' }
                         )
                     }
-                    $this.Adapter.RemoveRecipientPermission($mailboxSmtp, [string]$entry.AssignedUser, $accessToken)
+                    $this.Adapter.RemoveRecipientPermission($mailboxSmtp, [string]$entry.AssignedUser, $connection)
                     $changed = $true
                 }
             }
@@ -563,7 +541,7 @@ function New-IdleExchangeOnlineProvider {
         # --- SendOnBehalf ---
         $desiredSendOnBehalf = @($Permissions | Where-Object { $_.Right -eq 'SendOnBehalf' })
         if ($desiredSendOnBehalf.Count -gt 0) {
-            $currentDelegates = $this.Adapter.GetMailboxSendOnBehalf($mailboxSmtp, $accessToken)
+            $currentDelegates = $this.Adapter.GetMailboxSendOnBehalf($mailboxSmtp, $connection)
             $currentDelegatesLower = @($currentDelegates | ForEach-Object { $_.ToLowerInvariant() })
 
             if ($hasEventSink) {
@@ -578,7 +556,7 @@ function New-IdleExchangeOnlineProvider {
             $delegatesToAdd = @()
             $delegatesToRemove = @()
             foreach ($entry in $desiredSendOnBehalf) {
-                $isPresent = $this.TestDelegate($mailboxSmtp, $currentDelegatesLower, $entry, $accessToken, $recipientCache, $reportedEntries)
+                $isPresent = $this.TestDelegate($mailboxSmtp, $currentDelegatesLower, $entry, $connection, $recipientCache, $reportedEntries)
 
                 if ($entry.Ensure -eq 'Present' -and -not $isPresent) {
                     if ($hasEventSink) {
@@ -605,7 +583,7 @@ function New-IdleExchangeOnlineProvider {
             }
 
             if ($delegatesToAdd.Count -gt 0 -or $delegatesToRemove.Count -gt 0) {
-                $this.Adapter.SetMailboxSendOnBehalf($mailboxSmtp, $delegatesToAdd, $delegatesToRemove, $accessToken)
+                $this.Adapter.SetMailboxSendOnBehalf($mailboxSmtp, $delegatesToAdd, $delegatesToRemove, $connection)
                 $changed = $true
             }
         }

@@ -37,7 +37,7 @@ with `With.AuthSessionName` and `With.AuthSessionOptions`. If the step has no `A
 | --- | --- | --- |
 | Active Directory | `PSCredential` | Uses the account of the host process |
 | Entra ID | Access token for Microsoft Graph: text, or an object with `AccessToken` | Error |
-| Exchange Online | Not used, see [Authentication](../reference/providers/provider-exchangeonline.md#authentication) | Uses the connection of `Connect-ExchangeOnline` |
+| Exchange Online | Object with an access token and the organization or user, see [Authentication](../reference/providers/provider-exchangeonline.md#authentication) | Uses the connection of `Connect-ExchangeOnline` |
 | Entra Connect | `PSCredential` | Error |
 | Mock | Not used | No effect |
 

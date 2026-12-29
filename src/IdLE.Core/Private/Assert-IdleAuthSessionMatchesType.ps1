@@ -74,7 +74,7 @@ function Assert-IdleAuthSessionMatchesType {
                 }
                 else {
                     # Check for GetAccessToken() method
-                    $getTokenMethod = Get-Member -InputObject $Session -Name GetAccessToken -MemberType Method -ErrorAction SilentlyContinue
+                    $getTokenMethod = Get-Member -InputObject $Session -Name GetAccessToken -MemberType Methods -ErrorAction SilentlyContinue
                     if ($null -ne $getTokenMethod) {
                         $isValid = $true
                     }

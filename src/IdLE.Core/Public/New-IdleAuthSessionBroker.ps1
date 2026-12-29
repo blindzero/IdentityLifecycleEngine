@@ -22,7 +22,7 @@ function New-IdleAuthSessionBroker {
 
     Keys can include AuthSessionName for name-based routing:
     - @{ AuthSessionName = 'AD'; Role = 'ADAdm' } -> $admCred or @{ AuthSessionType = 'Credential'; Credential = $admAD }
-    - @{ AuthSessionName = 'EXO' } -> $exoToken or @{ AuthSessionType = 'OAuth'; Credential = $exoToken }
+    - @{ AuthSessionName = 'EXO' } -> $exoSession or @{ AuthSessionType = 'OAuth'; Credential = $exoSession }
     - @{ Server = 'AADConnect01' } -> $remoteSession
     - @{ Domain = 'SourceAD' } -> $sourceCred
     - @{ Environment = 'Production' } -> $prodCred
@@ -87,9 +87,10 @@ function New-IdleAuthSessionBroker {
 
     .EXAMPLE
     # Mixed-type broker for AD (Credential) + EXO (OAuth) - typed descriptors
+    $exoSession = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
     $authSessionBroker = New-IdleAuthSessionBroker -SessionMap @{
         @{ AuthSessionName = 'AD' } = @{ AuthSessionType = 'Credential'; Credential = $adCred }
-        @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $exoToken }
+        @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $exoSession }
     }
 
     .EXAMPLE

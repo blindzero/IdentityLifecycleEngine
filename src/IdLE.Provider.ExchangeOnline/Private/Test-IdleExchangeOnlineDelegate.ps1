@@ -17,8 +17,8 @@ function Test-IdleExchangeOnlineDelegate {
     .PARAMETER AssignedUser
     User from the workflow.
 
-    .PARAMETER AccessToken
-    Access token for the adapter.
+    .PARAMETER ConnectionPrefix
+    Prefix of the connection (Connect of the adapter). Empty: the connection of the host.
 
     .PARAMETER Cache
     Resolved recipients, shared by all calls for one mailbox.
@@ -42,7 +42,7 @@ function Test-IdleExchangeOnlineDelegate {
 
         [Parameter()]
         [AllowNull()]
-        [string] $AccessToken,
+        [string] $ConnectionPrefix,
 
         [Parameter(Mandatory)]
         [hashtable] $Cache
@@ -54,7 +54,7 @@ function Test-IdleExchangeOnlineDelegate {
 
     foreach ($name in @($CurrentEntry) + $AssignedUser) {
         if (-not $Cache.ContainsKey($name)) {
-            $Cache[$name] = $Adapter.ResolveRecipient($name, $AccessToken)
+            $Cache[$name] = $Adapter.ResolveRecipient($name, $ConnectionPrefix)
         }
     }
 
