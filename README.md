@@ -10,119 +10,41 @@
 [![Pester](https://img.shields.io/badge/Tests-Pester%205-blueviolet)](docs/develop/testing.md)
 [![License](https://img.shields.io/badge/License-See%20LICENSE-lightgrey)](LICENSE.md)
 
----
+IdLE runs workflows for joiners, movers and leavers with PowerShell 7. A workflow is a data file that says what should
+happen. Providers make the changes in Active Directory, Entra ID, Exchange Online and other systems.
 
-IdLE is a **generic, headless, configuration-driven** lifecycle orchestration engine
-for identity and account processes (Joiner / Mover / Leaver), built for **PowerShell 7+**.
+- **Plan, then execute:** you see all changes before IdLE makes them.
+- **No code in workflows:** a workflow is easy to review.
+- **Testable:** the same workflow runs with a mock provider.
+- **Documented:** IdLE writes an event for every step.
 
-The key idea is to **separate intent from implementation**:
+Why IdLE exists, and what it is not: [About IdLE](docs/about/intro.md)
 
-- **What** should happen is defined in a **workflow** (data-only configuration).
-- **How** it happens is implemented by **steps** and **providers** (pluggable modules).
-  - **steps** define, via StepTypes, which provider-agnostic **capabilities** are required to perform a workflow step
-  - **providers** register to the core and announce the provided **capabilities** and implement the vendor system specific interface
-
----
-
-## Why IdLE?
-
-JML (joiner/mover/leavers) processes are
-
-- error prone, especially if performed manually
-- time consuming and therefore
-- quite annoying for operators
-
-Self-made identity lifecycle automation often turns into long scripts that are:
-
-- tightly coupled to one environment
-- hard to test
-- hard to change safely
-
-Identity Management Systems (IdMS) on the other side are either complex or expensive (or both of it) and then often do not care about supplementary systems that also need to be covered within the workflows.
-
----
-
-## Key Features
-
-- **Plan → Execute** flow (preview actions before applying them)
-- **Joiner / Mover / Leaver** orchestration (and custom lifecycle events)
-- **Plugin step model** (idempotent, provider-agnostic)
-- **Structured events** for audit/progress (CorrelationId, Actor, step results)
-
-For a complete overview of concepts, see **[About > Concepts](docs/about/concepts.md)**.
-
----
-
-> [!TIP]
-> **For improved documentation experience, please visit [https://idle-engine.io](https://idle-engine.io).**
-
-## Installation
-
-**Quick install:**
+## Start
 
 ```powershell
 Install-Module -Name IdLE -Scope CurrentUser
-Import-Module IdLE
 ```
 
-For further installation instructions, requirements, and options, see **[Installation Guide](docs/use/installation.md)**.
+Then follow the [quick start](docs/use/quickstart.md). It needs no other systems and changes nothing.
 
----
-
-## How to start
-
-Please refer to the documentation in **["How to use IdLE?"](docs/use/intro-use.md)** for further instructions on the following topics:
-
-1. How to write a workflow
-2. Create an identity lifecycle request
-3. Plan the IdLE run
-4. Invoke & Execute the Plan
-
----
-
-## IdLE Demo
-
-Run the end-to-end demo (Plan → Execute):
+To see the demo workflows, clone this repository and run:
 
 ```powershell
-pwsh -File .\examples\Invoke-IdleDemo.ps1 -All
+pwsh -File ./examples/Invoke-IdleDemo.ps1 -All
 ```
-
-The demo shows:
-
-- creating a lifecycle request
-- building a deterministic plan from a workflow definition (`.psd1`)
-- executing the plan using built-in steps and a mock provider
-
-By default, the demo runs **Mock workflows** that work out-of-the-box without external systems.
-The examples folder also includes **Template workflows** that demonstrate real-world scenarios with Active Directory, Entra ID, Exchange Online, but these require the corresponding infrastructure and provider modules.
-
----
 
 ## Documentation
 
-The documentation is also available at our project site: [https://blindzero.github.io/IdentityLifecycleEngine](https://blindzero.github.io/IdentityLifecycleEngine)
+- Website: [idle-engine.io](https://idle-engine.io)
+- On GitHub: [docs](docs/index.md)
+- [Examples](examples/README.md): demo workflows, and templates for real systems
 
-Start here:
+## Contribute
 
-- [docs/about/intro.md](docs/about/intro.md) – About IdLE
-- [docs/use/intro-use.md](docs/use/intro-use.md) – How to use IdLE
-- [docs/reference/intro-reference.md](docs/reference/intro-reference.md) - The authoritative IdLE reference
+Pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). The plans are in the
+[issues](https://github.com/blindzero/IdentityLifecycleEngine/issues) and
+[milestones](https://github.com/blindzero/IdentityLifecycleEngine/milestones). To report a vulnerability, see
+[SECURITY.md](SECURITY.md).
 
----
-
-## Contributing
-
-PRs welcome. Please see [CONTRIBUTING.md](CONTRIBUTING.md) and [STYLEGUIDE.md](STYLEGUIDE.md)
-
----
-
-## Roadmap
-
-See Github [Issues](https://github.com/blindzero/IdentityLifecycleEngine/issues) and [Milestones](https://github.com/blindzero/IdentityLifecycleEngine/milestones) for our roadmap.
-
----
-
-## License
-
-See the [LICENSE.md](LICENSE.md) file.
+License: [LICENSE.md](LICENSE.md)
