@@ -39,10 +39,11 @@ function New-IdleAuthSession {
     $authSessionBroker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSessionType 'Credential'
 
     .EXAMPLE
-    # Mixed-type broker for AD + EXO
+    # Mixed-type broker for AD + EXO. Exchange Online also needs the organization or the user of the token.
+    $exoSession = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
     $authSessionBroker = New-IdleAuthSession -SessionMap @{
         @{ AuthSessionName = 'AD' } = @{ AuthSessionType = 'Credential'; Credential = $adCred }
-        @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $token }
+        @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $exoSession }
     }
 
     .EXAMPLE

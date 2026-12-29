@@ -30,36 +30,40 @@ Identity addressing:
 The canonical identity key for all outputs is the primary SMTP address.
 
 Authentication:
-The provider always uses the connection that the host opened with Connect-ExchangeOnline.
-An AuthSessionBroker is required, but the provider does not use the session that it returns.
+An AuthSessionBroker in Providers is required.
+The auth session is an object with AccessToken, and Organization
+or UserPrincipalName.
+The provider opens its own connection for each session, so every step runs with the
+permissions of its session.
+With the session type 'HostProcess', the provider uses the connection that the host
+opened with Connect-ExchangeOnline.
 
 Prerequisites:
 - ExchangeOnlineManagement PowerShell module must be installed
 - App-only authentication with -CertificateThumbprint works only on Windows.
 Use -CertificateFilePath on other platforms.
-- Authenticated session must be established before using provider methods
+- With the session type 'HostProcess': an open connection before the provider is used
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 ```
-# Basic usage with delegated auth
-# Host establishes connection first
-Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
-# The broker selects this connection
-$authSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
+# The host has an access token for https://outlook.office365.com/.default
+$session = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
     ExchangeOnline = New-IdleExchangeOnlineProvider
-    AuthSessionBroker = $authSessionBroker
+    AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $session -AuthSessionType 'OAuth'
 }
 ```
 
 ### EXAMPLE 2
 ```
-# Certificate-based app-only auth (Windows only)
-# Host establishes connection first
-Connect-ExchangeOnline -CertificateThumbprint $thumbprint -AppId $appId -Organization $tenantId
-# Use the broker and the plan from the first example
+# Use the connection of the host, for example with a certificate
+Connect-ExchangeOnline -CertificateThumbprint $thumbprint -AppId $appId -Organization 'contoso.onmicrosoft.com'
+$plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
+    ExchangeOnline = New-IdleExchangeOnlineProvider
+    AuthSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
+}
 ```
 
 ## PARAMETERS

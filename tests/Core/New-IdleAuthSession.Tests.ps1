@@ -13,6 +13,13 @@ Describe 'New-IdleAuthSession' {
         $testToken = 'mock-oauth-token-12345'
     }
 
+    It 'accepts an OAuth session with a script method GetAccessToken' {
+        $session = [pscustomobject]@{} | Add-Member -PassThru -MemberType ScriptMethod -Name GetAccessToken -Value { 'token' }
+        $broker = New-IdleAuthSession -DefaultAuthSession $session -AuthSessionType 'OAuth'
+
+        $broker.AcquireAuthSession('', $null).GetAccessToken() | Should -Be 'token'
+    }
+
     Context 'Session type HostProcess' {
         It 'is the session for every request' {
             $broker = New-IdleAuthSession -AuthSessionType 'HostProcess'
