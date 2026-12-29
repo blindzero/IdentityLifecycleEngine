@@ -185,10 +185,10 @@ $provider = New-IdleADIdentityProvider -AllowDelete
         IdentityKey = '{{Request.IdentityKeys.sAMAccountName}}'
         Provider    = 'AD'
         Attributes  = @{
-            GivenName   = '{{Request.GivenName}}'
-            Surname     = '{{Request.Surname}}'
+            GivenName   = '{{Request.Intent.GivenName}}'
+            Surname     = '{{Request.Intent.Surname}}'
             OtherAttributes = @{
-                extensionAttribute1 = '{{Request.Department}}'
+                extensionAttribute1 = '{{Request.Intent.Department}}'
             }
         }
     }

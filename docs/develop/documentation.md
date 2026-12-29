@@ -165,6 +165,22 @@ vale docs README.md examples/README.md
 
 If a finding is wrong, change the rule.
 
+## Examples
+
+`tests/Examples/DocumentationPages.Tests.ps1` reads all code blocks with the language `powershell`, except on generated
+pages:
+
+| Example | Check |
+| --- | --- |
+| Workflow, step or list of steps | IdLE plans it. The request gets a value for every key that the example uses. |
+| Other PowerShell code | The syntax is valid. |
+
+For a page with expected results, add a test to `tests/Examples/DocumentationExamples.Tests.ps1`. To check all pages:
+
+```powershell
+pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1 -TestPath tests/Examples/DocumentationPages.Tests.ps1
+```
+
 ## Generated references
 
 Do not edit these files. Change the comment-based help, run the generator and commit the result in the same pull request.

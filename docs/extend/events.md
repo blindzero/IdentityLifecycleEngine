@@ -89,7 +89,7 @@ Every event is an object with `PSTypeName = 'IdLE.Event'`:
 Steps and providers write events through the execution context:
 
 ```powershell
-$Context.EventSink.WriteEvent(Type, Message, StepName, Data[, Level])
+$Context.EventSink.WriteEvent($Type, $Message, $StepName, $Data, $Level)
 ```
 
 `Level` is optional and defaults to `Information`.

@@ -62,8 +62,8 @@ During plan build IdLE typically:
 - produces a deterministic execution plan
 
 :::info
-Supplying providers during plan build is recommended because it enables **fail-fast** validation.
-You can also supply or override providers when you execute the plan object (see Walkthrough 5).
+Planning fails if a step needs a capability and you do not supply a provider that offers it.
+You can override the providers when you execute the plan object (see Walkthrough 5).
 :::
 
 ---

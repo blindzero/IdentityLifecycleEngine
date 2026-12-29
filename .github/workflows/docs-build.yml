@@ -26,6 +26,12 @@ jobs:
           -DocsPath ./docs
           -WebsitePath ./website
 
+      # Pester runs only for code changes. This test reads all pages, so it also runs for documentation changes.
+      - name: Test the examples in the documentation
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1 -TestPath tests/Examples/DocumentationPages.Tests.ps1
+
       - name: Upload docs audit artifact
         if: always()
         uses: actions/upload-artifact@v7
