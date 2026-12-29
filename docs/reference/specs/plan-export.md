@@ -16,7 +16,7 @@ MUST and SHOULD have the meaning of [RFC 2119](https://www.rfc-editor.org/rfc/rf
 | Field | Content |
 | --- | --- |
 | `schemaVersion` | Version of this contract. It is independent of the version of IdLE. |
-| `engine.name` | Always `IdLE`. The version of the engine is not in the file, so that an update of IdLE alone does not change the export. |
+| `engine.name` | Always `IdLE`. The version of the engine is not in the file. |
 | `request` | [Request](#request) |
 | `plan` | [Plan](#plan) |
 | `metadata` | [Metadata](#metadata) |
@@ -77,7 +77,7 @@ The export does not contain the configuration of a provider, and not its tenant 
 | `status` | `Planned` or `NotApplicable` |
 | `provider` | Provider alias, or `null` |
 | `condition` | `type` is `always` (no condition, `expression` is `null`) or `when` (`expression` contains the [condition](../../use/workflows/conditions.md)) |
-| `precondition` | `null`, or an object with `expression`, `onFalse` (`Blocked`, `Fail` or `Continue`) and `event` (`PreconditionEvent` or `null`) |
+| `precondition` | `null`, or an object with `expression`, `onFalse` (`Blocked`, `Fail` or `Continue`, default: `Blocked`) and `event` (`PreconditionEvent` or `null`) |
 | `retryProfile` | Name of the retry profile, or `null`. The profile itself is not in the export. |
 | `inputs` | `With` of the step with resolved templates and default values. Texts with `State.*` contain the template. |
 | `source` | `module` and `version` of the step type, or `null`. Only for information: a program MUST NOT use it to select the code of a step. |
