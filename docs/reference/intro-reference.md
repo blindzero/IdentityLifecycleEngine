@@ -1,25 +1,13 @@
 ---
 title: Reference
 sidebar_label: Reference
+doc_type: navigation
 ---
 
-This section is the **authoritative reference** for IdLE.
+- [Commands](./cmdlets.md): parameters and examples of all cmdlets
+- [Step types](./steps.md): `With` keys, capabilities and an example for each step type
+- [Providers](./providers.md): requirements, attributes and permissions for each target system
+- [Capabilities](./capabilities.md): list and naming rules
+- [Plan export specification](./specs/plan-export.md): the JSON format
 
-It contains precise, stable and normative information intended for lookup and verification.
-Content here is not tutorial-style and usually assumes prior knowledge from the **[Use](../use/intro-use.md)** or
-**[Extend](../extend/intro-extend.md)** sections.
-
-## How to use this section
-
-- Look up exact behavior, parameters or contracts
-- Verify assumptions during development or review
-- Link from guides and concepts to authoritative definitions
-
-## What you will find here
-
-- [Cmdlet reference](./cmdlets.md)
-- [Step reference](./steps.md)
-- [Providers](./providers.md)
-- [Capability reference](capabilities.md)
-- Specifications (schemas, formats, contracts)
-  - [Plan Export JSON Schema](./specs/plan-export.md)
+The keys of a workflow file are in [Workflows](../use/workflows.md).

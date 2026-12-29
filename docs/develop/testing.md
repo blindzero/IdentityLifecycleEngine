@@ -1,61 +1,39 @@
-# Testing
+---
+title: Testing
+doc_type: reference
+---
 
-IdLE is designed to be testable in isolation. Tests should be deterministic, fast, and runnable on any machine (local or CI) without requiring live systems.
+## Summary
 
-## Requirements
+IdLE uses [Pester](https://pester.dev/) for tests and PSScriptAnalyzer for static analysis. The normal tests need no other
+systems and run on Windows and Linux.
 
-- Pester **5.7.1+** (for running tests, optional)
-- PSScriptAnalyzer **1.24.0+** (for running static analysis, optional)
+## Commands
 
-## Test folder structure
+| Task | Command |
+| --- | --- |
+| All tests | `pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1` |
+| One folder or file | `pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1 -TestPath tests/Steps` |
+| Tests with coverage | `pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1 -EnableCoverage` |
+| Static analysis | `pwsh -NoProfile -File ./tools/Invoke-IdleScriptAnalyzer.ps1` |
 
-Tests are organized by domain under `tests/`:
+The scripts install the pinned versions of the tools. If you change a version, say so in the pull request. With `-CI` they
+write the same files as in CI, see [Checks of a pull request](./ci.md).
 
-- **`tests/Core/`** — Core engine functionality (plan creation, execution, conditions, workflows, capabilities, redaction)
-- **`tests/Steps/`** — Step implementations (built-in steps like EnsureEntitlement, Mailbox operations, DirectorySync)
-- **`tests/Providers/`** — Provider implementations (AD, EntraID, ExchangeOnline, Mock, DirectorySync)
-- **`tests/ProviderContracts/`** — Contract test suites that provider tests use
-- **`tests/Integration/`** — Active Directory provider against AD LDS, runs separately (see [Integration tests](#integration-tests))
-- **`tests/Packaging/`** — Module manifests, public API surface, release artifacts
-- **`tests/Examples/`** — Workflow samples and demo smoke tests
-- **`tests/fixtures/`** — Test data and workflow definitions for tests
-- **`tests/_testHelpers.ps1`** — Shared test infrastructure (single entry point for all tests)
+## Folders
 
-All test files follow the naming convention `*.Tests.ps1` and are automatically discovered by Pester.
+| Folder in `tests/` | Content |
+| --- | --- |
+| `Core/` | Engine: planning, execution, conditions, templates, redaction |
+| `Steps/` | Step types |
+| `Providers/` | Providers and their adapters |
+| `ProviderContracts/` | Tests that every provider of a kind must pass |
+| `Packaging/` | Manifests, exported commands, release files, CI scripts |
+| `Examples/` | Workflows in `examples/` and examples in the documentation |
+| `Integration/` | Active Directory provider with AD LDS, see [Integration tests](#integration-tests) |
+| `fixtures/` | Files for tests |
 
-Test helper functions are split by domain:
-- `tests/_testHelpers.ps1` (main entry point, imports domain helpers)
-- `tests/Steps/_testHelpers.Steps.ps1` (step-specific helpers)
-- `tests/Providers/_testHelpers.Providers.ps1` (provider-specific helpers)
-
-## Running tests locally
-
-Use the canonical test runner:
-
-```powershell
-pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1
-```
-
-Enable coverage (optional):
-
-```powershell
-pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1 -EnableCoverage
-```
-
-If you want a specific coverage format:
-
-```powershell
-pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1 -EnableCoverage -CoverageOutputFormat Cobertura
-```
-
-## Unit tests
-
-Unit tests should:
-
-- use **Pester**
-- use **mock providers**
-- avoid live system calls
-- prefer explicit, committed fixtures over writing ad-hoc temporary files
+Every test file starts with `tests/_testHelpers.ps1`. It loads the other helpers.
 
 ## What to test where
 
@@ -115,43 +93,28 @@ policies of the domain and primary groups.
 
 ## Provider contract tests
 
-Provider contract tests verify that an implementation matches the expected contract.
+A provider contract test checks the inputs, the results, the errors and the capabilities that the engine and the steps
+expect. The mock provider and the providers for Active Directory, Entra ID and Entra Connect run them without a real system.
+Use them for your own provider too.
 
-They should:
+## Example
 
-- test the *contract behavior* (inputs/outputs, error handling, capability surface)
-- run against **mock/file providers** by default
-- run against real providers only as an explicit, opt-in scenario (separate pipeline / environment)
-
-## CI artifacts
-
-The CI pipeline produces test artifacts under the `artifacts/` folder and uploads them.
-
-Expected outputs:
-
-- `artifacts/test-results.xml` (JUnitXml test results)
-- `artifacts/coverage.xml` (code coverage report; format depends on configuration)
-
-In addition to uploading these artifacts, CI automatically publishes:
-
-- **Test results** as a GitHub Check (visible in PR checks and workflow runs)
-- **Code coverage** as a GitHub Check with inline PR comments
-- **Coverage summary** in the workflow run summary
-
-This allows reviewers to see test failures and coverage directly in GitHub's UI without downloading artifacts.
-
-## Static analysis
-
-IdLE uses **PSScriptAnalyzer** as a CI quality gate to enforce baseline style and correctness rules.
-
-Local run:
+A test for a step type. `Invoke-IdleTestStepHandler` calls the step as the engine does.
 
 ```powershell
-pwsh -NoProfile -File ./tools/Invoke-IdleScriptAnalyzer.ps1
+BeforeAll {
+    . (Join-Path $PSScriptRoot '../_testHelpers.ps1')
+    Import-IdleTestModule
+}
+
+Describe 'IdLE.Step.DisableIdentity' {
+    It 'disables the account' {
+        $context = [pscustomobject]@{ Providers = @{ Identity = New-IdleMockIdentityProvider } }
+        $step = @{ Name = 'Disable'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'mpower' } }
+
+        $result = Invoke-IdleTestStepHandler -Context $context -Step $step
+
+        $result.Changed | Should -BeTrue
+    }
+}
 ```
-
-The analyzer uses the repository settings file:
-
-- `PSScriptAnalyzerSettings.psd1` (repo root)
-
-In CI, PSScriptAnalyzer emits machine-readable artifacts under `artifacts/` (JSON and optional SARIF) and can publish SARIF findings to GitHub Code Scanning on default-branch runs.
