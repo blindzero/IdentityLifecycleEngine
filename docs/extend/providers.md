@@ -160,8 +160,12 @@ The host injects an **AuthSessionBroker** into the providers map:
 - `Providers.AuthSessionBroker`
 
 The broker is required as soon as a step calls a provider method with an `AuthSession` parameter. Without it the step
-fails, also if `With.AuthSessionName` is not set. A broker can return `$null`; the provider then receives no session.
-Context resolvers call the provider without a session if there is no broker and `With.AuthSessionName` is not set.
+fails, also if `With.AuthSessionName` is not set. The same applies to context resolvers.
+
+The broker decides explicitly which identity is used. If it returns `$null`, the step fails. To select the identity of the
+host process, it returns `@{ AuthSessionType = 'HostProcess' }`. The provider receives an object with the type name
+`IdLE.HostProcessAuthSession`. A provider that does not support this identity, or that does not know the form of a session,
+must fail. It must not use another identity.
 
 During execution, the engine acquires the session on the first call of a provider method that needs it. It passes the
 session to the `AuthSession` parameter of the method. The step selects the session with `With.AuthSessionName` (`Name`) and

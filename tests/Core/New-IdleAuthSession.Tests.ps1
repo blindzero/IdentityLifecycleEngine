@@ -13,6 +13,35 @@ Describe 'New-IdleAuthSession' {
         $testToken = 'mock-oauth-token-12345'
     }
 
+    Context 'Session type HostProcess' {
+        It 'is the session for every request' {
+            $broker = New-IdleAuthSession -AuthSessionType 'HostProcess'
+
+            $broker.AcquireAuthSession('', $null).AuthSessionType | Should -Be 'HostProcess'
+            $broker.AcquireAuthSession('AD', @{ Role = 'Tier0' }).AuthSessionType | Should -Be 'HostProcess'
+        }
+
+        It 'can be one of several sessions' {
+            $broker = New-IdleAuthSession -SessionMap @{
+                @{ AuthSessionName = 'AD' }             = @{ AuthSessionType = 'HostProcess' }
+                @{ AuthSessionName = 'MicrosoftGraph' } = @{ AuthSessionType = 'OAuth'; Credential = $testToken }
+            }
+
+            $broker.AcquireAuthSession('AD', $null).PSObject.TypeNames | Should -Contain 'IdLE.HostProcessAuthSession'
+            $broker.AcquireAuthSession('MicrosoftGraph', $null) | Should -Be $testToken
+        }
+
+        It 'cannot have a session value' {
+            { New-IdleAuthSession -DefaultAuthSession @{ AuthSessionType = 'HostProcess'; Credential = $testCred } } |
+                Should -Throw '*must not have a Credential*'
+        }
+
+        It 'cannot be the default type of other sessions' {
+            { New-IdleAuthSession -DefaultAuthSession $testCred -AuthSessionType 'HostProcess' } | Should -Throw '*cannot be combined*'
+            { New-IdleAuthSession -SessionMap @{ @{ Role = 'Tier0' } = $testCred } -AuthSessionType 'HostProcess' } | Should -Throw '*cannot be combined*'
+        }
+    }
+
     Context 'Simple syntax with AuthSessionType' {
         It 'creates broker with single credential' {
             $broker = New-IdleAuthSession -DefaultAuthSession $testCred -AuthSessionType 'Credential'

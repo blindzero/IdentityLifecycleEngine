@@ -233,10 +233,11 @@ Describe 'docs/use/providers.md' {
 }
 
 Describe 'docs/use/how-to/use-the-account-of-the-host-process.md' {
-    It 'the broker returns no session, and the step completes' {
+    It 'the broker selects the host process, and the step completes' {
         . ([scriptblock]::Create(@(Get-DocumentationExample -Page 'docs/use/how-to/use-the-account-of-the-host-process.md')[0]))
         $workflow = New-IdleTestWorkflowFile -FileName 'account.psd1' -Content "@{ Name = 'Account'; LifecycleEvent = 'Leaver'; Steps = @(
             @{ Name = 'Disable'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'mpower'; AuthSessionName = 'AD' } }) }"
+        $broker.AcquireAuthSession('AD', $null).AuthSessionType | Should -Be 'HostProcess'
         $providers = @{ Identity = New-IdleMockIdentityProvider; AuthSessionBroker = $broker }
 
         $plan = New-IdlePlan -WorkflowPath $workflow -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers

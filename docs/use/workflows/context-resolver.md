@@ -26,7 +26,7 @@ Keys of `With`. The values can contain [templates](./templates.md) with `Request
 | --- | --- | --- | --- |
 | `IdentityKey` | String | Yes | Key of the identity |
 | `Provider` | String | No | Provider alias. Required if more than one provider has the capability. |
-| `AuthSessionName` | String | No | Name of the auth session. Needs an `AuthSessionBroker`. Without this key, the context resolver uses the default session of the broker, if there is one. |
+| `AuthSessionName` | String | No | Name of the auth session. Without this key, the context resolver uses the default session of the broker. |
 | `AuthSessionOptions` | Hashtable | No | Options for the broker, only used together with `AuthSessionName` |
 | `Kind` | String | No | Only for `IdLE.Entitlement.List`: return only entitlements of this kind, for example `Group`. For Entra ID, `Group` avoids the permissions for administrative units. |
 
@@ -74,7 +74,8 @@ All errors stop the planning.
 | `Multiple providers advertise capability` | `Provider` is missing |
 | `no provider in the Providers map advertises it` | No provider has the capability |
 | `already resolves` | Two context resolvers with the same capability, provider and session. To read several kinds, omit `Kind`. |
-| `no AuthSessionBroker was found` | `AuthSessionName` without a broker |
+| `no AuthSessionBroker was found` | The provider needs an auth session, or `AuthSessionName` is set, but there is no broker |
+| `No default auth session` | The broker has no default session, and `AuthSessionName` is missing |
 | `failed while resolving capability` | Error of the provider, for example because the identity does not exist |
 
 ## Example

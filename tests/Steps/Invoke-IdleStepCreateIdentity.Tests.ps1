@@ -30,9 +30,8 @@ BeforeAll {
                 $user
             }
             $provider = New-IdleADIdentityProvider -Adapter $adapter -WarningAction SilentlyContinue
-            # With a session, the provider creates its own adapter for the credential.
-            $broker = [pscustomobject]@{}
-            $broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+            # With a credential, the provider creates its own adapter.
+            $broker = New-IdleAuthSession -AuthSessionType 'HostProcess'
         }
         else {
             $adapter | Add-Member -MemberType ScriptMethod -Name CreateUser -Value {

@@ -2125,6 +2125,26 @@ Describe 'AD identity provider' {
         }
     }
 
+    Context 'Auth session' {
+        BeforeAll {
+            $script:SessionAdapter = [pscustomobject]@{ Name = 'host process' }
+            $script:SessionTestProvider = New-IdleADIdentityProvider -Adapter $script:SessionAdapter -WarningAction SilentlyContinue
+        }
+
+        It 'uses the account of the host process for the session type HostProcess' {
+            $session = (New-IdleAuthSession -AuthSessionType 'HostProcess').AcquireAuthSession('', $null)
+
+            $script:SessionTestProvider.GetEffectiveAdapter($session).Name | Should -Be 'host process'
+        }
+
+        It 'rejects <Case>, and does not use the account of the host process' -ForEach @(
+            @{ Case = 'a token'; Session = 'token' }
+            @{ Case = 'an object with an empty credential'; Session = [pscustomobject]@{ Credential = $null } }
+        ) {
+            { $script:SessionTestProvider.GetEffectiveAdapter($Session) } | Should -Throw -ExpectedMessage '*AuthSession format not recognized*'
+        }
+    }
+
     Context 'Events in a run' {
         It 'writes the documented events when a plan creates and changes a user' {
             $workflow = Join-Path -Path $TestDrive -ChildPath 'events.psd1'
@@ -2147,7 +2167,7 @@ Describe 'AD identity provider' {
             $providers = @{
                 Identity          = New-IdleADIdentityProvider -Adapter $adapter
                 # A session without a credential keeps the fake adapter.
-                AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession 'no-credential' -AuthSessionType OAuth
+                AuthSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
             }
             $plan = New-IdlePlan -WorkflowPath $workflow -Request (New-IdleRequest -LifecycleEvent Joiner) -Providers $providers
 

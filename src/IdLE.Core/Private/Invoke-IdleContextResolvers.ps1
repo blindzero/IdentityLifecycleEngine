@@ -122,7 +122,7 @@ function Invoke-IdleContextResolvers {
         # --- Validate provider alias as a context path segment ---
         Assert-IdleContextPathSegment -Value $resolvedProviderAlias -Label 'Provider alias' -ResolverPath $resolverPath
 
-        # --- Auth session (optional) ---
+        # --- Auth session ---
         # Supports With.AuthSessionName + With.AuthSessionOptions using the same pattern as steps.
         $authSession = $null
         $authBroker = Get-IdleAuthSessionBroker -Providers $Providers
@@ -158,15 +158,31 @@ function Invoke-IdleContextResolvers {
                 )
             }
 
-            $authSession = $authBroker.AcquireAuthSession($sessionName, $sessionOptions)
+            $needsAuthSession = $true
         }
-        elseif ($null -ne $authBroker) {
-            # No explicit session name - try default acquisition for providers that require auth
+        else {
+            # An empty name requests the default session of the broker, as for steps.
+            $sessionName = ''
+            $sessionOptions = $null
+
+            $methodName = if ($capability -eq 'IdLE.Entitlement.List') { 'ListEntitlements' } else { 'GetIdentity' }
+            $providerMethod = $Providers[$resolvedProviderAlias].PSObject.Methods[$methodName]
+            $needsAuthSession = $null -ne $providerMethod -and (Test-IdleProviderMethodParameter -ProviderMethod $providerMethod -ParameterName 'AuthSession')
+
+            if ($needsAuthSession -and $null -eq $authBroker) {
+                throw [System.ArgumentException]::new(
+                    "${resolverPath}: Provider '$resolvedProviderAlias' needs an auth session, but no AuthSessionBroker was found in Providers.",
+                    'Providers'
+                )
+            }
+        }
+
+        if ($needsAuthSession) {
             try {
-                $authSession = $authBroker.AcquireAuthSession('', $null)
+                $authSession = Request-IdleAuthSession -Broker $authBroker -Name $sessionName -Options $sessionOptions
             }
             catch {
-                $authSession = $null
+                throw [System.InvalidOperationException]::new("${resolverPath}: $($_.Exception.Message)", $_.Exception)
             }
         }
 

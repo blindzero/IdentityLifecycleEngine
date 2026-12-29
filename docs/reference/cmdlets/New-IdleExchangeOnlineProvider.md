@@ -46,9 +46,8 @@ Use -CertificateFilePath on other platforms.
 # Basic usage with delegated auth
 # Host establishes connection first
 Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
-# The broker returns no session object: the provider uses this connection
-$authSessionBroker = [pscustomobject]@{}
-$authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+# The broker selects this connection
+$authSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
     ExchangeOnline = New-IdleExchangeOnlineProvider
     AuthSessionBroker = $authSessionBroker

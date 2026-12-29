@@ -50,8 +50,7 @@ BeforeAll {
         param($IdentityKey, $AuthSession)
         @([pscustomobject]@{ Kind = 'Group'; Id = 'Sales' })
     }
-    $broker = [pscustomobject]@{}
-    $broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+    $broker = New-IdleAuthSession -AuthSessionType 'HostProcess'
 
     $script:Providers = @{ AuthSessionBroker = $broker }
     foreach ($alias in 'Identity', 'AD', 'Entra', 'ExchangeOnline', 'DirectorySync') {

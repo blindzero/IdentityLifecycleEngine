@@ -24,18 +24,15 @@ import ExoLeaverMailboxOffboarding from '@site/../examples/workflows/templates/e
 
 The provider uses the connection that the host opened with `Connect-ExchangeOnline`. It ignores the auth session of the
 broker ([issue 429](https://github.com/blindzero/IdentityLifecycleEngine/issues/429)), so all steps have the same
-permissions. A broker is still required. It can return `$null`, see
+permissions. A broker is still required. Use the session type `HostProcess`, see
 [Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
 
 ```powershell
 Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
 
-$broker = [pscustomobject]@{}
-$broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
-
 $providers = @{
   ExchangeOnline    = New-IdleExchangeOnlineProvider
-  AuthSessionBroker = $broker
+  AuthSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
 }
 ```
 

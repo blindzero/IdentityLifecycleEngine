@@ -18,6 +18,7 @@ function New-IdleAuthSessionBroker {
     
     - A direct credential/token (when -AuthSessionType is provided)
     - A typed descriptor: @{ AuthSessionType = 'Credential'; Credential = $credential }
+    - The identity of the host process: @{ AuthSessionType = 'HostProcess' }
 
     Keys can include AuthSessionName for name-based routing:
     - @{ AuthSessionName = 'AD'; Role = 'ADAdm' } -> $admCred or @{ AuthSessionType = 'Credential'; Credential = $admAD }
@@ -34,7 +35,7 @@ function New-IdleAuthSessionBroker {
 
     Can be a direct credential/token (when -AuthSessionType is provided) or a typed descriptor.
 
-    At least one of SessionMap or DefaultAuthSession must be provided.
+    At least one of SessionMap or DefaultAuthSession must be provided, except with -AuthSessionType 'HostProcess'.
 
     .PARAMETER AuthSessionType
     Optional default authentication session type. When provided, allows simple (untyped) 
@@ -45,6 +46,7 @@ function New-IdleAuthSessionBroker {
     - 'OAuth': Token-based authentication (e.g., Microsoft Graph, Exchange Online)
     - 'PSRemoting': PowerShell remoting execution context (e.g., Entra Connect)
     - 'Credential': Credential-based authentication (e.g., Active Directory, mock providers)
+    - 'HostProcess': The identity of the host process. Has no session value.
 
     .EXAMPLE
     # Simple single-credential broker (with AuthSessionType)
@@ -90,6 +92,10 @@ function New-IdleAuthSessionBroker {
         @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $exoToken }
     }
 
+    .EXAMPLE
+    # Every session is the identity of the host process
+    $authSessionBroker = New-IdleAuthSessionBroker -AuthSessionType 'HostProcess'
+
     .OUTPUTS
     PSCustomObject with AcquireAuthSession method
     #>
@@ -105,9 +111,17 @@ function New-IdleAuthSessionBroker {
         [object] $DefaultAuthSession,
 
         [Parameter()]
-        [ValidateSet('OAuth', 'PSRemoting', 'Credential')]
+        [ValidateSet('OAuth', 'PSRemoting', 'Credential', 'HostProcess')]
         [string] $AuthSessionType
     )
+
+    if ($AuthSessionType -eq 'HostProcess') {
+        # The type has no session value, so it cannot be the default type of other values.
+        if ($null -ne $DefaultAuthSession -or ($null -ne $SessionMap -and $SessionMap.Count -gt 0)) {
+            throw "AuthSessionType 'HostProcess' cannot be combined with SessionMap or DefaultAuthSession. Use @{ AuthSessionType = 'HostProcess' } as a value there."
+        }
+        $DefaultAuthSession = @{ AuthSessionType = 'HostProcess' }
+    }
 
     # Validate: If SessionMap is empty/null, DefaultAuthSession must be provided
     if (($null -eq $SessionMap -or $SessionMap.Count -eq 0) -and $null -eq $DefaultAuthSession) {
@@ -124,7 +138,7 @@ function New-IdleAuthSessionBroker {
 
         # Only support hashtable format (not PSCustomObject)
         if ($value -is [hashtable]) {
-            return ($value.ContainsKey('AuthSessionType') -and $value.ContainsKey('Credential'))
+            return ($value.ContainsKey('AuthSessionType') -and ($value.ContainsKey('Credential') -or $value.AuthSessionType -eq 'HostProcess'))
         }
 
         return $false
@@ -141,11 +155,20 @@ function New-IdleAuthSessionBroker {
         # Check if value is typed
         if (& $isTypedSession $value) {
             $sessionType = $value.AuthSessionType
-            $credential = $value.Credential
 
             # Validate the provided AuthSessionType
-            if ($sessionType -notin @('OAuth', 'PSRemoting', 'Credential')) {
-                throw "Invalid AuthSessionType '$sessionType' in $context. Valid values: 'OAuth', 'PSRemoting', 'Credential'."
+            if ($sessionType -notin @('OAuth', 'PSRemoting', 'Credential', 'HostProcess')) {
+                throw "Invalid AuthSessionType '$sessionType' in $context. Valid values: 'OAuth', 'PSRemoting', 'Credential', 'HostProcess'."
+            }
+
+            if ($sessionType -eq 'HostProcess') {
+                if ($value.ContainsKey('Credential')) {
+                    throw "AuthSessionType 'HostProcess' in $context must not have a Credential."
+                }
+                $credential = New-IdleHostProcessAuthSession
+            }
+            else {
+                $credential = $value.Credential
             }
 
             return @{

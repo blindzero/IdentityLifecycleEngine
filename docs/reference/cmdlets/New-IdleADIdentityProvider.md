@@ -40,9 +40,9 @@ This enables multi-role scenarios (e.g.,
 Tier0 vs.
 Admin) without embedding credentials in the provider or workflow.
 
-Steps need an AuthSessionBroker in Providers.
-If the broker returns $null, the provider
-uses integrated authentication (run-as credentials).
+An AuthSessionBroker in Providers is required.
+With the session type 'HostProcess', the provider
+uses integrated authentication (the account of the host process).
 To select a credential per step, use
 With.AuthSessionName and With.AuthSessionOptions in step definitions.
 
@@ -50,9 +50,8 @@ With.AuthSessionName and With.AuthSessionOptions in step definitions.
 
 ### EXAMPLE 1
 ```
-# Use integrated authentication (run-as): the broker returns no session
-$authSessionBroker = [pscustomobject]@{}
-$authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+# Use integrated authentication: the account of the host process
+$authSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
     Identity = New-IdleADIdentityProvider
     AuthSessionBroker = $authSessionBroker
