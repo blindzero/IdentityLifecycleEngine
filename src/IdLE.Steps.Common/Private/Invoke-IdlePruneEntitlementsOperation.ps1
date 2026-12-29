@@ -150,38 +150,62 @@ function Invoke-IdlePruneEntitlementsOperation {
             }
         )
 
-        if ($Provider.HasMethod('BulkGrantEntitlements') -and $toEnsure.Count -gt 0) {
-            $bulkResults = @($Provider.Invoke('BulkGrantEntitlements', @($identityKey, $toEnsure)))
-
-            foreach ($br in $bulkResults) {
-                $entitlementId = [string]$br.Entitlement.Id
-                if ($br.Error) {
-                    $skippedItems += [pscustomobject]@{ EntitlementId = $entitlementId; Reason = [string]$br.Error }
-                    Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.KeepGrantFailed' `
-                        -Message "PruneEntitlements: failed to grant keep entitlement '$entitlementId': $($br.Error)" `
-                        -Data @{ Kind = $kind; EntitlementId = $entitlementId; Reason = [string]$br.Error } -Level 'Warning'
-                }
-                else {
-                    if ($br.Changed) { $changed = $true }
-                    Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.KeepGranted' `
-                        -Message "PruneEntitlements: granted keep entitlement '$entitlementId'" `
-                        -Data @{ Kind = $kind; EntitlementId = $entitlementId }
+        # All entries are tried before the step fails, so that one missing entitlement does not prevent the others.
+        $grants = if ($Provider.HasMethod('BulkGrantEntitlements') -and $toEnsure.Count -gt 0) {
+            foreach ($br in @($Provider.Invoke('BulkGrantEntitlements', @($identityKey, $toEnsure)))) {
+                @{
+                    Id        = [string]$br.Entitlement.Id
+                    Changed   = [bool]$br.Changed
+                    Error     = [string]$br.Error
+                    Exception = $null
+                    # The marker of the retry logic is on exceptions, a bulk result has only a text.
+                    Transient = $br.PSObject.Properties.Name -contains 'IsTransient' -and $br.IsTransient -eq $true
                 }
             }
         }
         else {
             foreach ($k in $toEnsure) {
-                $result = $Provider.Invoke('GrantEntitlement', @($identityKey, $k))
+                $grant = @{ Id = [string]$k.Id; Changed = $false; Error = ''; Exception = $null; Transient = $false }
+                try {
+                    $result = $Provider.Invoke('GrantEntitlement', @($identityKey, $k))
 
-                # Providers without a result object are assumed to have changed the assignment.
-                if ($null -eq $result -or $result.PSObject.Properties.Name -notcontains 'Changed' -or $result.Changed) {
-                    $changed = $true
+                    # Providers without a result object are assumed to have changed the assignment.
+                    $grant.Changed = $null -eq $result -or $result.PSObject.Properties.Name -notcontains 'Changed' -or [bool]$result.Changed
                 }
-
-                Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.KeepGranted' `
-                    -Message "PruneEntitlements: granted keep entitlement '$($k.Id)'" `
-                    -Data @{ Kind = $kind; EntitlementId = [string]$k.Id }
+                catch {
+                    $grant.Error = $_.Exception.Message
+                    $grant.Exception = $_.Exception
+                }
+                $grant
             }
+        }
+
+        $failedGrants = @()
+        foreach ($grant in @($grants)) {
+            if ($grant.Error) {
+                $failedGrants += $grant
+                Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.KeepGrantFailed' `
+                    -Message "PruneEntitlements: failed to grant keep entitlement '$($grant.Id)': $($grant.Error)" `
+                    -Data @{ Kind = $kind; EntitlementId = $grant.Id; Reason = $grant.Error } -Level 'Error'
+            }
+            else {
+                if ($grant.Changed) { $changed = $true }
+                Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.KeepGranted' `
+                    -Message "PruneEntitlements: granted keep entitlement '$($grant.Id)'" `
+                    -Data @{ Kind = $kind; EntitlementId = $grant.Id }
+            }
+        }
+
+        if ($failedGrants.Count -gt 0) {
+            $list = @($failedGrants | ForEach-Object { "'$($_.Id)' ($($_.Error))" }) -join '; '
+            # The inner exception keeps the marker for transient errors, so that the engine can repeat the step.
+            $exception = [System.InvalidOperationException]::new(
+                "PruneEntitlements: $($failedGrants.Count) entitlement(s) of With.Keep could not be added to '$identityKey': $list",
+                $failedGrants[0].Exception)
+            if (@($failedGrants | Where-Object { $_.Transient }).Count -gt 0) {
+                $exception.Data['Idle.IsTransient'] = $true
+            }
+            throw $exception
         }
     }
 

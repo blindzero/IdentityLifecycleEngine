@@ -684,27 +684,75 @@ Describe 'Invoke-IdleStepPruneEntitlementsEnsureKeep (built-in step)' {
         }
     }
 
-    Context 'Behavior: step uses BulkGrantEntitlements when provider exposes it' {
-        It 'grants missing Keep entitlements in bulk and surfaces per-item errors as Skipped' {
-            $script:Provider | Add-Member -MemberType ScriptMethod -Name BulkGrantEntitlements -Force -Value {
-                param($IdentityKey, $Entitlements)
-                foreach ($entitlement in $Entitlements) {
-                    $failed = $entitlement.Id -like '*Denied*'
-                    [pscustomobject]@{ Changed = -not $failed; Error = $(if ($failed) { 'Access denied' }); Entitlement = $entitlement }
+    Context 'Behavior: a Keep entitlement cannot be added' {
+        BeforeEach {
+            # Id with "Denied": permanent error. Id with "Busy": transient error.
+            $script:Provider | Add-Member -MemberType ScriptMethod -Name GrantEntitlementOriginal -Value $script:Provider.PSObject.Methods['GrantEntitlement'].Script
+            $script:Provider | Add-Member -MemberType ScriptMethod -Name GrantEntitlement -Force -Value {
+                param($IdentityKey, $Entitlement)
+                if ($Entitlement.Id -match 'Denied|Busy') {
+                    $exception = [System.Exception]::new('Access denied')
+                    if ($Entitlement.Id -match 'Busy') { $exception.Data['Idle.IsTransient'] = $true }
+                    throw $exception
+                }
+                $this.GrantEntitlementOriginal($IdentityKey, $Entitlement)
+            }
+            $script:AddBulkMethod = {
+                $script:Provider | Add-Member -MemberType ScriptMethod -Name BulkGrantEntitlements -Value {
+                    param($IdentityKey, $Entitlements)
+                    foreach ($entitlement in $Entitlements) {
+                        $failed = $entitlement.Id -match 'Denied|Busy'
+                        if (-not $failed) { $null = $this.GrantEntitlementOriginal($IdentityKey, $entitlement) }
+                        [pscustomobject]@{
+                            Changed = -not $failed; Error = $(if ($failed) { 'Access denied' }); Entitlement = $entitlement
+                            IsTransient = $entitlement.Id -match 'Busy'
+                        }
+                    }
                 }
             }
-            $script:StepTemplate.With.Keep = @(
-                @{ Id = 'CN=LEAVER-RETAIN,DC=contoso,DC=com' }
-                @{ Id = 'CN=G-New,DC=contoso,DC=com' }
-                @{ Id = 'CN=G-Denied,DC=contoso,DC=com' }
-            )
+        }
+
+        # Regression for #466: with the bulk method, the step was completed.
+        It 'fails after it has tried all entries (bulk method: <Bulk>)' -ForEach @(@{ Bulk = $false }, @{ Bulk = $true }) {
+            if ($Bulk) { & $script:AddBulkMethod }
+            $script:StepTemplate.With.Keep = @(@{ Id = 'CN=G-Denied' }, @{ Id = 'CN=G-New' })
+
+            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } |
+                Should -Throw "*1 entitlement(s) of With.Keep could not be added to 'user1': 'CN=G-Denied' (*Access denied*"
+
+            @($script:Provider.ListEntitlements('user1')).Id | Should -Be @('CN=G-New')
+            $failed = @($script:Context.EventSink.Events | Where-Object Type -EQ 'IdLE.Step.PruneEntitlements.KeepGrantFailed')
+            $failed.Count | Should -Be 1
+            $failed[0].Level | Should -Be 'Error'
+        }
+
+        It 'marks the error as transient only if the provider does (bulk method: <Bulk>, <Id>)' -ForEach @(
+            @{ Bulk = $false; Id = 'CN=G-Denied'; Transient = $false }
+            @{ Bulk = $false; Id = 'CN=G-Busy'; Transient = $true }
+            @{ Bulk = $true; Id = 'CN=G-Denied'; Transient = $false }
+            @{ Bulk = $true; Id = 'CN=G-Busy'; Transient = $true }
+        ) {
+            if ($Bulk) { & $script:AddBulkMethod }
+            $script:StepTemplate.With.Keep = @(@{ Id = $Id })
+
+            $exception = $null
+            try { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } catch { $exception = $_.Exception }
+
+            $exception | Should -Not -BeNullOrEmpty
+            InModuleScope -ModuleName 'IdLE.Core' -Parameters @{ Exception = $exception } {
+                param($Exception)
+                Test-IdleTransientError -Exception $Exception
+            } | Should -Be $Transient
+        }
+
+        It 'reports only entries that could not be removed as Skipped' {
+            & $script:AddBulkMethod
+            $script:StepTemplate.With.Keep = @(@{ Id = 'CN=G-New' })
 
             $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate
 
             $result.Changed | Should -BeTrue
-            @($result.Data.Skipped).Count | Should -Be 1
-            $result.Data.Skipped[0].EntitlementId | Should -Be 'CN=G-Denied,DC=contoso,DC=com'
-            $result.Data.Skipped[0].Reason | Should -Be 'Access denied'
+            $result.Data.Skipped | Should -BeNullOrEmpty
         }
     }
 }

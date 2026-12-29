@@ -151,7 +151,7 @@ Rules:
 | `IdLE.Step.PruneEntitlements.EntitlementRevoked` | Information | `Kind`, `EntitlementId` |
 | `IdLE.Step.PruneEntitlements.EntitlementSkipped` | Warning | `Kind`, `EntitlementId`, `Reason` |
 | `IdLE.Step.PruneEntitlements.KeepGranted` | Information | `Kind`, `EntitlementId` |
-| `IdLE.Step.PruneEntitlements.KeepGrantFailed` | Warning | `Kind`, `EntitlementId`, `Reason` |
+| `IdLE.Step.PruneEntitlements.KeepGrantFailed` | Error | `Kind`, `EntitlementId`, `Reason` |
 
 `IdLE.Step.EmitEvent` emits `IdLE.Step.EmitEvent.Emitted` unless the workflow sets `With.Type`.
 
