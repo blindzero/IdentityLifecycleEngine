@@ -72,6 +72,7 @@ $testedMarkdown = @(
     'docs/reference/capabilities.md'
     'docs/use/quickstart.md'
     'docs/use/workflows/conditions.md'
+    'docs/use/workflows/retry.md'
     'docs/use/how-to/find-the-path-of-a-value.md'
     'docs/use/how-to/skip-step-for-protected-accounts.md'
     'docs/use/workflows/context-resolver.md'

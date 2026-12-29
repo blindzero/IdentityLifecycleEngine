@@ -56,6 +56,7 @@ const sidebars = {
             'use/workflows/preconditions',
             'use/workflows/templates',
             'use/workflows/context-resolver',
+            'use/workflows/retry',
           ],
         },
         'use/providers',

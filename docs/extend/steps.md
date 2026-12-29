@@ -196,7 +196,7 @@ looks it up in `Providers` and passes a handle. The same alias feeds `Request.Co
 | `State` | Hashtable | Values for later steps of the same run; must match the step's `StateSchema` (see [Step State](#step-state)). |
 
 The engine builds `IdLE.StepResult` (`Name`, `Type`, `Status`, `Changed`, `Data`, `State`, `Error`, `Attempts`,
-`Source`). Failures are reported by throwing; transient failures use the transient marker for retries.
+`Source`). Failures are reported by throwing; transient failures use the [transient marker](../use/workflows/retry.md#transient-errors) for retries.
 
 ### Step State
 
