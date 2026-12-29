@@ -1,31 +1,17 @@
 ---
 title: Extend IdLE
 sidebar_label: Extend IdLE
+doc_type: navigation
 ---
 
-This section explains how to **extend IdLE**.
-IdLE is designed for change through modules instead of forks.
+For developers who write their own step types or providers.
 
-It is written for people who want to add or customize functionality, for example:
+- [Extensibility](./extensibility.md): what you can extend, and which contracts stay stable
+- [Capabilities](../reference/capabilities.md): names and rules
+- [Security](../about/security.md): trusted code and untrusted data
 
-- writing new providers,
-- adding new steps,
-- integrating with secret stores,
-- emitting events to sinks,
-- building reusable workflow templates.
+These guides are only on GitHub for now:
 
-:::note
-This section is still growing. Detailed guides for custom steps, providers and events will follow.
-:::
-
-## What you will find here
-
-- Architectural extension points (core vs. steps vs. providers)
-- Provider contracts and capabilities
-- Step design principles (idempotency, validation, fail-fast)
-- Authentication and session handling
-- Testing approaches (unit tests, contract tests)
-
-## Not the right section?
-
-If you want to run workflows as an operator/admin, go to [Use Idle](../use/intro-use.md) instead.
+- [Steps](https://github.com/blindzero/IdentityLifecycleEngine/blob/main/docs/extend/steps.md): metadata, handler, result and state of a step type
+- [Providers](https://github.com/blindzero/IdentityLifecycleEngine/blob/main/docs/extend/providers.md): methods, entitlements and auth sessions of a provider
+- [Events](https://github.com/blindzero/IdentityLifecycleEngine/blob/main/docs/extend/events.md): event types, fields and event sinks
