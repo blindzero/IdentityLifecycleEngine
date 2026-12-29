@@ -200,7 +200,7 @@ Describe 'Workflow schema validation - ContextResolvers' {
 
         It 'reports missing Steps' {
             InModuleScope 'IdLE.Core' {
-                @(Test-IdleWorkflowSchema -Workflow @{ Name = 'x'; LifecycleEvent = 'Joiner' }) -join ' ' | Should -BeLike "*Missing required root key 'Steps'*"
+                @(Test-IdleWorkflowSchema -Workflow @{ Name = 'x'; LifecycleEvent = 'Joiner' }) -join ' ' | Should -BeLike "*Missing or empty required root key 'Steps'*"
             }
         }
     }

@@ -31,7 +31,7 @@ BeforeAll {
     foreach ($name in 'Users', 'Leavers') {
         New-ADObject @script:Server -Type container -Name $name -Path 'DC=idle,DC=test'
     }
-    foreach ($name in 'Sales', "Partner's Team") {
+    foreach ($name in 'Sales', "Partner's Team", 'Sales, EMEA') {
         New-ADGroup @script:Server -Name $name -GroupScope Global -Path $script:Users
     }
     $script:Group = @{ Kind = 'Group'; Id = "CN=Sales,$script:Users" }
@@ -95,7 +95,7 @@ Describe 'Active Directory provider with AD LDS' {
     ) {
         $null = $script:Provider.CreateIdentity($script:Key, $script:Attributes, $null)
         $managerUpn = "m-$script:Key"
-        New-ADUser @script:Server -Name $managerUpn -UserPrincipalName $managerUpn -Path $script:Users
+        New-ADUser @script:Server -Name "Power, $managerUpn" -UserPrincipalName $managerUpn -Path $script:Users
         $manager = Get-TestUser -Key $managerUpn
         $value = "$($manager.$Property)"
 
@@ -107,14 +107,15 @@ Describe 'Active Directory provider with AD LDS' {
     It 'grants, lists and revokes a group, and reports no change when repeated' {
         $null = $script:Provider.CreateIdentity($script:Key, $script:Attributes, $null)
         $special = @{ Kind = 'Group'; Id = "CN=Partner's Team,$script:Users" }
+        $comma = @{ Kind = 'Group'; Id = "CN=Sales\, EMEA,$script:Users" }
 
-        foreach ($entitlement in $script:Group, $special) {
+        foreach ($entitlement in $script:Group, $special, $comma) {
             $script:Provider.GrantEntitlement($script:Key, $entitlement, $null).Changed | Should -BeTrue
             $script:Provider.GrantEntitlement($script:Key, $entitlement, $null).Changed | Should -BeFalse
         }
-        @((Get-TestUser -Key $script:Key).MemberOf | Sort-Object) | Should -Be @(@($script:Group.Id, $special.Id) | Sort-Object)
+        @((Get-TestUser -Key $script:Key).MemberOf | Sort-Object) | Should -Be @(@($script:Group.Id, $special.Id, $comma.Id) | Sort-Object)
 
-        foreach ($entitlement in $script:Group, $special) {
+        foreach ($entitlement in $script:Group, $special, $comma) {
             $script:Provider.RevokeEntitlement($script:Key, $entitlement, $null).Changed | Should -BeTrue
             $script:Provider.RevokeEntitlement($script:Key, $entitlement, $null).Changed | Should -BeFalse
         }
@@ -128,7 +129,11 @@ Describe 'Active Directory provider with AD LDS' {
         @($script:Provider.ListEntitlements($script:Key, $null)).Id | Should -Contain $script:Group.Id
     }
 
-    It 'enables, disables, moves and deletes a user, and reports no change when repeated' {
+    It 'enables, disables, moves and deletes <Case>, and reports no change when repeated' -ForEach @(
+        @{ Case = 'a user'; Prefix = '' }
+        @{ Case = 'a user with a comma in the name'; Prefix = 'Power, ' }
+    ) {
+        $script:Attributes.DisplayName = "$Prefix$($script:Attributes.DisplayName)"
         $null = $script:Provider.CreateIdentity($script:Key, $script:Attributes, $null)
 
         # An account can be enabled only if it has a password.
@@ -145,6 +150,7 @@ Describe 'Active Directory provider with AD LDS' {
         $script:Provider.MoveIdentity($script:Key, $script:Leavers, $null).Changed | Should -BeTrue
         $script:Provider.MoveIdentity($script:Key, $script:Leavers, $null).Changed | Should -BeFalse
         (Get-TestUser -Key $script:Key).DistinguishedName | Should -BeLike "*,$script:Leavers"
+        (Get-TestUser -Key $script:Key).Name | Should -Be $script:Attributes.DisplayName
 
         $script:Provider.DeleteIdentity($script:Key, $null).Changed | Should -BeTrue
         $script:Provider.DeleteIdentity($script:Key, $null).Changed | Should -BeFalse

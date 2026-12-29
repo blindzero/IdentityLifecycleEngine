@@ -226,7 +226,7 @@ function Invoke-IdlePlanObject {
                 Name       = $stepName
                 Type       = $stepType
                 Status     = 'NotApplicable'
-                Attempts   = 1
+                Attempts   = 0
             }
 
             $context.EventSink.WriteEvent(
@@ -422,6 +422,8 @@ function Invoke-IdlePlanObject {
         )
 
         $handlerSource = $null
+        # Counted by the operation, because a failed step has no retry result. 0: the step failed before its first attempt.
+        $attemptCounter = @{ Attempts = 0 }
         try {
             $impl = Resolve-IdleStepHandler -StepType ([string]$stepType) -StepRegistry $stepRegistry
             $handlerSource = ConvertTo-IdleSourceInfo -Module $impl.Module
@@ -441,6 +443,7 @@ function Invoke-IdlePlanObject {
             $retrySeed = "$corr|$stepType|$stepName|$i"
             $retryParams = Resolve-IdleStepRetryParameters -Step $step -ExecutionOptions $ExecutionOptions
             $operation = {
+                $attemptCounter.Attempts++
                 $handlerArguments = New-IdleStepHandlerArguments -Handler $impl -Step $effectiveStep -Context $context
                 & $impl @handlerArguments
             }
@@ -491,7 +494,7 @@ function Invoke-IdlePlanObject {
                 Type       = $stepType
                 Status     = 'Failed'
                 Error      = $err.Exception.Message
-                Attempts   = 1
+                Attempts   = $attemptCounter.Attempts
                 Source     = $handlerSource
             }
 
@@ -563,7 +566,7 @@ function Invoke-IdlePlanObject {
                     Name       = $ofName
                     Type       = $ofType
                     Status     = 'NotApplicable'
-                    Attempts   = 1
+                    Attempts   = 0
                 }
 
                 $context.EventSink.WriteEvent(
@@ -684,6 +687,7 @@ function Invoke-IdlePlanObject {
             )
 
             $handlerSource = $null
+            $attemptCounter = @{ Attempts = 0 }
             try {
                 $impl = Resolve-IdleStepHandler -StepType ([string]$ofType) -StepRegistry $stepRegistry
                 $handlerSource = ConvertTo-IdleSourceInfo -Module $impl.Module
@@ -697,6 +701,7 @@ function Invoke-IdlePlanObject {
                 $retrySeed = "$corr|OnFailure|$ofType|$ofName|$j"
                 $retryParams = Resolve-IdleStepRetryParameters -Step $ofStep -ExecutionOptions $ExecutionOptions
                 $operation = {
+                    $attemptCounter.Attempts++
                     $handlerArguments = New-IdleStepHandlerArguments -Handler $impl -Step $effectiveOfStep -Context $context
                     & $impl @handlerArguments
                 }
@@ -745,7 +750,7 @@ function Invoke-IdlePlanObject {
                     Type       = $ofType
                     Status     = 'Failed'
                     Error      = $err.Exception.Message
-                    Attempts   = 1
+                    Attempts   = $attemptCounter.Attempts
                     Source     = $handlerSource
                 }
 
