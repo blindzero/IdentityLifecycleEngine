@@ -65,6 +65,7 @@ const sidebars = {
           collapsed: true,
           items: [
             'use/how-to/skip-step-for-protected-accounts',
+            'use/how-to/find-the-path-of-a-value',
             'use/plan-export',
           ],
         },
