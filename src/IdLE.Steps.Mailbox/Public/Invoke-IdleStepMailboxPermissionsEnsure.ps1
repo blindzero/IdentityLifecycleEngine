@@ -1,84 +1,37 @@
 function Invoke-IdleStepMailboxPermissionsEnsure {
     <#
     .SYNOPSIS
-    Ensures that mailbox delegate permissions match the desired state.
+    Adds or removes permissions of other users on a mailbox.
 
     .DESCRIPTION
-    This is a provider-agnostic step. The engine passes the provider resolved from With.Provider
-    (default 'ExchangeOnline') as -Provider. The provider implements an EnsureMailboxPermissions
-    method with the signature (IdentityKey, Permissions, AuthSession) and return an object
-    that contains a boolean property 'Changed'.
-
-    The step is idempotent by design: it converges mailbox delegate permissions to the desired
-    state by computing the delta between current and desired permissions and applying only the
-    necessary changes.
-
-    Supported rights (v1):
-    - FullAccess
-    - SendAs
-    - SendOnBehalf
-
-    Permissions array shape (data-only):
-    Each entry must be a hashtable with:
-    - AssignedUser: string (required) - UPN or SMTP address of the delegate
-    - Right: 'FullAccess' | 'SendAs' | 'SendOnBehalf' (required)
-    - Ensure: 'Present' | 'Absent' (required)
-
-    Authentication is handled by the engine: without With.AuthSessionName the session is named after the
-    provider alias (e.g. 'ExchangeOnline'); With.AuthSessionOptions is passed to the broker.
+    The step changes only the permissions in the list. All other permissions stay as they are.
 
     .PARAMETER With
-    Validated With hashtable (see the step metadata catalog).
+    Keys of With in the workflow:
+    - IdentityKey: Mailbox: UPN, primary SMTP address or GUID.
+    - Permissions: List of permissions.
+    - Permissions.AssignedUser: User who gets or loses the permission: UPN or SMTP address.
+    - Permissions.Right: The permission.
+    - Permissions.Ensure: `Present` adds the permission, `Absent` removes it.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
 
+    .EXAMPLE
+    @{
+      Name = 'Set permissions of the shared mailbox'
+      Type = 'IdLE.Step.Mailbox.EnsurePermissions'
+      With = @{
+        IdentityKey = 'shared@contoso.com'
+        Permissions = @(
+          @{ AssignedUser = '{{Request.Intent.ManagerMail}}'; Right = 'FullAccess'; Ensure = 'Present' }
+          @{ AssignedUser = 'leaver@contoso.com'; Right = 'SendAs'; Ensure = 'Absent' }
+        )
+      }
+    }
+
     .OUTPUTS
     System.Collections.Hashtable (Changed)
-
-    .EXAMPLE
-    # In workflow definition (grant FullAccess and SendAs):
-    @{
-        Name = 'Set Shared Mailbox Permissions'
-        Type = 'IdLE.Step.Mailbox.EnsurePermissions'
-        With = @{
-            Provider    = 'ExchangeOnline'
-            IdentityKey = 'shared@contoso.com'
-            Permissions = @(
-                @{ AssignedUser = 'user1@contoso.com'; Right = 'FullAccess'; Ensure = 'Present' }
-                @{ AssignedUser = 'user2@contoso.com'; Right = 'SendAs';     Ensure = 'Present' }
-            )
-        }
-    }
-
-    .EXAMPLE
-    # In workflow definition (revoke access):
-    @{
-        Name = 'Revoke Mailbox Access'
-        Type = 'IdLE.Step.Mailbox.EnsurePermissions'
-        With = @{
-            Provider    = 'ExchangeOnline'
-            IdentityKey = 'shared@contoso.com'
-            Permissions = @(
-                @{ AssignedUser = 'leaver@contoso.com'; Right = 'FullAccess';   Ensure = 'Absent' }
-                @{ AssignedUser = 'leaver@contoso.com'; Right = 'SendOnBehalf'; Ensure = 'Absent' }
-            )
-        }
-    }
-
-    .EXAMPLE
-    # With dynamic identity from request:
-    @{
-        Name = 'Grant Team Mailbox Access'
-        Type = 'IdLE.Step.Mailbox.EnsurePermissions'
-        With = @{
-            Provider    = 'ExchangeOnline'
-            IdentityKey = 'team@contoso.com'
-            Permissions = @(
-                @{ AssignedUser = '{{Request.Intent.UserPrincipalName}}'; Right = 'FullAccess'; Ensure = 'Present' }
-            )
-        }
-    }
     #>
     [CmdletBinding()]
     param(
@@ -91,6 +44,7 @@ function Invoke-IdleStepMailboxPermissionsEnsure {
         [object] $Provider
     )
 
+    # Provider contract: EnsureMailboxPermissions(IdentityKey, Permissions) returns an object with the property Changed.
     $result = $Provider.Invoke('EnsureMailboxPermissions', @($With.IdentityKey, $With.Permissions))
 
     $changed = $null -ne $result -and ($result.PSObject.Properties.Name -contains 'Changed') -and [bool]$result.Changed

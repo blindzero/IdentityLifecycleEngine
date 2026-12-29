@@ -1,28 +1,35 @@
 function Invoke-IdleStepEnsureAttributes {
     <#
     .SYNOPSIS
-    Ensures that multiple identity attributes match their desired values.
+    Sets or clears attributes of an account.
 
     .DESCRIPTION
-    This is a provider-agnostic step that can ensure multiple attributes in a single step.
-    The engine passes the provider resolved from With.Provider (default 'Identity') as -Provider.
-
-    Provider interaction strategy:
-    1. If the provider implements EnsureAttributes(IdentityKey, AttributesHashtable), it is called once (fast path).
-    2. Otherwise, the step falls back to calling EnsureAttribute(IdentityKey, Name, Value) for each attribute.
-
-    The step is idempotent by design: it converges state to the desired values.
-
-    Authentication is handled by the engine (With.AuthSessionName, With.AuthSessionOptions).
+    The step changes only attributes that have another value. All other attributes stay as they are.
 
     .PARAMETER With
-    Validated With hashtable: IdentityKey, Attributes (non-empty hashtable of attribute name -> value).
+    Keys of With in the workflow:
+    - IdentityKey: Account, for example a UPN. The supported forms depend on the provider.
+    - Attributes: Attribute names and values, at least one. `$null` clears an attribute. The provider defines the names.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
 
+    .EXAMPLE
+    @{
+      Name = 'Set department and clear phone number'
+      Type = 'IdLE.Step.EnsureAttributes'
+      With = @{
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
+        Attributes  = @{
+          Department  = '{{Request.Intent.Department}}'
+          MobilePhone = $null
+        }
+      }
+    }
+
     .OUTPUTS
-    System.Collections.Hashtable (Changed, Data.Attributes)
+    System.Collections.Hashtable (Changed, Data)
+    - Data.Attributes: List with `Name`, `Changed` and `Error` for each attribute.
     #>
     [CmdletBinding()]
     param(
@@ -44,6 +51,8 @@ function Invoke-IdleStepEnsureAttributes {
     $anyChanged = $false
     $attributeResults = @()
 
+    # Provider contract: EnsureAttributes(IdentityKey, Attributes), or EnsureAttribute(IdentityKey, Name, Value) for each attribute.
+    # Both return an object with the property Changed.
     if ($Provider.HasMethod('EnsureAttributes')) {
         # Fast path: one provider call for all attributes.
         $result = $Provider.Invoke('EnsureAttributes', @($identityKey, $attributes))

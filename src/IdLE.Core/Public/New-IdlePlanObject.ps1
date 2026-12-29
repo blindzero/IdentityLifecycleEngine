@@ -139,7 +139,7 @@ function New-IdlePlanObject {
     $allStepsForCapabilities += @($plan.Steps)
     $allStepsForCapabilities += @($plan.OnFailureSteps)
 
-    Assert-IdlePlanCapabilitiesSatisfied -Steps $allStepsForCapabilities -Providers $Providers
+    Assert-IdlePlanCapabilitiesSatisfied -Steps $allStepsForCapabilities -Providers $Providers -StepMetadataCatalog $stepMetadataCatalog
 
     # Provenance (audit): record which module provides each step handler and each provider.
     # Planning-time view; execution results record the handlers that actually ran.

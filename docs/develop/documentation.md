@@ -33,7 +33,7 @@ The types follow [Diátaxis](https://diataxis.fr/). The front matter field `doc_
 - The title of a how-to names a task: "Skip a step for protected accounts", not "Conditions".
 - A new how-to for users is in `docs/use/how-to/`. In the sidebar, how-tos are in the group "How-to guides".
 - Split, move or delete a page that fits no type. Explanation is not the place for everything else.
-- A page without `doc_type` is not converted yet. Exceptions: generated pages and this page.
+- A page without `doc_type` is not converted yet. Exceptions: the generated pages of the commands, and this page.
 
 ## Templates
 
@@ -167,16 +167,17 @@ If a finding is wrong, change the rule.
 
 ## Examples
 
-`tests/Examples/DocumentationPages.Tests.ps1` reads all code blocks with the language `powershell`, except on generated
-pages:
+`tests/Examples/DocumentationPages.Tests.ps1` reads all code blocks with the language `powershell`, also on generated pages:
 
 | Example | Check |
 | --- | --- |
 | Workflow, step or list of steps | IdLE plans it. The request gets a value for every key that the example uses. |
 | Other PowerShell code | The syntax is valid. |
 
-It also checks that every provider page has the sections of the template and lists all step types that the provider
-supports.
+It also checks:
+
+- Every `IdLE.Step.*` name in the text is a step type, or an event type from the tables in `docs/extend/events.md`.
+- Every provider page has the sections of the template and lists all step types that the provider supports.
 
 For a page with expected results, add a test to `tests/Examples/DocumentationExamples.Tests.ps1`. To check all pages:
 
@@ -197,6 +198,17 @@ Do not edit these files. Change the comment-based help, run the generator and co
 pwsh -NoProfile -File ./tools/Generate-IdleCmdletReference.ps1
 pwsh -NoProfile -File ./tools/Generate-IdleStepReference.ps1
 ```
+
+The pages of the commands have the usual structure of PowerShell help. The pages of the step types follow the type
+`reference`. Their generator reads these parts of the help and fails if one is missing:
+
+| Part of the help | Used for |
+| --- | --- |
+| `.SYNOPSIS` | One sentence for the reader of a workflow, also in the list of all step types |
+| `.DESCRIPTION` | What else the reader needs. No internals: the provider contract is a comment in the code. |
+| `.PARAMETER With` | One line `- <Key>: <description>` for each key, also for nested keys such as `Config.Mode`. Type, default and allowed values come from the `StepMetadataCatalog.psd1`. |
+| `.EXAMPLE` | A step without empty lines. With more than one example, the first line is the title: `# <title>` |
+| `.OUTPUTS` | One line `- Data.<Key>: <description>` or `- State.<Key>: <description>` for each value in the result |
 
 CI also runs the generators. The jobs "Verify cmdlet reference is up to date" and "Verify step reference is up to date"
 fail if a file changes.
@@ -226,9 +238,9 @@ pwsh -NoProfile -File ./tools/Test-DocsConsistency.ps1 -DocsPath ./docs -Website
 | Check | Finds | Result in CI |
 | --- | --- | --- |
 | Orphan docs | Pages that are not in `website/sidebars.js` | Error |
-| Internal links | Relative links and `/docs/...` links without a target file. Anchors are not checked. | Error |
+| Internal links | Relative links and `/docs/...` links without a target file, on all pages. Anchors are not checked. | Error |
 | MDX risks | Text that MDX reads as code, for example `<name>` or braces outside of code | Error |
 | Long pages | Pages with 350 lines or more | Warning |
 
-Pages that `website/docusaurus.config.js` excludes from the website are not checked. With
-`-IncludeExcludedDocs` they are checked too, but each of them is also reported as an orphan. The report is written to `artifacts/docs-audit.json`.
+For pages that `website/docusaurus.config.js` excludes from the website, only the links are checked. The report is written to
+`artifacts/docs-audit.json`.

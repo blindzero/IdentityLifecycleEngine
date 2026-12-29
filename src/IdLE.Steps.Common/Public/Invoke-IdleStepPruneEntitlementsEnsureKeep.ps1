@@ -1,109 +1,49 @@
 function Invoke-IdleStepPruneEntitlementsEnsureKeep {
     <#
     .SYNOPSIS
-    Removes all non-kept entitlements and GUARANTEES explicit Keep entries are present (grants if missing).
+    Removes all entitlements of one kind from an account, except a list, and adds missing ones from the list.
 
     .DESCRIPTION
-    *** REMOVE + ENSURE step. This step REMOVES non-kept entitlements AND GRANTS missing Keep entries. ***
+    After the step, the account has the entitlements in `Keep` and no others of this kind. To remove without adding, use
+    `IdLE.Step.PruneEntitlements`. Patterns are not possible, because IdLE cannot add a pattern.
 
-    Use this step when you want to:
-    1. Strip all entitlements of a given kind (e.g., all group memberships), AND
-    2. Guarantee that specific entitlements from With.Keep are present afterwards — even if they were
-       not present before the step ran (they will be granted).
-
-    Use IdLE.Step.PruneEntitlements instead when you only need removal and do NOT need any grants
-    (e.g., cleanup-only without a mandatory retention group).
-
-    Key behavioral difference vs PruneEntitlements: this EnsureKeep variant only accepts explicit
-    With.Keep entries. Wildcard retention via With.KeepPattern is not supported because patterns
-    cannot be granted reliably. If you need to protect entitlements via wildcard matches without
-    granting them, run IdLE.Step.PruneEntitlements or another cleanup step before this EnsureKeep
-    step.
-
-    With.Kind is the prune scope: only current entitlements of this Kind are removed, and Keep
-    entries are granted with this Kind. Keep entries inherit With.Kind; an entry may repeat Kind, but
-    a different Kind fails the step before anything is changed. The provider rejects a Kind it does
-    not support (e.g., 'AdministrativeUnit' on AD). To prune several Kinds, use one step per Kind.
-
-    With.Keep entries -> kept (NOT removed) AND ensured (GRANTED if currently missing). After this
-    step completes, every identity referenced by With.Keep is guaranteed to hold that entitlement —
-    regardless of whether it was already present.
-
-    With.Keep is optional. If omitted, all current entitlements of the given Kind are removed and no
-    grants are made (equivalent to PruneEntitlements with no keep-set). The AD provider always
-    excludes the primary group from the remove-set.
-
-    Provider contract:
-    - Must advertise the IdLE.Entitlement.Prune capability (explicit opt-in)
-    - Must implement ListEntitlements(identityKey)
-    - Must implement RevokeEntitlement(identityKey, entitlement)
-    - Must implement GrantEntitlement(identityKey, entitlement)  ← required; absent in PruneEntitlements
-
-    Non-removable entitlements (e.g., AD primary group / Domain Users) are handled safely: if a revoke
-    operation fails, the step emits a structured warning event, records the item as Skipped, and
-    continues. The workflow is not failed.
-
-    Authentication is handled by the engine (With.AuthSessionName, With.AuthSessionOptions).
-
-    .PARAMETER Context
-    Execution context created by IdLE.Core.
+    Without `Keep`, the step removes all entitlements of this kind. If one cannot be removed, the step writes a warning event
+    and continues. With Entra ID, the same applies if one cannot be added. The primary group in Active Directory always stays.
 
     .PARAMETER With
-    Validated With hashtable (see the step metadata catalog).
+    Keys of With in the workflow:
+    - IdentityKey: Account, for example a UPN. The supported forms depend on the provider.
+    - Kind: Only entitlements of this kind are removed, for example `Group`. Use one step for each kind.
+    - Keep: Entitlements that the account has after the step.
+    - Keep.Kind: Can be left out. Another value than `With.Kind` is an error.
+    - Keep.Id: Identifier of the entitlement.
+    - Keep.DisplayName: Name for readers of the workflow. IdLE does not use it.
+
+    .PARAMETER Context
+    Execution context created by the engine.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
 
     .PARAMETER Step
-    Step metadata (Name, Type); the name is used for events.
+    Plan step (Name, Type). The step uses the name for events.
 
     .EXAMPLE
-    # Leaver workflow: remove ALL group memberships AND guarantee the identity is in the leaver-retention
-    # group. The retention group is both protected from removal AND granted if it is currently missing.
-    # This is the most common leaver scenario — contrast with PruneEntitlements (remove-only, no grants).
-    #
-    # After this step:
-    #   - CN=LEAVER-RETAIN,...  is present  (kept + granted if it was missing)
-    #   - All other groups      are removed
     @{
-        Name      = 'Prune groups and ensure leaver-retention group (leaver)'
-        Type      = 'IdLE.Step.PruneEntitlementsEnsureKeep'
-        Condition = @{ Equals = @{ Path = 'Request.Intent.PruneGroups'; Value = $true } }
-        With      = @{
-            IdentityKey     = '{{Request.IdentityKeys.SamAccountName}}'
-            Provider        = 'Identity'
-            Kind            = 'Group'
-            # KEPT + GRANTED if missing: after the step, the identity is guaranteed to be a member.
-            Keep            = @(
-                @{ Id = 'CN=LEAVER-RETAIN,OU=Groups,DC=contoso,DC=com' }
-            )
-            # Pattern-based retention is not supported by EnsureKeep. Use IdLE.Step.PruneEntitlements
-            # earlier in the workflow if you must preserve wildcard-matched entitlements without grants.
-            AuthSessionName = 'Directory'
-        }
-    }
-
-    .EXAMPLE
-    # Mover workflow: strip all license assignments except a baseline license, and guarantee the
-    # identity holds the baseline even if it was somehow removed before this step runs.
-    @{
-        Name      = 'Reset license assignments to baseline (mover)'
-        Type      = 'IdLE.Step.PruneEntitlementsEnsureKeep'
-        Condition = @{ Equals = @{ Path = 'Request.Intent.ResetLicenses'; Value = $true } }
-        With      = @{
-            IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
-            Provider        = 'Licensing'
-            Kind            = 'License'
-            # This license is KEPT and GRANTED if missing — always present after this step.
-            Keep            = @(
-                @{ Id = 'BASELINE-E1' }
-            )
-            AuthSessionName = 'Licensing'
-        }
+      Name = 'Keep only the group for leavers'
+      Type = 'IdLE.Step.PruneEntitlementsEnsureKeep'
+      With = @{
+        IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
+        Kind        = 'Group'
+        Keep        = @(
+          @{ Id = 'CN=Leavers,OU=Groups,DC=contoso,DC=com' }
+        )
+      }
     }
 
     .OUTPUTS
-    System.Collections.Hashtable (Changed, Data.Skipped)
+    System.Collections.Hashtable (Changed, Data)
+    - Data.Skipped: List with `EntitlementId` and `Reason` for each entitlement that could not be removed or added.
     #>
     [CmdletBinding()]
     param(
@@ -124,5 +64,6 @@ function Invoke-IdleStepPruneEntitlementsEnsureKeep {
         [object] $Step
     )
 
+    # Provider contract: see Invoke-IdlePruneEntitlementsOperation.
     return Invoke-IdlePruneEntitlementsOperation -Context $Context -With $With -Provider $Provider -StepName ([string]$Step.Name) -EnsureKeep
 }

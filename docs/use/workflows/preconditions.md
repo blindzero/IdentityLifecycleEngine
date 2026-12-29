@@ -57,7 +57,7 @@ IdLE writes these events in this order:
 ### State of earlier steps
 
 `State.<StepName>.<Key>` is a value that an earlier step publishes. The page of a step type in the
-[step reference](../../reference/steps.md) lists its values in the table "Outputs".
+[step reference](../../reference/steps.md) lists its values in the table "Values for later steps".
 
 - The earlier step must be in the workflow, and its `Name` must be an identifier: `GetMailbox`, not `Get mailbox`.
   Otherwise planning fails.

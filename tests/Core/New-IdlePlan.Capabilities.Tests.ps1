@@ -162,10 +162,37 @@ Describe 'New-IdlePlan - required provider capabilities' {
             Get-PlanError -Step $script:Disable.Replace('{0}', 'directory') -Providers @{ Directory = $script:Full } | Should -BeNullOrEmpty
         }
 
-        It 'does not check a step that is not applicable' {
-            $step = $script:Disable.Replace('{0}', 'Missing').Replace("Name = 'Disable';", "Name = 'Disable'; Condition = @{ Exists = 'Request.Context.Nothing' };")
+        # A workflow needs the same providers for every request.
+        Context 'Step that is not applicable' {
+            BeforeAll {
+                $script:NotApplicable = $script:Disable.Replace("Name = 'Disable';", "Name = 'Disable'; Condition = @{ Exists = 'Request.Context.Nothing' };")
+            }
 
-            Get-PlanError -Step $step -Providers @{ Directory = $script:Full } | Should -BeNullOrEmpty
+            It 'reports an alias that was not supplied' {
+                Get-PlanError -Step $script:NotApplicable.Replace('{0}', 'Missing') -Providers @{ Directory = $script:Full } |
+                    Should -BeLike "*'Disable'*'Missing' was not supplied*"
+            }
+
+            It 'reports a missing default alias of the step type' {
+                Get-PlanError -Step $script:NotApplicable.Replace("; Provider = '{0}'", '') -Providers @{ Directory = $script:Full } |
+                    Should -BeLike "*'Disable'*'Identity' was not supplied*"
+            }
+
+            It 'reports a missing capability' {
+                Get-PlanError -Step $script:NotApplicable.Replace('{0}', 'Directory') -Providers @{ Directory = $script:Empty } |
+                    Should -BeLike '*MissingCapabilities: IdLE.Identity.Disable*'
+            }
+
+            It 'accepts a supplied provider, and an alias from a template' {
+                Get-PlanError -Step $script:NotApplicable.Replace('{0}', 'Directory') -Providers @{ Directory = $script:Full } | Should -BeNullOrEmpty
+                Get-PlanError -Step $script:NotApplicable.Replace('{0}', '{{Request.Intent.Missing}}') -Providers @{ Directory = $script:Full } | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'reports a missing value in the Precondition of a step that is not applicable' {
+            $step = "@{ Name = 'Info'; Type = 'IdLE.Step.EmitEvent'; Condition = @{ Exists = 'Request.Intent.Optional' }; Precondition = @{ Equals = @{ Path = 'Request.Intent.Optional'; Value = 'x' } } }"
+
+            Get-PlanError -Step $step -Providers @{ Directory = $script:Full } | Should -BeLike "*'Info' has unresolved condition path(s) in Precondition*"
         }
     }
 

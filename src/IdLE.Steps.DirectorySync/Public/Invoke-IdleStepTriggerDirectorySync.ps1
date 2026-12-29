@@ -1,52 +1,42 @@
 function Invoke-IdleStepTriggerDirectorySync {
     <#
     .SYNOPSIS
-    Triggers a directory sync cycle and optionally waits for completion.
+    Starts a directory synchronization and can wait until it ends.
 
     .DESCRIPTION
-    This is a provider-agnostic step. The engine passes the provider resolved from With.Provider
-    (default 'DirectorySync') as -Provider. The provider implements:
-    - StartSyncCycle(PolicyType, ComputerName, AuthSession)
-    - GetSyncCycleState(ComputerName, AuthSession)
-
-    The step is designed for remote execution and requires an elevated auth session
-    provided by the host's AuthSessionBroker.
-
-    Authentication is handled by the engine: With.AuthSessionName (optional) and With.AuthSessionOptions
-    select the session; without AuthSessionName the broker is asked for a default session.
-    ComputerName and PolicyType are provider-specific inputs and are validated by the selected provider.
-
-    .PARAMETER Context
-    Execution context created by IdLE.Core.
+    With `Wait = $true`, the step fails if the synchronization does not end in time. Later steps can then use the synchronized
+    accounts.
 
     .PARAMETER With
-    Validated With hashtable:
-    - ComputerName (optional, string): provider-specific target server input
-    - PolicyType (optional, string): provider-specific policy input
-    - Wait (optional, bool): wait for cycle completion, defaults to $false
-    - TimeoutSeconds (optional, int): wait timeout, defaults to 600
-    - PollIntervalSeconds (optional, int): poll interval, defaults to 10
+    Keys of With in the workflow:
+    - ComputerName: Server that runs the synchronization. Entra Connect needs it.
+    - PolicyType: Type of the synchronization. For Entra Connect, `Delta` or `Initial`, required.
+    - Wait: `$true`: the step ends when the synchronization ends.
+    - TimeoutSeconds: Maximum time to wait, in seconds. Greater than 0.
+    - PollIntervalSeconds: Time between two checks, in seconds. Greater than 0.
+
+    .PARAMETER Context
+    Execution context created by the engine.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
 
     .PARAMETER Step
-    Step metadata (Name, Type); the name is used for events.
+    Plan step (Name, Type). The step uses the name for events.
+
+    .EXAMPLE
+    @{
+      Name = 'Synchronize to Entra ID'
+      Type = 'IdLE.Step.TriggerDirectorySync'
+      With = @{
+        ComputerName = 'sync01.contoso.com'
+        PolicyType   = 'Delta'
+        Wait         = $true
+      }
+    }
 
     .OUTPUTS
     System.Collections.Hashtable (Changed)
-
-    .EXAMPLE
-    $step = @{
-        Name = 'Trigger directory sync'
-        Type = 'IdLE.Step.TriggerDirectorySync'
-        With = @{
-            AuthSessionName = 'DirectorySync'
-            ComputerName = 'ad-sync1.corp.local'
-            PolicyType = 'Delta'
-            Wait = $true
-        }
-    }
     #>
     [CmdletBinding()]
     param(
@@ -67,6 +57,8 @@ function Invoke-IdleStepTriggerDirectorySync {
         [object] $Step
     )
 
+    # Provider contract: StartSyncCycle(PolicyType, ComputerName) returns an object with Started,
+    # GetSyncCycleState(ComputerName) returns an object with InProgress and State.
     $policyType = if ($With.ContainsKey('PolicyType')) { [string]$With.PolicyType } else { $null }
     $computerName = if ($With.ContainsKey('ComputerName')) { [string]$With.ComputerName } else { $null }
 

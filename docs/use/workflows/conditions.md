@@ -77,8 +77,15 @@ stops at the first false node. The [example](#example) shows this.
 
 ## Steps that are not applicable
 
-Planning does not resolve the templates in `With` and does not check `With`. So `With` can refer to values that do not
-exist. Planning still checks the step type, the `Precondition` and the capabilities that the step needs.
+A workflow needs the same providers for every request, and an error in it stops the planning of every request:
+
+| Part of the step | If the condition is false |
+| --- | --- |
+| Step type, provider and its capabilities | Checked |
+| `Precondition` | Checked. All paths outside of `Request.Context` and `State` must exist. |
+| `With` | Not checked, except for `Provider`. Templates can refer to values that do not exist. |
+
+`Test-IdleWorkflow` checks the keys in `With` of all steps, see [Validation](../workflows.md#validation).
 
 ## Errors
 

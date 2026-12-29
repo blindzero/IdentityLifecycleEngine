@@ -1,28 +1,33 @@
 function Invoke-IdleStepEmitEvent {
     <#
     .SYNOPSIS
-    Emits a workflow-defined event.
+    Writes an event with your own text.
 
     .DESCRIPTION
-    This step does not change external state. It writes one structured event to the
-    EventSink on the execution context (buffered in the execution result and forwarded
-    to the host event sink, if any).
-
-    Inputs (all optional):
-    - With.Message: event message. Defaults to "Event emitted by step '<Name>'.".
-    - With.Type: event type, e.g. 'Contoso.Joiner.Notified'. Must not start with 'IdLE.'
-      (reserved) and must not be 'Information', 'Warning', 'Error' or 'Custom'.
-      Defaults to 'IdLE.Step.EmitEvent.Emitted'.
-    - With.Level: 'Information' (default), 'Warning' or 'Error'.
-
-    .PARAMETER Context
-    Execution context created by IdLE.Core.
+    The step changes nothing in a target system. The event is in the result of the run, and the event sink of the host gets it
+    too.
 
     .PARAMETER With
-    Validated With hashtable (Message, Type, Level).
+    Keys of With in the workflow:
+    - Message: Text of the event. Default: `Event emitted by step '...'.` with the name of the step.
+    - Type: Event type, for example `Contoso.Joiner.Notified`. The prefix `IdLE.` is reserved. `Information`, `Warning`, `Error` and `Custom` are not allowed. Default: `IdLE.Step.EmitEvent.Emitted`.
+    - Level: Level of the event.
+
+    .PARAMETER Context
+    Execution context created by the engine.
 
     .PARAMETER Step
-    Step metadata (Name, Type).
+    Plan step (Name, Type). The step uses the name and the type for the event.
+
+    .EXAMPLE
+    @{
+      Name = 'Report joiner'
+      Type = 'IdLE.Step.EmitEvent'
+      With = @{
+        Type    = 'Contoso.Joiner.Completed'
+        Message = 'The account of {{Request.Intent.GivenName}} is ready.'
+      }
+    }
 
     .OUTPUTS
     None.
