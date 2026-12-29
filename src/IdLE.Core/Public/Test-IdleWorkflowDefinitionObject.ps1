@@ -61,9 +61,11 @@ function Test-IdleWorkflowDefinitionObject {
         }
         else {
             $reqEvent = [string]$Request.LifecycleEvent
-            $wfEvent = [string]$workflow.LifecycleEvent
+            $wfEvent = [string]$workflow['LifecycleEvent']
 
+            # The schema check reports a missing LifecycleEvent.
             if (-not [string]::IsNullOrWhiteSpace($reqEvent) -and
+                -not [string]::IsNullOrWhiteSpace($wfEvent) -and
                 -not $reqEvent.Equals($wfEvent, [System.StringComparison]::OrdinalIgnoreCase)) {
                 $errors.Add("Workflow LifecycleEvent '$wfEvent' does not match request LifecycleEvent '$reqEvent'.")
             }
@@ -71,8 +73,10 @@ function Test-IdleWorkflowDefinitionObject {
     }
 
     # 4b) Validate step definitions (Name/Type/Condition/With + data-only).
+    #     The schema check reports missing Steps and entries that are $null.
     $idx = 0
-    foreach ($s in @($workflow.Steps)) {
+    foreach ($s in @($workflow['Steps'])) {
+        if ($null -eq $s) { $idx++; continue }
         $stepErrors = Test-IdleStepDefinition -Step $s -Index $idx
         foreach ($e in @($stepErrors)) {
             $null = $errors.Add([string]$e)
@@ -85,6 +89,7 @@ function Test-IdleWorkflowDefinitionObject {
     if ($workflow.ContainsKey('OnFailureSteps') -and $null -ne $workflow.OnFailureSteps) {
         $idx = 0
         foreach ($s in @($workflow.OnFailureSteps)) {
+            if ($null -eq $s) { $idx++; continue }
             $stepErrors = Test-IdleStepDefinition -Step $s -Index $idx
             foreach ($e in @($stepErrors)) {
                 # Re-label errors so operators can clearly distinguish the step collection.

@@ -52,6 +52,32 @@ Describe 'Test-IdleWorkflow' {
     }
 
     Context 'Schema errors' {
+        It 'reports a required root key in the same way: <Key> = <Value>' -ForEach @(
+            foreach ($key in 'Name', 'LifecycleEvent', 'Steps') {
+                @{ Key = $key; Value = '(missing)' }
+                @{ Key = $key; Value = '$null' }
+            }
+        ) {
+            $values = @{ Name = "'x'"; LifecycleEvent = "'Joiner'"; Steps = "@(@{ Name = 'Step'; Type = 'IdLE.Step.EmitEvent' })" }
+            if ($Value -eq '(missing)') { $values.Remove($Key) } else { $values[$Key] = $Value }
+            $content = "@{ $(($values.Keys | ForEach-Object { "$_ = $($values[$_])" }) -join '; ') }"
+            $wfPath = New-IdleTestWorkflowFile -FileName 'root-key.psd1' -Content $content
+
+            $expected = [WildcardPattern]::Escape("Workflow validation failed:`n- Missing or empty required root key '$Key'. (Parameter 'WorkflowPath')")
+            { Test-IdleWorkflow -WorkflowPath $wfPath } | Should -Throw -ExpectedMessage $expected
+            { New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleRequest -LifecycleEvent 'Joiner') } | Should -Throw -ExpectedMessage $expected
+        }
+
+        It 'reports an entry of <List> that is $null' -ForEach @(
+            @{ List = 'Steps'; Content = "Steps = @(`$null, @{ Name = 'Step'; Type = 'IdLE.Step.EmitEvent' })" }
+            @{ List = 'OnFailureSteps'; Content = "Steps = @(@{ Name = 'Step'; Type = 'IdLE.Step.EmitEvent' }); OnFailureSteps = @(`$null, @{ Name = 'Other'; Type = 'IdLE.Step.EmitEvent' })" }
+        ) {
+            $wfPath = New-IdleTestWorkflowFile -FileName 'null-step.psd1' -Content "@{ Name = 'x'; LifecycleEvent = 'Joiner'; $Content }"
+
+            { Test-IdleWorkflow -WorkflowPath $wfPath } |
+                Should -Throw -ExpectedMessage ([WildcardPattern]::Escape("Workflow validation failed:`n- $List[0] must be a hashtable. (Parameter 'WorkflowPath')"))
+        }
+
         It 'rejects unknown root keys such as CleanupSteps' {
             $wfPath = New-IdleTestWorkflowFile -FileName 'joiner-cleanupsteps.psd1' -Content @'
 @{
