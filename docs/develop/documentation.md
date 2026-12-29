@@ -204,6 +204,16 @@ change the pin and commit the regenerated pages in the same pull request.
 
 A new page also needs an entry in `website/sidebars.js`.
 
+## Documentation versions
+
+The website shows the documentation of the latest release under `/docs` and the documentation of `main` under `/docs/next`.
+There is one snapshot per minor version. Until the first snapshot exists, `/docs` shows `main`.
+
+- `tools/New-IdleDocsVersion.ps1` creates the snapshot during a [release](./releases.md).
+- Pre-releases and patch versions have no snapshot of their own.
+- To correct the documentation of a released version, change the page in `docs/` and in
+  `website/versioned_docs/version-<Version>/`. The embedded templates are in `website/versioned_examples/`.
+
 ## Docs audit
 
 ```powershell

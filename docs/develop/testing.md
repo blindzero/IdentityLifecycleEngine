@@ -18,7 +18,7 @@ systems and run on Windows and Linux.
 | Static analysis | `pwsh -NoProfile -File ./tools/Invoke-IdleScriptAnalyzer.ps1` |
 
 The scripts install the pinned versions of the tools. If you change a version, say so in the pull request. With `-CI` they
-write the same files as in CI, see [Checks of a pull request](./ci.md).
+write the same files as in CI, see [CI workflows](./ci.md).
 
 ## Folders
 
