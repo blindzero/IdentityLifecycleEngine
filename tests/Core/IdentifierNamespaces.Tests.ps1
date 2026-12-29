@@ -132,7 +132,7 @@ Describe 'Identifier namespaces' {
         It 'documents exactly the IdLE-defined capabilities in docs/reference/capabilities.md' {
             $docPath = Join-Path -Path (Get-RepoRootPath) -ChildPath 'docs/reference/capabilities.md'
             $documented = @(
-                Select-String -Path $docPath -Pattern '^#### `(IdLE\.[A-Za-z.]+)`' |
+                Select-String -Path $docPath -Pattern '^\| `(IdLE\.[A-Za-z.]+)` \|' |
                     ForEach-Object { $_.Matches[0].Groups[1].Value } |
                     Sort-Object
             )

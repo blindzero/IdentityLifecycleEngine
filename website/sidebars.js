@@ -70,6 +70,7 @@ const sidebars = {
             'use/how-to/find-the-path-of-a-value',
             'use/how-to/stop-until-manual-task-is-done',
             'use/plan-export',
+            'use/how-to/run-only-an-approved-plan',
           ],
         },
       ],
