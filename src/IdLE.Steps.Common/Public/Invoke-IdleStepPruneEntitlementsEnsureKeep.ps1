@@ -8,7 +8,10 @@ function Invoke-IdleStepPruneEntitlementsEnsureKeep {
     `IdLE.Step.PruneEntitlements`. Patterns are not possible, because IdLE cannot add a pattern.
 
     Without `Keep`, the step removes all entitlements of this kind. If one cannot be removed, the step writes a warning event
-    and continues. With Entra ID, the same applies if one cannot be added. The primary group in Active Directory always stays.
+    and continues. The primary group in Active Directory always stays.
+
+    If an entitlement in `Keep` cannot be added, the step fails after it has tried all others. The other entitlements are
+    already removed then.
 
     .PARAMETER With
     Keys of With in the workflow:
@@ -43,7 +46,7 @@ function Invoke-IdleStepPruneEntitlementsEnsureKeep {
 
     .OUTPUTS
     System.Collections.Hashtable (Changed, Data)
-    - Data.Skipped: List with `EntitlementId` and `Reason` for each entitlement that could not be removed or added.
+    - Data.Skipped: List with `EntitlementId` and `Reason` for each entitlement that could not be removed.
     #>
     [CmdletBinding()]
     param(
