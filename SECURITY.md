@@ -23,7 +23,7 @@ Please **do not** open a public GitHub issue for security-sensitive reports.
 Preferred channel:
 
 1. Use **GitHub Security Advisories** to privately report a vulnerability:
-   - Repository → **Security** → **Advisories** → **New draft security advisory**
+   - Repository → **Security** → **Advisories** → **Report a vulnerability**
 
 What to include:
 
