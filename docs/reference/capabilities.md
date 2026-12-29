@@ -35,7 +35,8 @@ The page of each step type in the [step reference](./steps.md) lists the capabil
 | `IdLE.DirectorySync.Status` | Read the state of a synchronization |
 | `IdLE.DirectorySync.Trigger` | Start a synchronization |
 
-- All changes are idempotent: if the account already has the state, the provider changes nothing.
+- Changes are idempotent: if the account or the mailbox already has the state, the provider changes nothing. Exceptions:
+  `IdLE.DirectorySync.Trigger` and `IdLE.Identity.RevokeSessions` run every time.
 - [Context resolvers](../use/workflows/context-resolver.md) can use only `IdLE.Identity.Read` and `IdLE.Entitlement.List`.
 - The list in the code is `src/IdLE.Core/Data/ReservedNamespaces.psd1`. A test compares it with this table.
 
