@@ -8,12 +8,11 @@ You extend IdLE with modules. You do not change the engine, and you do not need 
 
 ## What you can extend
 
-| Extension | You write | IdLE finds it |
-| --- | --- | --- |
-| Step type | A function and its metadata: the keys of `With`, the capabilities, the provider | In a loaded module with a step catalog, or in the provider map (`StepRegistry`, `StepMetadata`) |
-| Provider | An object with methods, and `GetCapabilities()` | In the provider map |
-| Broker for auth sessions | An object with `AcquireAuthSession(Name, Options)` | In the provider map, key `AuthSessionBroker` |
-| Event sink | An object with `WriteEvent(event)` | Parameter `-EventSink` of `Invoke-IdlePlan` |
+- **Step types:** you write a function and its metadata. A module with a step catalog makes them available as soon as the
+  host loads it.
+- **Providers:** you write an object with methods and with `GetCapabilities()`. The host puts it into the provider map.
+- **The broker for auth sessions:** an object with `AcquireAuthSession(Name, Options)`, also in the provider map.
+- **The event sink:** an object with `WriteEvent(event)`. The host passes it to `Invoke-IdlePlan`.
 
 The guides for [steps](https://github.com/blindzero/IdentityLifecycleEngine/blob/main/docs/extend/steps.md), [providers](https://github.com/blindzero/IdentityLifecycleEngine/blob/main/docs/extend/providers.md) and [events](https://github.com/blindzero/IdentityLifecycleEngine/blob/main/docs/extend/events.md) contain the contracts.
 
