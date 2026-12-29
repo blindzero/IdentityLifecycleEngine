@@ -91,7 +91,7 @@ $result = Invoke-IdlePlan -Plan $plan -Providers $providers
 This provider does **not** authenticate by itself. Your host/runtime must establish the Exchange Online session before IdLE runs.
 An **AuthSessionBroker** is required, but the provider does not use the session that it returns. It always uses the
 connection that the host opened with `Connect-ExchangeOnline`. So the broker can return `$null`, see
-[Use the identity of the host process](../../use/providers.md#use-the-identity-of-the-host-process).
+[Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
 
 Steps do not need `With.AuthSessionName` or `With.AuthSessionOptions`: every step uses the same connection.
 
@@ -179,8 +179,7 @@ This provider has no options.
 - **Idempotency:** Yes — all `Ensure*` methods check current state before making changes; unchanged state = `Changed = $false`
 - **Consistency model:** Depends on Exchange Online replication (eventual consistency for permission changes)
 - **Retry:** The provider marks throttling and server errors of Exchange Online as transient. IdLE then runs the step again,
-  by default up to 3 attempts. To change this, use `-ExecutionOptions` of
-  [Invoke-IdlePlan](../cmdlets/Invoke-IdlePlan.md).
+  by default up to 3 attempts, see [Retry](../../use/workflows/retry.md).
 
 ---
 

@@ -65,7 +65,7 @@ Typical workflow usage:
 ## Authentication
 
 - An **AuthSessionBroker** is required. It returns a `[PSCredential]`, or `$null` for the **run-as** identity
-  (integrated authentication), see [Use the identity of the host process](../../use/providers.md#use-the-identity-of-the-host-process).
+  (integrated authentication), see [Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
 - To select a credential per step, set `With.AuthSessionName` and optionally `With.AuthSessionOptions`.
 
 > Keep credentials/secrets **out of** workflow files. Use the broker/host to resolve them at runtime.
