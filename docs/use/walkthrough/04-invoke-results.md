@@ -1,69 +1,53 @@
 ---
-title: Walkthrough 4 - Invoke and results
-sidebar_label: "4. Invoke and results"
----
-
-This page covers the fourth stage in the IdLE lifecycle:
-
-**Workflow → Request → Plan → Invoke → Providers/Auth**
-
-When you invoke a plan, **IdLE executes the planned steps** in order and emits structured events.
-
+title: Walkthrough 4 - Execution
+sidebar_label: "4. Execution"
+doc_type: tutorial
 ---
 
 ## Goal
 
-**Execute the plan** and inspect result data (status, step outcomes, events).
+You execute the plan and see what IdLE did.
 
-## You will have
+## Steps
 
-- An invocation result object
-- A basic understanding of where to look for success/failure and messages
-
----
-
-## 1) Invoke the plan
-
-If you supplied providers during plan build, invocation is simple:
+### 1. Execute the plan
 
 ```powershell
 $result = Invoke-IdlePlan -Plan $plan
-```
-
----
-
-## 2) Inspect status and step outcomes
-
-```powershell
 $result.Status
-
-$result.Steps | Select-Object Name, Status, StartedUtc, FinishedUtc
 ```
 
----
+The status is `Completed`.
 
-## 3) Inspect events
-
-IdLE produces structured events that you can log, forward, or store.
+### 2. Look at the steps
 
 ```powershell
-$result.Events | Select-Object Type, StepName, Message
+$result.Steps | Select-Object Name, Status, Changed
 ```
 
----
+The first two steps have `Changed = True`: the account and the group are new.
 
-## 4) If something fails
+### 3. Look at the events
 
-Typical first-time failure causes:
+```powershell
+$result.Events | Select-Object TimestampUtc, StepName, Message
+```
 
-- StepType not imported / wrong `Type` name in the workflow
-- Provider alias referenced by a step is missing in `$providers`
-- Template paths resolve to null (missing request data)
+IdLE wrote an event for the start and the end of each step, and the message of the step `Report`.
 
-Use the step results and event messages to locate the failing step quickly.
+### 4. Run it again
 
----
+```powershell
+$secondPlan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
+$secondResult = Invoke-IdlePlan -Plan $secondPlan
+$secondResult.Steps | Select-Object Name, Status, Changed
+```
+
+## Result
+
+All steps have `Changed = False`. The account already had the right values, so there was nothing to do. You can repeat a
+run without risk, for example after an error.
 
 ## Next
 
-Continue with [**Walkthrough 5: Providers and authentication**](05-providers-authentication.md).
+[Walkthrough 5: connect a real system](./05-providers-authentication.md)

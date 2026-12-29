@@ -19,7 +19,7 @@ pages in [Documentation](docs/develop/documentation.md).
 
 ### Public functions
 
-An exported function is a stable contract, see [compatibility rule](docs/develop/releases.md#compatibility-rule). Do not
+An exported function is a stable contract, see [compatibility rule](docs/develop/compatibility.md#compatibility-rule). Do not
 export private functions.
 
 The comment-based help contains `.SYNOPSIS`, `.DESCRIPTION`, `.PARAMETER`, `.EXAMPLE` and `.OUTPUTS`. The website shows

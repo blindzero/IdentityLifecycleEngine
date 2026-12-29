@@ -19,10 +19,15 @@ Look up:
 - [Preconditions](./workflows/preconditions.md): stop or skip a step during execution
 - [Templates](./workflows/templates.md): insert values of the request into a step
 - [Context resolvers](./workflows/context-resolver.md): read data during planning
+- [Retry](./workflows/retry.md): which errors IdLE repeats, and how often
 - [Providers](./providers.md): provider map and authentication
 - [Step types](../reference/steps.md), [providers](../reference/providers.md) and [commands](../reference/cmdlets.md)
 
 Do:
 
 - [Skip a step for protected accounts](./how-to/skip-step-for-protected-accounts.md)
+- [Stop a run until a manual task is done](./how-to/stop-until-manual-task-is-done.md)
+- [Find the path of a value](./how-to/find-the-path-of-a-value.md)
+- [Use the account of the host process](./how-to/use-the-account-of-the-host-process.md)
 - [Export a plan for review](./plan-export.md)
+- [Run only an approved plan](./how-to/run-only-an-approved-plan.md)

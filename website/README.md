@@ -37,7 +37,7 @@ npm run sync-assets
 
 ## Documentation versions
 
-See "Documentation versions" in [docs/develop/releases.md](../docs/develop/releases.md).
+See [docs/develop/documentation.md](../docs/develop/documentation.md#documentation-versions).
 
 ## Build
 

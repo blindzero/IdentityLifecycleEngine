@@ -1,11 +1,11 @@
 ---
-title: Checks of a pull request
+title: CI workflows
 doc_type: reference
 ---
 
 ## Summary
 
-Two checks are required for a merge: **CI Gate** and **Claude review**. The branch must also be up to date with `main`, and
+Two checks of a pull request are required for a merge: **CI Gate** and **Claude review**. The branch must also be up to date with `main`, and
 all review threads must be resolved.
 
 ## CI Gate
@@ -59,6 +59,23 @@ The workflow `.github/workflows/claude.yml` answers if you write `@claude` in on
 - Comment or review of a pull request, but not its title or description
 
 In a pull request it can also commit changes to the branch. This works only for people with write access.
+
+## Release workflow
+
+The workflow `.github/workflows/release.yml` starts for tags that begin with `v`. It checks:
+
+| Check | Correction |
+| --- | --- |
+| The tag is on the newest commit of `main` | New tag on this commit |
+| `ci.yml` is green for this commit | Pull request |
+| All modules have the version of the tag | Pull request with `tools/Set-IdleModuleVersion.ps1` |
+| The package can be published to a local repository, installed and imported | See the job `psgallery_local_test` |
+
+- `tools/New-IdleReleaseArtifact.ps1` builds the ZIP file for GitHub. With `-ListOnly` it shows only the list of files.
+- `tools/New-IdleModulePackage.ps1` builds the package for the PowerShell Gallery. It copies the modules from the list
+  `NestedModules` in `src/IdLE/IdLE.psd1` into one folder and changes the paths in the manifest.
+- Only a stable tag starts the job for the PowerShell Gallery. The job waits for the approval of the environment
+  `psgallery-prod`.
 
 ## Example
 

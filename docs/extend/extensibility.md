@@ -44,4 +44,4 @@ handlers, metadata, provider methods, event types and capabilities. If a contrac
 that starts with `DEPRECATED` and works until 2.0 at least.
 
 The text of error messages and undocumented properties can change at any time. The complete rules are in
-[Releases](https://github.com/blindzero/IdentityLifecycleEngine/blob/main/docs/develop/releases.md#compatibility-rule).
+[Versions and compatibility](https://github.com/blindzero/IdentityLifecycleEngine/blob/main/docs/develop/compatibility.md#compatibility-rule).

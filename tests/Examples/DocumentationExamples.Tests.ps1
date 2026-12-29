@@ -272,7 +272,7 @@ Describe 'docs/use/plan-export.md and docs/use/how-to/run-only-an-approved-plan.
             $request.Intent.Start = '2027-01-01T00:00:00.000Z'
             $plan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
             . ([scriptblock]::Create($exportPlan))
-            (. ([scriptblock]::Create($showExport))).status | Should -Be @('Planned', 'Planned')
+            (. ([scriptblock]::Create($showExport))).status | Should -Be @('Planned', 'NotApplicable', 'Planned')
             . ([scriptblock]::Create($addEnvironment))
             $null = New-Item -ItemType Directory -Path './approved' -Force
             Copy-Item -Path './artifacts/plan.json' -Destination './approved/plan.json'
@@ -294,5 +294,73 @@ Describe 'docs/use/plan-export.md and docs/use/how-to/run-only-an-approved-plan.
         finally {
             Pop-Location
         }
+    }
+}
+
+Describe 'docs/use/walkthrough' {
+    It 'runs from the first to the fourth page' {
+        $pages = '01-workflow-definition', '02-request-creation', '03-plan-creation', '04-invoke-results' | ForEach-Object {
+            , @(Get-DocumentationExample -Page "docs/use/walkthrough/$_.md")
+        }
+        $run = { param([string] $Code) [scriptblock]::Create($Code) }
+
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './joiner.psd1' -Value $pages[0][0]
+            # The module of the repository is already loaded, and IdLE may not be installed.
+            $validation = [scriptblock]::Create(($pages[0][1] -replace '(?m)^Import-Module .*$', ''))
+            (. $validation).StepCount | Should -Be 3
+
+            . (& $run $pages[1][0])
+            . (& $run $pages[1][1])
+            $request.CorrelationId | Should -Not -BeNullOrEmpty
+
+            $createProvider, $buildPlan, $showValues, $buildOtherPlan, $mistake = $pages[2]
+            . (& $run $createProvider)
+            (. (& $run $buildPlan)).Status | Should -Be @('Planned', 'Planned', 'Planned')
+            (. (& $run $showValues)).DisplayName | Should -Be 'Max Power'
+            (. (& $run $buildOtherPlan)).Status | Should -Be @('Planned', 'NotApplicable', 'Planned')
+            { . (& $run $mistake) } | Should -Throw -ExpectedMessage '*Request.Intent.Department*'
+
+            $execute, $showSteps, $showEvents, $repeat = $pages[3]
+            . (& $run $execute) | Should -Be 'Completed'
+            (. (& $run $showSteps)).Changed | Should -Be @($true, $true, $false)
+            (. (& $run $showEvents)).Message | Should -Contain 'The account of Max is ready.'
+            (. (& $run $repeat)).Changed | Should -Be @($false, $false, $false)
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}
+
+
+Describe 'docs/reference/specs/plan-export.md' {
+    It 'shows exactly the output of Export-IdlePlan' {
+        $page = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath 'docs/reference/specs/plan-export.md') -Raw) -replace "`r`n", "`n"
+        $example = [regex]::Match($page, '(?s)```json\n(.*?)\n```').Groups[1].Value
+        $request = New-IdleRequest -LifecycleEvent 'Leaver' -CorrelationId '123e4567-e89b-12d3-a456-426614174000' -Actor 'HR system' -IdentityKeys @{
+            SamAccountName = 'mpower'
+        } -Intent @{ UserPrincipalName = 'max.power@contoso.com' }
+        $workflow = New-IdleTestWorkflowFile -FileName 'export.psd1' -Content @'
+@{
+  Name           = 'Leaver'
+  LifecycleEvent = 'Leaver'
+  Steps          = @(
+    @{
+      Name = 'Convert to shared mailbox'
+      Type = 'IdLE.Step.Mailbox.EnsureType'
+      With = @{ IdentityKey = '{{Request.Intent.UserPrincipalName}}'; MailboxType = 'Shared' }
+    }
+  )
+}
+'@
+        $providers = @{ ExchangeOnline = New-IdleExchangeOnlineProvider -WarningAction SilentlyContinue }
+
+        $json = Export-IdlePlan -Plan (New-IdlePlan -WorkflowPath $workflow -Request $request -Providers $providers)
+
+        # The version of the modules changes with each release.
+        $json = [regex]::Replace($json, '"version": "[^"]+"', '"version": "1.0.0"')
+        $json | Should -BeExactly $example
     }
 }
