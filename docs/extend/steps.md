@@ -585,9 +585,9 @@ $result.OnFailure.Steps       # Array of OnFailure step results
 
 For details on declaring OnFailureSteps, see [Workflows](../use/workflows.md).
 
-### Blocked outcome (runtime preconditions)
+### Blocked outcome
 
-A step may produce a `Blocked` outcome when a **runtime precondition** fails at execution time.
+A step may produce a `Blocked` outcome when a [precondition](../use/workflows/preconditions.md) is false during execution.
 
 `Blocked` is a first-class outcome distinct from `Failed`:
 
@@ -595,9 +595,6 @@ A step may produce a `Blocked` outcome when a **runtime precondition** fails at 
 - Execution stops immediately (subsequent steps are not run).
 - `OnFailureSteps` do **not** run for a `Blocked` outcome.
 - `result.Status` is `'Blocked'`; `result.OnFailure.Status` is `'NotRun'`.
-
-For details on configuring runtime preconditions, see
-[Runtime Preconditions](../use/preconditions.md).
 
 ---
 

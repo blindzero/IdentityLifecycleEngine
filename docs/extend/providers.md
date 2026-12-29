@@ -102,7 +102,7 @@ These categories are descriptive, not prescriptive.
 
 ### Provider injection
 
-Providers are supplied by the host at execution time.
+The host supplies the providers to `New-IdlePlan`. The plan keeps them for the execution.
 
 This enables:
 
@@ -163,11 +163,9 @@ The broker is required as soon as a step calls a provider method with an `AuthSe
 fails, also if `With.AuthSessionName` is not set. A broker can return `$null`; the provider then receives no session.
 Context resolvers call the provider without a session if there is no broker and `With.AuthSessionName` is not set.
 
-During execution, steps and providers may acquire sessions via the execution context:
-
-- `Context.AcquireAuthSession(Name, Options)`
-
-Where:
+During execution, the engine acquires the session on the first call of a provider method that needs it. It passes the
+session to the `AuthSession` parameter of the method. The step selects the session with `With.AuthSessionName` (`Name`) and
+`With.AuthSessionOptions` (`Options`):
 
 - `Name` identifies the requested session (e.g. `Graph`, `ExchangeOnline`, `Ldap`, ...).
 - `Options` is an optional **data-only** hashtable.
@@ -181,7 +179,7 @@ The broker must expose a method:
 ### Responsibility boundaries
 
 - **Engine**
-  - Provides `Context.AcquireAuthSession()` as a stable API.
+  - Acquires the session from the broker and passes it to the provider.
   - Enforces the data-only boundary for `Options`.
   - Does not implement authentication.
 
@@ -191,7 +189,7 @@ The broker must expose a method:
   - Must ensure secrets are not leaked into plans, events, or exports.
 
 - **Providers / Steps**
-  - Request sessions through the execution context.
+  - Providers use the session from the `AuthSession` parameter. Steps do not see it.
   - Must not perform their own authentication flows.
 
 ### Enrichment
@@ -205,26 +203,12 @@ Providers and steps should treat these values as optional.
 
 ---
 
-## Execution context injection (backwards compatibility)
-
-IdLE step handlers can optionally accept a `Context` parameter.
-
-To remain backwards compatible, the engine passes `-Context $Context` **only if** the
-handler supports a `Context` parameter.
-
-Guidance:
-
-- New step handlers should accept `Context` to access providers, event sink, and auth session acquisition.
-- Existing handlers without `Context` continue to work unchanged.
-
----
-
 ## Testing providers
 
 Providers should have contract tests that verify behavior against a mock or test harness.
 Unit tests must not call live systems.
 
-For testing guidance, see **Testing** (comes later).
+See [Testing](../develop/testing.md).
 
 ---
 

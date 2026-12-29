@@ -20,20 +20,16 @@ IdLE does not ship a “live system host”.
 ## Prerequisites
 
 - PowerShell **7.x** or later (`pwsh`)
-- The IdLE modules installed (for further details see [Installation](installation.md))
+- IdLE is installed, see [Installation](installation.md)
 
 ---
 
-## 1) Install and import modules
+## 1) Import the module
 
 ```powershell
 # IdLE (engine, built-in steps and providers, incl. the safe Mock provider)
 Import-Module -Name IdLE
 ```
-
-:::tip
-If you are running in CI, consider `-Scope AllUsers` or a dedicated PowerShellGet cache, depending on your environment.
-:::
 
 ---
 
@@ -156,7 +152,7 @@ $result.Events | Select-Object StepName, Message, Type, TimestampUtc
 ## What to do next
 
 - Full **walkthrough** with [1. Workflow definition](./walkthrough/01-workflow-definition.md)
-- **Details of workflow** structure, templates, and conditions: [Workflows & Steps](workflows.md)
+- **Details of workflow** structure, templates, and conditions: [Workflows](workflows.md)
 
 ### Explore repository examples (optional)
 
@@ -174,9 +170,9 @@ cd IdentityLifecycleEngine
 .\examples\Invoke-IdleDemo.ps1
 ```
 
-:::warning
-Some example categories may connect to real systems and can cause changes.
-Only run examples you fully understand and only in safe environments.
+:::note
+The demo script uses only the mock provider. The workflow templates in `examples/workflows/templates` are for real
+systems. Your host must supply their providers.
 :::
 
 ```powershell
