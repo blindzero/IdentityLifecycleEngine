@@ -1,3 +1,7 @@
+# Prefix of a connection -> time when its token expires. For the whole module: each plan can have its own provider,
+# but the connections are shared by all providers in the process.
+$script:IdleExchangeOnlineTokenExpiry = @{}
+
 function New-IdleExchangeOnlineAdapter {
     <#
     .SYNOPSIS
@@ -30,7 +34,12 @@ function New-IdleExchangeOnlineAdapter {
             [string] $CommandName,
 
             [Parameter()]
-            [hashtable] $Parameters = @{}
+            [hashtable] $Parameters = @{},
+
+            # Prefix of the connection from Connect(). Empty: the connection that the host opened.
+            [Parameter()]
+            [AllowNull()]
+            [string] $ConnectionPrefix
         )
 
         # Regex patterns for sanitizing error messages (defined inside scriptblock for reliable scoping)
@@ -41,7 +50,17 @@ function New-IdleExchangeOnlineAdapter {
         $transientErrorPattern = 'server[\s-]+side[\s-]+error|throttl|too[\s-]+many[\s-]+requests|service[\s-]+unavailable|temporarily[\s-]+unavailable|bad[\s-]+gateway'
 
         try {
-            $result = & $CommandName @Parameters
+            $connectionCommand = $CommandName
+            if (-not [string]::IsNullOrEmpty($ConnectionPrefix)) {
+                $connectionCommand = $CommandName.Replace('-', "-$ConnectionPrefix")
+
+                # Exchange Online offers only the commands that the roles of the account allow.
+                if ($null -eq (Get-Command -Name $connectionCommand -ErrorAction SilentlyContinue)) {
+                    throw "The command is not available for this auth session. Check the Exchange roles of the account."
+                }
+            }
+
+            $result = & $connectionCommand @Parameters
             return $result
         }
         catch {
@@ -52,6 +71,9 @@ function New-IdleExchangeOnlineAdapter {
                 # Sanitize error message to avoid leaking tokens/secrets
                 $sanitized = $_.Exception.Message -replace $bearerTokenPattern, 'Bearer <REDACTED>'
                 $sanitized = $sanitized -replace $tokenAssignmentPattern, 'token=<REDACTED>'
+                if ($Parameters.ContainsKey('AccessToken')) {
+                    $sanitized = $sanitized.Replace([string]$Parameters.AccessToken, '<REDACTED>')
+                }
                 $errorMessage += " | $sanitized"
 
                 # Mark retryable server-side and throttling errors as transient so the
@@ -71,9 +93,58 @@ function New-IdleExchangeOnlineAdapter {
 
     $adapter | Add-Member -MemberType ScriptMethod -Name InvokeSafely -Value $invokeSafely -Force
 
+    # Connect: open a connection for an auth session, or reuse it. Returns the prefix of its commands.
+    # Every session has its own connection with its own command names. So a step cannot run with the permissions of
+    # another session, and the connection of the host stays as it is.
+    $adapter | Add-Member -MemberType ScriptMethod -Name Connect -Value {
+        param(
+            [Parameter(Mandatory)]
+            [ValidateNotNull()]
+            [hashtable] $Session
+        )
+
+        # The same session always gets the same prefix. A new token is a new session.
+        $text = 'AccessToken', 'Organization', 'UserPrincipalName' | ForEach-Object { [string]$Session[$_] }
+        # SHA256.HashData and Convert.ToHexString do not exist in PowerShell 7.0.
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        try { $hash = $sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text -join "`n")) } finally { $sha256.Dispose() }
+        $prefix = 'IdLE' + [System.BitConverter]::ToString($hash).Replace('-', '').Substring(0, 12)
+
+        $connections = @(Get-ConnectionInformation | Where-Object { [string]$_.ModulePrefix -match '^IdLE[0-9A-F]{12}$' })
+
+        # A host that runs for a long time gets new tokens. Close the connections of the provider with an old one.
+        foreach ($connection in $connections) {
+            $expiry = $script:IdleExchangeOnlineTokenExpiry[[string]$connection.ModulePrefix]
+            if ($null -ne $expiry -and $expiry -lt [datetimeoffset]::UtcNow) {
+                Disconnect-ExchangeOnline -ModulePrefix $connection.ModulePrefix -Confirm:$false -ErrorAction SilentlyContinue
+                $script:IdleExchangeOnlineTokenExpiry.Remove([string]$connection.ModulePrefix)
+            }
+            elseif ($connection.ModulePrefix -eq $prefix) {
+                return $prefix
+            }
+        }
+
+        $params = @{
+            Prefix                = $prefix
+            # Only the commands of this adapter, so that a connection needs less time and memory.
+            CommandName           = @(
+                'Get-Mailbox', 'Set-Mailbox', 'Get-MailboxAutoReplyConfiguration', 'Set-MailboxAutoReplyConfiguration'
+                'Get-Recipient', 'Get-MailboxPermission', 'Add-MailboxPermission', 'Remove-MailboxPermission'
+                'Get-RecipientPermission', 'Add-RecipientPermission', 'Remove-RecipientPermission'
+            )
+            ShowBanner            = $false
+            SkipLoadingFormatData = $true
+            ErrorAction           = 'Stop'
+        }
+        foreach ($name in $Session.Keys) { $params[$name] = $Session[$name] }
+
+        $null = $this.InvokeSafely('Connect-ExchangeOnline', $params, $null)
+        $script:IdleExchangeOnlineTokenExpiry[$prefix] = Get-IdleExchangeOnlineTokenExpiry -AccessToken $Session.AccessToken
+        return $prefix
+    } -Force
+
     # GetMailbox: Retrieve mailbox details by identity (UPN or SMTP address)
     $adapter | Add-Member -MemberType ScriptMethod -Name GetMailbox -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -81,11 +152,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         try {
             $params = @{
@@ -93,7 +161,7 @@ function New-IdleExchangeOnlineAdapter {
                 ErrorAction = 'Stop'
             }
 
-            $mailbox = $this.InvokeSafely('Get-Mailbox', $params)
+            $mailbox = $this.InvokeSafely('Get-Mailbox', $params, $ConnectionPrefix)
 
             if ($null -eq $mailbox) {
                 return $null
@@ -120,7 +188,6 @@ function New-IdleExchangeOnlineAdapter {
 
     # SetMailboxType: Convert mailbox type (User <-> Shared)
     $adapter | Add-Member -MemberType ScriptMethod -Name SetMailboxType -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -132,11 +199,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         $params = @{
             Identity    = $MailboxIdentity
@@ -159,10 +223,9 @@ function New-IdleExchangeOnlineAdapter {
             }
         }
 
-        $null = $this.InvokeSafely('Set-Mailbox', $params)
+        $null = $this.InvokeSafely('Set-Mailbox', $params, $ConnectionPrefix)
     } -Force
     $adapter | Add-Member -MemberType ScriptMethod -Name GetMailboxAutoReplyConfiguration -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -170,11 +233,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         try {
             $params = @{
@@ -182,7 +242,7 @@ function New-IdleExchangeOnlineAdapter {
                 ErrorAction = 'Stop'
             }
 
-            $config = $this.InvokeSafely('Get-MailboxAutoReplyConfiguration', $params)
+            $config = $this.InvokeSafely('Get-MailboxAutoReplyConfiguration', $params, $ConnectionPrefix)
 
             if ($null -eq $config) {
                 return $null
@@ -212,7 +272,6 @@ function New-IdleExchangeOnlineAdapter {
 
     # SetMailboxAutoReplyConfiguration: Update Out of Office settings
     $adapter | Add-Member -MemberType ScriptMethod -Name SetMailboxAutoReplyConfiguration -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -224,11 +283,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         $params = @{
             Identity    = $MailboxIdentity
@@ -266,12 +322,11 @@ function New-IdleExchangeOnlineAdapter {
             $params['ExternalAudience'] = $Config['ExternalAudience']
         }
 
-        $null = $this.InvokeSafely('Set-MailboxAutoReplyConfiguration', $params)
+        $null = $this.InvokeSafely('Set-MailboxAutoReplyConfiguration', $params, $ConnectionPrefix)
     } -Force
 
     # GetMailboxPermissions: Get FullAccess permissions for a mailbox
     $adapter | Add-Member -MemberType ScriptMethod -Name GetMailboxPermissions -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -279,11 +334,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         try {
             $params = @{
@@ -291,7 +343,7 @@ function New-IdleExchangeOnlineAdapter {
                 ErrorAction = 'Stop'
             }
 
-            $permissions = $this.InvokeSafely('Get-MailboxPermission', $params)
+            $permissions = $this.InvokeSafely('Get-MailboxPermission', $params, $ConnectionPrefix)
 
             if ($null -eq $permissions) {
                 return @()
@@ -332,7 +384,6 @@ function New-IdleExchangeOnlineAdapter {
 
     # AddMailboxPermission: Grant FullAccess to a mailbox
     $adapter | Add-Member -MemberType ScriptMethod -Name AddMailboxPermission -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -344,11 +395,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         $params = @{
             Identity     = $MailboxIdentity
@@ -357,12 +405,11 @@ function New-IdleExchangeOnlineAdapter {
             ErrorAction  = 'Stop'
         }
 
-        $null = $this.InvokeSafely('Add-MailboxPermission', $params)
+        $null = $this.InvokeSafely('Add-MailboxPermission', $params, $ConnectionPrefix)
     } -Force
 
     # RemoveMailboxPermission: Revoke FullAccess from a mailbox
     $adapter | Add-Member -MemberType ScriptMethod -Name RemoveMailboxPermission -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -374,11 +421,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         $params = @{
             Identity     = $MailboxIdentity
@@ -388,12 +432,11 @@ function New-IdleExchangeOnlineAdapter {
             ErrorAction  = 'Stop'
         }
 
-        $null = $this.InvokeSafely('Remove-MailboxPermission', $params)
+        $null = $this.InvokeSafely('Remove-MailboxPermission', $params, $ConnectionPrefix)
     } -Force
 
     # GetRecipientPermissions: Get SendAs permissions for a mailbox
     $adapter | Add-Member -MemberType ScriptMethod -Name GetRecipientPermissions -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -401,11 +444,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         try {
             $params = @{
@@ -413,7 +453,7 @@ function New-IdleExchangeOnlineAdapter {
                 ErrorAction = 'Stop'
             }
 
-            $permissions = $this.InvokeSafely('Get-RecipientPermission', $params)
+            $permissions = $this.InvokeSafely('Get-RecipientPermission', $params, $ConnectionPrefix)
 
             if ($null -eq $permissions) {
                 return @()
@@ -452,7 +492,6 @@ function New-IdleExchangeOnlineAdapter {
 
     # AddRecipientPermission: Grant SendAs to a mailbox
     $adapter | Add-Member -MemberType ScriptMethod -Name AddRecipientPermission -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -464,11 +503,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         $params = @{
             Identity     = $MailboxIdentity
@@ -478,12 +514,11 @@ function New-IdleExchangeOnlineAdapter {
             ErrorAction  = 'Stop'
         }
 
-        $null = $this.InvokeSafely('Add-RecipientPermission', $params)
+        $null = $this.InvokeSafely('Add-RecipientPermission', $params, $ConnectionPrefix)
     } -Force
 
     # RemoveRecipientPermission: Revoke SendAs from a mailbox
     $adapter | Add-Member -MemberType ScriptMethod -Name RemoveRecipientPermission -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -495,11 +530,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         $params = @{
             Identity     = $MailboxIdentity
@@ -509,12 +541,11 @@ function New-IdleExchangeOnlineAdapter {
             ErrorAction  = 'Stop'
         }
 
-        $null = $this.InvokeSafely('Remove-RecipientPermission', $params)
+        $null = $this.InvokeSafely('Remove-RecipientPermission', $params, $ConnectionPrefix)
     } -Force
 
     # GetMailboxSendOnBehalf: Get the GrantSendOnBehalfTo list for a mailbox
     $adapter | Add-Member -MemberType ScriptMethod -Name GetMailboxSendOnBehalf -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -522,11 +553,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         try {
             $params = @{
@@ -534,7 +562,7 @@ function New-IdleExchangeOnlineAdapter {
                 ErrorAction = 'Stop'
             }
 
-            $mailbox = $this.InvokeSafely('Get-Mailbox', $params)
+            $mailbox = $this.InvokeSafely('Get-Mailbox', $params, $ConnectionPrefix)
 
             if ($null -eq $mailbox) {
                 return @()
@@ -557,7 +585,6 @@ function New-IdleExchangeOnlineAdapter {
 
     # SetMailboxSendOnBehalf: Add and remove delegates in the GrantSendOnBehalfTo list, other entries are not touched
     $adapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -573,11 +600,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         $changes = @{}
         if ($null -ne $Add -and $Add.Count -gt 0) { $changes['Add'] = $Add }
@@ -589,12 +613,11 @@ function New-IdleExchangeOnlineAdapter {
             ErrorAction         = 'Stop'
         }
 
-        $null = $this.InvokeSafely('Set-Mailbox', $params)
+        $null = $this.InvokeSafely('Set-Mailbox', $params, $ConnectionPrefix)
     } -Force
 
     # ResolveRecipient: Get the identifiers of a recipient, or $null if it is not found or not unique
     $adapter | Add-Member -MemberType ScriptMethod -Name ResolveRecipient -Value {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AccessToken', Justification = 'Reserved for future Graph API integration')]
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
@@ -602,11 +625,8 @@ function New-IdleExchangeOnlineAdapter {
 
             [Parameter()]
             [AllowNull()]
-            [string] $AccessToken
+            [string] $ConnectionPrefix
         )
-
-        # AccessToken is reserved for future Graph API integration
-        $null = $AccessToken
 
         try {
             # Exchange can return all recipients for an identity that does not exist, so more than one result means
@@ -618,7 +638,7 @@ function New-IdleExchangeOnlineAdapter {
                 ErrorAction   = 'Stop'
             }
 
-            $recipients = @($this.InvokeSafely('Get-Recipient', $params))
+            $recipients = @($this.InvokeSafely('Get-Recipient', $params, $ConnectionPrefix))
             if ($recipients.Count -ne 1 -or $null -eq $recipients[0]) {
                 return $null
             }
