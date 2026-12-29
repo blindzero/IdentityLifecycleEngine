@@ -151,7 +151,7 @@ function Invoke-IdlePruneEntitlementsOperation {
         )
 
         # All entries are tried before the step fails, so that one missing entitlement does not prevent the others.
-        $grants = @(if ($Provider.HasMethod('BulkGrantEntitlements') -and $toEnsure.Count -gt 0) {
+        $grants = if ($Provider.HasMethod('BulkGrantEntitlements') -and $toEnsure.Count -gt 0) {
             foreach ($br in @($Provider.Invoke('BulkGrantEntitlements', @($identityKey, $toEnsure)))) {
                 @{
                     Id        = [string]$br.Entitlement.Id
@@ -183,10 +183,10 @@ function Invoke-IdlePruneEntitlementsOperation {
                 }
                 $grant
             }
-        })
+        }
 
         $failedGrants = @()
-        foreach ($grant in $grants) {
+        foreach ($grant in @($grants)) {
             if ($grant.Error) {
                 $failedGrants += $grant
                 Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.KeepGrantFailed' `
