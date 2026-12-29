@@ -11,7 +11,8 @@ IdLE changes Active Directory with the account that runs your script or service.
 ## Before you start
 
 - The account needs the permissions in Active Directory for all steps of the workflow.
-- For Exchange Online, open the connection with `Connect-ExchangeOnline` first. The other steps are the same.
+- You need a workflow for Active Directory, here `leaver.psd1`, and a [request](../walkthrough/02-request-creation.md) in
+  `$request`.
 - This is not possible for Entra ID and Entra Connect, see [Auth sessions](../providers.md#auth-sessions).
 
 ## Steps
@@ -31,6 +32,9 @@ IdLE changes Active Directory with the account that runs your script or service.
      AuthSessionBroker = $broker
    }
    ```
+
+   The same broker works for Exchange Online. Call `Connect-ExchangeOnline` first, and add
+   `ExchangeOnline = New-IdleExchangeOnlineProvider` to the map.
 
 3. Run the workflow with the account:
 

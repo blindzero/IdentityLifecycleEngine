@@ -28,8 +28,10 @@ The alias can be any name. If a step has no `With.Provider`, it uses the default
 ## Auth sessions
 
 IdLE does not authenticate. Before a step calls the provider, IdLE asks the broker for an auth session. A step selects it
-with `With.AuthSessionName` and `With.AuthSessionOptions`. Without a name, IdLE asks for the default session, and
-`AuthSessionOptions` has no effect.
+with `With.AuthSessionName` and `With.AuthSessionOptions`. If the step has no `AuthSessionName`:
+
+- Mailbox steps use the provider alias as the name, for example `ExchangeOnline`.
+- All other steps get the default session, and `AuthSessionOptions` has no effect.
 
 | Provider | Auth session | If the broker returns `$null` |
 | --- | --- | --- |
@@ -50,7 +52,7 @@ It selects the session in this order:
 
 | Case | Session |
 | --- | --- |
-| The step has no `AuthSessionName` | `-DefaultAuthSession` |
+| IdLE asks for the default session | `-DefaultAuthSession` |
 | One key of `-SessionMap` contains the name, and all its other values are equal to the options | The value of this key |
 | No key contains the name, and one key contains only options that are equal | The value of this key |
 | No key fits | `-DefaultAuthSession` |
