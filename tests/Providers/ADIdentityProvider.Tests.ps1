@@ -448,7 +448,7 @@ Describe 'AD identity provider' {
                     throw "User not found: $Identity"
                 }
 
-                $cn = $user.DistinguishedName -replace ',.*$', ''
+                $cn = [regex]::Match($user.DistinguishedName, '^CN=(?:\\.|[^,\\])+').Value
                 $user.DistinguishedName = "$cn,$TargetPath"
             } -Force
 
@@ -875,10 +875,19 @@ Describe 'AD identity provider' {
             $result2.Changed | Should -BeFalse
         }
 
-        It 'MoveIdentity is idempotent' {
-            $testUser = $script:TestAdapter.NewUser('MoveTest', @{ 
+        # Active Directory escapes special characters in the distinguished name.
+        It 'MoveIdentity is idempotent for CN=<Cn>' -ForEach @(
+            @{ Cn = 'MoveTest' }
+            @{ Cn = 'Power\, Max' }
+            @{ Cn = 'Power\, Max\, Dr.' }
+            @{ Cn = 'Max \"Mad\" Power' }
+            @{ Cn = 'Power \\' }
+            @{ Cn = 'Power\0AMax' }
+        ) {
+            $testUser = $script:TestAdapter.NewUser('MoveTest', @{
                 SamAccountName = 'movetest'
-                Path = 'OU=Source,DC=domain,DC=local'
+                Name           = $Cn
+                Path           = 'OU=Source,DC=domain,DC=local'
             }, $true)
             $guid = $testUser.ObjectGuid.ToString()
 
@@ -889,6 +898,7 @@ Describe 'AD identity provider' {
 
             $result2 = $script:TestProvider.MoveIdentity($guid, $targetOu)
             $result2.Changed | Should -BeFalse
+            $script:TestAdapter.GetUserByGuid($guid).DistinguishedName | Should -Be "CN=$Cn,$targetOu"
         }
 
         It 'DeleteIdentity is idempotent - returns Changed=$false if already deleted' {
