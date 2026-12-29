@@ -48,7 +48,7 @@
         )
 
         # Deprecated capability -> replacement. Accepted with a warning and mapped to the replacement.
-        # Renamed capabilities stay here for all 1.x versions (see docs/develop/releases.md).
+        # Renamed capabilities stay here for all 1.x versions (see docs/develop/compatibility.md).
         Deprecated       = @{}
     }
 
