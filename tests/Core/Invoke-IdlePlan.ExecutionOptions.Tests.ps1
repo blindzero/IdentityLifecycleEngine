@@ -445,4 +445,67 @@ Describe 'Invoke-IdlePlan - ExecutionOptions' {
             Remove-Module -Name $failingModuleName -Force -ErrorAction SilentlyContinue
         }
     }
+
+    Context 'Attempts in the result' {
+        BeforeAll {
+            Mock -ModuleName 'IdLE.Core' -CommandName 'Start-Sleep'
+
+            # The step in Steps and the step in OnFailureSteps call the same provider. It fails on every call.
+            function New-FailingPlan {
+                param([bool] $Transient)
+
+                $provider = [pscustomobject]@{ Calls = 0; Transient = $Transient }
+                $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value { @('IdLE.Identity.Disable') }
+                $provider | Add-Member -MemberType ScriptMethod -Name DisableIdentity -Value {
+                    param($IdentityKey)
+                    $this.Calls++
+                    $exception = [System.Exception]::new('Failed')
+                    if ($this.Transient) { $exception.Data['Idle.IsTransient'] = $true }
+                    throw $exception
+                }
+
+                $path = New-IdleTestWorkflowFile -FileName 'attempts.psd1' -Content "@{ Name = 'Attempts'; LifecycleEvent = 'Leaver'
+                    Steps          = @(
+                        @{ Name = 'NotApplicable'; Type = 'IdLE.Step.EmitEvent'; Condition = @{ Exists = 'Request.Intent.Missing' } }
+                        @{ Name = 'Step'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'user1' } }
+                    )
+                    OnFailureSteps = @(
+                        @{ Name = 'CleanupNotApplicable'; Type = 'IdLE.Step.EmitEvent'; Condition = @{ Exists = 'Request.Intent.Missing' } }
+                        @{ Name = 'Cleanup'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'user1' } }
+                    ) }"
+                $plan = New-IdlePlan -WorkflowPath $path -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers @{ Identity = $provider }
+                @{ Plan = $plan; Provider = $provider }
+            }
+        }
+
+        It 'is <Attempts> for a step that fails with an error that is <Case>' -ForEach @(
+            @{ Case = 'transient'; Transient = $true; Attempts = 3 }
+            @{ Case = 'not transient'; Transient = $false; Attempts = 1 }
+        ) {
+            $run = New-FailingPlan -Transient $Transient
+
+            $result = Invoke-IdlePlan -Plan $run.Plan
+
+            $result.Steps[1].Status | Should -Be 'Failed'
+            $result.Steps[1].Attempts | Should -Be $Attempts
+            $result.OnFailure.Steps[1].Status | Should -Be 'Failed'
+            $result.OnFailure.Steps[1].Attempts | Should -Be $Attempts
+            $run.Provider.Calls | Should -Be (2 * $Attempts)
+        }
+
+        It 'is 0 for a step that did not run' {
+            $run = New-FailingPlan -Transient $false
+
+            # Without the provider, the step fails before its first attempt.
+            $result = Invoke-IdlePlan -Plan $run.Plan -Providers @{ Other = $run.Provider }
+
+            $result.Steps[0].Status | Should -Be 'NotApplicable'
+            $result.Steps[0].Attempts | Should -Be 0
+            $result.Steps[1].Error | Should -BeLike '*ProviderNotSupplied*'
+            $result.Steps[1].Attempts | Should -Be 0
+            $result.OnFailure.Steps[0].Status | Should -Be 'NotApplicable'
+            $result.OnFailure.Steps.Attempts | Should -Be @(0, 0)
+            $run.Provider.Calls | Should -Be 0
+        }
+    }
 }

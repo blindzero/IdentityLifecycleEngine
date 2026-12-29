@@ -49,8 +49,8 @@ The same rules apply to `OnFailureSteps`.
 
 ## Result
 
-- `Attempts` of a completed step is the number of attempts. For a failed step it is always 1
-  ([issue 437](https://github.com/blindzero/IdentityLifecycleEngine/issues/437)).
+- `Attempts` is the number of attempts, also for a failed step. It is 0 if the step did not run, for example because of a
+  condition, a precondition or an error before the first attempt.
 - Before each retry, IdLE writes the event `IdLE.Step.Retrying` with `attempt`, `maxAttempts`, `delayMs`, `errorType` and
   `message`.
 
