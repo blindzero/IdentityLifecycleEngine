@@ -698,6 +698,8 @@ function New-IdleEntraIDAdapter {
                         Action        = $op.Action
                         Changed       = $changed
                         Error         = $errorMsg
+                        # Same status codes as in InvokeGraphRequest.
+                        IsTransient   = $null -ne $errorMsg -and ($resp.status -ge 500 -or $resp.status -in 408, 429)
                     })
             }
         }
