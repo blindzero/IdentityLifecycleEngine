@@ -31,6 +31,7 @@ The types follow [Diátaxis](https://diataxis.fr/). The front matter field `doc_
 | `navigation` | "Where do I go?" | List of links with one line each | Own content |
 
 - The title of a how-to names a task: "Skip a step for protected accounts", not "Conditions".
+- A new how-to for users is in `docs/use/how-to/`. In the sidebar, how-tos are in the group "How-to guides".
 - Split, move or delete a page that fits no type. Explanation is not the place for everything else.
 - A page without `doc_type` is not converted yet. Exceptions: generated pages and this page.
 

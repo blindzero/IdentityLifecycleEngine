@@ -101,10 +101,25 @@ A **workflow consists of ordered steps**. Each step references a **StepType** by
 
 Hands-on: [Walkthrough 5: Providers and authentication](../use/walkthrough/05-providers-authentication.md).
 
-### Declarative conditions
+### Context resolvers, templates, conditions and preconditions
 
-**Workflows can include declarative conditions** (data-only) to decide whether steps should run.
-For details, use the Reference workflow documentation.
+Four parts of a workflow work with the data of a run:
+
+| Part | Phase | What it does |
+| --- | --- | --- |
+| [Context resolver](../use/workflows/context-resolver.md) | Planning, before the steps | Reads data from a target system into `Request.Context` |
+| [Condition](../use/workflows/conditions.md) | Planning | Decides if the step belongs to this run |
+| [Template](../use/workflows/templates.md) | Planning, for `State.*` right before the step | Inserts a value into `With` |
+| [Precondition](../use/workflows/preconditions.md) | Execution, right before the step | Decides if the step may run now |
+
+A false condition is a normal result: the step does not apply to this request (`NotApplicable`). A false precondition
+means that the step should run, but something is missing. By default the run stops with `Blocked`.
+
+`Request.Context` is a snapshot from planning. A precondition does not read it again. Only `State.*`, the values of
+earlier steps, comes from the execution.
+
+A condition that refers to a missing path is an error. Otherwise a guard such as "not a member of the protected group"
+would pass because its data is missing.
 
 ---
 

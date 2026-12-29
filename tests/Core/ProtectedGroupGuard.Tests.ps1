@@ -4,7 +4,7 @@ BeforeAll {
     . (Join-Path (Split-Path -Path $PSScriptRoot -Parent) '_testHelpers.ps1')
     Import-IdleTestModule
 
-    # The guard documented in docs/use/workflows/conditions.md, as Condition or Precondition.
+    # The guard documented in docs/use/how-to/skip-step-for-protected-accounts.md, as Condition or Precondition.
     function New-GuardWorkflow {
         param([string] $Key, [string] $Path, [bool] $WithResolver = $true)
 

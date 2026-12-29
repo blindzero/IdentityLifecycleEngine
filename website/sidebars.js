@@ -59,7 +59,15 @@ const sidebars = {
           ],
         },
         'use/providers',
-        'use/plan-export',
+        {
+          type: 'category',
+          label: 'How-to guides',
+          collapsed: true,
+          items: [
+            'use/how-to/skip-step-for-protected-accounts',
+            'use/plan-export',
+          ],
+        },
       ],
     },
     {

@@ -106,7 +106,7 @@ on the step's reference page). A precondition reads them as `State.<StepName>.<K
 ## Preconditions that cannot be evaluated
 
 A precondition that cannot be evaluated during execution counts as not met, for example if a path is
-[missing](./conditions.md#missing-values). `OnPreconditionFalse` applies and the reason is in the
+[missing](./conditions.md#values). `OnPreconditionFalse` applies and the reason is in the
 `IdLE.Step.PreconditionFailed` event.
 
 Planning already checks the paths. A missing `Request.Context.*` path is a warning, because the value can still
