@@ -792,6 +792,10 @@ Describe 'EntraID identity provider - Administrative Unit resolution' {
 
 Describe 'EntraID identity provider - Entitlement operations' {
     BeforeAll {
+        # Engine-like step invocation (Invoke-IdleTestStepHandler, New-IdleTestEventSink).
+        . (Join-Path (Split-Path -Path $PSScriptRoot -Parent) '_testHelpers.ps1')
+        Import-IdleTestModule
+
         function New-MockEntraIDAdapterForEntitlements {
             $store = @{}
 
@@ -1092,6 +1096,32 @@ Describe 'EntraID identity provider - Entitlement operations' {
             @($results).Count | Should -Be 1
             $results[0].Changed | Should -Be $false
             $results[0].Error | Should -BeNullOrEmpty
+        }
+
+        # Regression for #470: only the object ID was removed.
+        It 'EnsureEntitlement removes a <Kind> by its display name' -ForEach @(@{ Kind = 'Group' }, @{ Kind = 'AdministrativeUnit' }) {
+            # Object IDs are GUIDs. The provider reads every other Id as a name.
+            $objectId = '33333333-3333-4333-8333-333333333333'
+            foreach ($method in 'GetGroupByDisplayName', 'GetAdministrativeUnitByDisplayName') {
+                $script:EntProvider.Adapter | Add-Member -MemberType ScriptMethod -Name $method -Force -Value {
+                    param($DisplayName, $AccessToken)
+                    @{ id = '33333333-3333-4333-8333-333333333333'; displayName = $DisplayName }
+                }
+            }
+            $userId = [guid]::NewGuid().ToString()
+            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = $Kind; Id = 'EU Sales' })
+            @($script:EntProvider.ListEntitlements($userId)).Id | Should -Be @($objectId)
+            $context = [pscustomobject]@{ PSTypeName = 'IdLE.ExecutionContext'; Plan = $null; Providers = @{ Identity = $script:EntProvider }; EventSink = New-IdleTestEventSink }
+            $step = [pscustomobject]@{
+                Name = 'Remove'
+                Type = 'IdLE.Step.EnsureEntitlement'
+                With = @{ IdentityKey = $userId; Entitlement = @{ Kind = $Kind; Id = 'EU Sales' }; State = 'Absent' }
+            }
+
+            (Invoke-IdleTestStepHandler -Context $context -Step $step).Changed | Should -BeTrue
+
+            $script:EntProvider.ListEntitlements($userId) | Should -BeNullOrEmpty
         }
 
         It 'BulkGrantEntitlements adds an AdministrativeUnit membership and returns Changed=$true' {
