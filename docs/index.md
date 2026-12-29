@@ -21,5 +21,5 @@ Contribute:
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md): branches, pull requests and checks
 - [STYLEGUIDE.md](../STYLEGUIDE.md): code style
-- [Checks of a pull request](develop/ci.md), [testing](develop/testing.md) and [documentation](develop/documentation.md)
+- [CI workflows](develop/ci.md), [testing](develop/testing.md) and [documentation](develop/documentation.md)
 - [Releases](develop/releases.md), [versions and compatibility](develop/compatibility.md)
