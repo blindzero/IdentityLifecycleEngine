@@ -1,143 +1,47 @@
 # IdLE Style Guide
 
-This document defines **coding, documentation, and testing standards**
-for **IdentityLifecycleEngine (IdLE)**.
-It follows widely accepted **GitHub and PowerShell community conventions**.
+Rules for code in this repository. Rules for tests are in [Testing](docs/develop/testing.md), rules for documentation
+pages in [Documentation](docs/develop/documentation.md).
 
----
+## Principles
 
-## General Principles
+- Clarity over cleverness
+- Fail early, with an error that says what to do
+- Deterministic behavior, no hidden side effects, no global state
 
-- Prefer clarity over cleverness
-- Fail early and explicitly
-- Keep behavior deterministic
-- Avoid hidden side effects
+## PowerShell
 
----
+- PowerShell 7 only
+- 4 spaces, UTF-8, LF, one statement per line
+- Functions: approved verb, singular noun, no abbreviations
+- Comments explain why, not what
+- PSScriptAnalyzer reports nothing new. The rules are in `PSScriptAnalyzerSettings.psd1`.
 
-## PowerShell Standards
+### Public functions
 
-### PowerShell Version
+An exported function is a stable contract, see [compatibility rule](docs/develop/releases.md#compatibility-rule). Do not
+export private functions.
 
-- PowerShell Core **7+ only**
+The comment-based help contains `.SYNOPSIS`, `.DESCRIPTION`, `.PARAMETER`, `.EXAMPLE` and `.OUTPUTS`. The website shows
+it, so run the [generator](docs/develop/documentation.md#generated-references) after a change.
 
----
+### Frequent warnings of PSScriptAnalyzer
 
-### Naming Conventions
+| Rule | Fix |
+| --- | --- |
+| `PSUseDeclaredVarsMoreThanAssignments` | Discard an output that you do not need with `$null = Verb-Noun` |
+| `PSReviewUnusedParameter` | If a contract requires the parameter, write `$null = $ParameterName` at the start of the function. The attribute `SuppressMessageAttribute` does not always work in a `ScriptMethod`. |
+| `PSAvoidUsingEmptyCatchBlock` | Write a message with `Write-Verbose` in the `catch` block |
 
-- Verb-Noun cmdlet naming
-- Singular nouns
-- Avoid abbreviations
-- Only approved Verbs
+If a fix would change the behavior, discuss it in the pull request before you suppress the warning.
 
----
+## Architecture
 
-### Formatting
+- **Engine:** no user interface, no prompts, no web server
+- **Configuration:** `.psd1` files with data only, no ScriptBlocks and no expressions
+- **Steps:** idempotent, no authentication, write only the declared `State.*`. The engine validates `With` before it calls
+  the step, so a step does not repeat this check.
+- **Providers:** use the auth session from the `AuthSession` parameter, no sign-in of their own, can be mocked
 
-- 4 spaces indentation
-- UTF-8, LF
-- One statement per line
-
----
-
-## Public APIs
-
-### Comment-Based Help (Required)
-
-All exported functions must include comment-based help with:
-
-- `.SYNOPSIS`
-- `.DESCRIPTION`
-- `.PARAMETER`
-- `.EXAMPLE`
-- `.OUTPUTS`
-
-Public APIs are part of the contract and must remain stable.
-
----
-
-## Inline Comments
-
-- Explain **why**, not **what**
-- Avoid restating obvious code
-
----
-
-## Configuration Rules
-
-- PSD1 only
-- No script blocks
-- No PowerShell expressions
-- Configuration must be data-only
-
----
-
-## Steps
-
-Steps must:
-
-- be idempotent
-- produce data-only actions
-- not perform authentication
-- write only declared `State.*` outputs
-
-The engine validates `With` before it calls the step, so a step does not repeat these checks.
-See [docs/extend/steps.md](docs/extend/steps.md#security-data-only-constraint).
-
----
-
-## Providers
-
-Providers:
-
-- use the auth session that the engine passes to the `AuthSession` parameter
-- must not implement authentication flows
-- must be mockable
-- must not assume global state
-
----
-
-## Testing
-
-- Pester only
-- No live system calls in unit tests
-- Providers require contract tests
-
-## Quality Gates
-
-IdLE uses static analysis and automated tests to keep the codebase consistent and maintainable.
-
-- **PSScriptAnalyzer** is the required linter for PowerShell code.
-  - Repository policy is defined in `PSScriptAnalyzerSettings.psd1` (repo root).
-  - Run locally via `pwsh -NoProfile -File ./tools/Invoke-IdleScriptAnalyzer.ps1`.
-  - CI publishes analyzer outputs under `artifacts/`.
-  - On default-branch runs, CI also uploads SARIF to GitHub Code Scanning.
-
-- **Pester** is the required test framework.
-  - Run locally via `pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1`.
-  - CI publishes test results and coverage under `artifacts/`.
-
----
-
-## Documentation Responsibilities
-
-Rules for documentation pages are in [docs/develop/documentation.md](docs/develop/documentation.md).
-This style guide focuses on **in-code documentation rules** (comment-based help, inline comments).
-
----
-
-## Do's and Don'ts
-
-### Do
-
-- validate early
-- write tests
-- document decisions
-- keep surface small, no private function exports
-
-### Don't
-
-- add UI to the engine
-- add auth to steps
-- hide logic in config
-- introduce global state
+Details: [steps](docs/extend/steps.md), [providers](docs/extend/providers.md), [events](docs/extend/events.md),
+[security](docs/about/security.md)
