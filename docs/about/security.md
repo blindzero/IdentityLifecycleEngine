@@ -40,7 +40,8 @@ Handlers are names of functions. IdLE rejects a ScriptBlock as a handler or as a
 
 ## Authentication
 
-Credentials are never part of a workflow or a request. The host supplies a broker, and the workflow contains only the name
+Credentials do not belong in a workflow or a request. IdLE does not check a request for them, but a template cannot insert
+a `PSCredential` or a `SecureString`. Instead, the host supplies a broker, and the workflow contains only the name
 of an auth session. The engine passes the session to the provider. Steps do not see it.
 
 Values that a step gives to later steps must match its schema. IdLE rejects ScriptBlocks, `PSCredential` and
@@ -59,7 +60,7 @@ IdLE replaces secrets with `[REDACTED]` in the outputs that usually go to a log 
 | `Data` and `State` of the steps in the result | No |
 | Text, for example the message of an event or an error | No |
 
-ScriptBlocks in these outputs are also replaced. IdLE finds secrets by the type (`PSCredential`, `SecureString`) and by the name of the key, without case:
+In the redacted outputs, IdLE also replaces ScriptBlocks. It finds secrets by the type (`PSCredential`, `SecureString`) and by the name of the key, without case:
 
 `password`, `passphrase`, `secret`, `token`, `apiKey`, `clientSecret`, `accessToken`, `refreshToken`, `credential`,
 `privateKey`, `AccountPassword`, `AccountPasswordAsPlainText`, `GeneratedAccountPasswordPlainText`,
