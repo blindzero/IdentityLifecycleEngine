@@ -1,0 +1,62 @@
+---
+title: Checks of a pull request
+doc_type: reference
+---
+
+## Summary
+
+Two checks are required for a merge: **CI Gate** and **Claude review**. The branch must also be up to date with `main`, and
+all review threads must be resolved.
+
+## CI Gate
+
+The workflow `.github/workflows/ci.yml` starts for every pull request. Its first job maps the changed files to areas. Only
+the jobs of these areas run.
+
+| Area | Files | Jobs |
+| --- | --- | --- |
+| `code` | All files except `docs/**`, `website/**` and `*.md`, and documentation files that a test reads | Pester, PSScriptAnalyzer |
+| `reference` | `src/**`, `tools/**`, `docs/reference/**` | Checks of the generated references |
+| `site` | `docs/**`, `website/**`, `examples/workflows/templates/**`, `tools/**` | Docs audit with a test of the examples, Vale (warnings only), website build |
+
+- Unknown files count as `code`. Changes to `.github/workflows/**` and pushes to `main` run everything.
+- **CI Gate** is the last job. It fails if a job failed, or if a job was skipped although its area is affected.
+- The mapping is in `tools/Get-IdleCiScope.ps1`. If a test starts to read a documentation file, add the file to the list in
+  this script. Exception: `tests/Examples/DocumentationPages.Tests.ps1` runs in the docs audit job.
+- A new job must be in the `needs` list and in the checks of the job **CI Gate**.
+
+The results of the tests, the coverage and PSScriptAnalyzer are in the pull request. The files are in the artifacts of the
+run:
+
+| File in `artifacts/` | Content |
+| --- | --- |
+| `test-results.xml` | Test results (JUnit) |
+| `coverage.xml` | Code coverage (JaCoCo) |
+| `pssa-results.json`, `pssa-results.sarif` | Findings of PSScriptAnalyzer |
+
+## Claude review
+
+The workflow `.github/workflows/claude-review.yml` reviews every pull request that is not a draft and whose branch is in
+this repository.
+
+- Findings are `CRITICAL`, `MAJOR`, `MINOR` or `NIT`. Only `CRITICAL` fails the check.
+- If the review itself fails, for example because of a timeout, the check passes with a warning in the summary of the job.
+- Drafts, pull requests of Dependabot and from forks are skipped. A maintainer reviews forks.
+- The criteria are in `.claude/skills/idle-pr-review/SKILL.md`. The review uses the version of the base branch, so a change
+  of the criteria works only after the merge.
+
+To get the same review for your local changes, use the skill in [Claude Code](https://code.claude.com/):
+
+```text
+/idle-pr-review
+```
+
+## Mentions of Claude
+
+If you write `@claude` in an issue or a pull request, the workflow `.github/workflows/claude.yml` answers. In a pull
+request it can also commit changes to the branch. This works only for people with write access.
+
+## Example
+
+A pull request changes only `docs/use/providers.md`. The area is `site`, so the docs audit, Vale and the website build run.
+Pester and PSScriptAnalyzer are skipped, and **CI Gate** passes.
