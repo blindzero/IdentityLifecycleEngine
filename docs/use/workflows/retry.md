@@ -31,8 +31,8 @@ A profile is a hashtable with these keys. Without a profile, IdLE uses the defau
 | `MaxAttempts` | Int | 3 | 0 to 10 | Number of attempts, including the first. 0 and 1 mean: no retry. |
 | `InitialDelayMilliseconds` | Int | 250 | 0 to 60000 | Delay before the second attempt |
 | `BackoffFactor` | Number | 2.0 | 1.0 or more | Multiplies the delay after each attempt |
-| `MaxDelayMilliseconds` | Int | 5000 | 0 to 300000 | Longest delay. Not less than `InitialDelayMilliseconds`. |
-| `JitterRatio` | Number | 0.2 | 0.0 to 1.0 | Changes each delay by up to this ratio, so that parallel runs do not repeat at the same time |
+| `MaxDelayMilliseconds` | Int | 5000 | 0 to 300000 | Longest delay before the jitter is applied. Not less than `InitialDelayMilliseconds`. |
+| `JitterRatio` | Number | 0.2 | 0.0 to 1.0 | Makes each delay longer or shorter by up to this ratio, so that parallel runs do not repeat at the same time |
 
 A profile with `InitialDelayMilliseconds` of more than 5000 also needs `MaxDelayMilliseconds`.
 
