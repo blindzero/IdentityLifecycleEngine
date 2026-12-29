@@ -38,10 +38,12 @@ MUST and SHOULD have the meaning of [RFC 2119](https://www.rfc-editor.org/rfc/rf
 | `input.intent` | `Intent` of the request |
 | `input.context` | `Context` of the request with the results of the context resolvers |
 
-The three fields of `input` always exist. They can be empty objects. A host MAY add more fields to `input`.
+For a request from `New-IdleRequest`, the three fields of `input` always exist, and they can be empty objects. For a
+request object that the host created in another way, `input` or its fields can be `null`. A host MAY add more fields.
 
-- **Secrets:** IdLE replaces them with `[REDACTED]` at every level, see
-  [Security](../../about/security.md#secrets-in-outputs). It also replaces ScriptBlocks.
+- **Secrets:** at every level, IdLE replaces the values of known key names, `PSCredential`, `SecureString` and ScriptBlocks
+  with `[REDACTED]`. It does not find a secret in another key or in a text. The list of names is in
+  [Security](../../about/security.md#secrets-in-outputs).
 - **Size:** if one of the three fields has more than 64 KB, it is replaced with `[TRUNCATED - N bytes]`. N is the size
   before.
 - Objects that JSON cannot contain are converted to text.
