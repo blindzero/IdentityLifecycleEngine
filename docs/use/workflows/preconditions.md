@@ -35,7 +35,8 @@ Keys of `PreconditionEvent`:
 | `Fail` | `Failed` | `Failed` | Do not run | Run |
 | `Continue` | `PreconditionSkipped` | Not changed | Run | Not changed |
 
-For a step in `OnFailureSteps`, the other steps in `OnFailureSteps` always run.
+In `OnFailureSteps`, `Blocked` and `Fail` do not stop the other steps of this list. Each of them still has its own
+`Condition` and `Precondition`.
 
 IdLE writes these events in this order:
 
