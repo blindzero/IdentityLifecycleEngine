@@ -156,7 +156,7 @@ $result.Events | Select-Object StepName, Message, Type, TimestampUtc
 ## What to do next
 
 - Full **walkthrough** with [1. Workflow definition](./walkthrough/01-workflow-definition.md)
-- **Details of workflow** structure, templates, and conditions: [Workflows & Steps](workflows.md)
+- **Details of workflow** structure, templates, and conditions: [Workflows](workflows.md)
 
 ### Explore repository examples (optional)
 
