@@ -66,6 +66,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # Markdown files that Pester reads. A change can break a test, so they count as code.
+# Exception: tests/Examples/DocumentationPages.Tests.ps1 reads all pages and runs in the docs audit job.
 $testedMarkdown = @(
     'docs/extend/events.md'
     'docs/reference/capabilities.md'

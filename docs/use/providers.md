@@ -52,8 +52,9 @@ In your workflow, a step references that alias:
   Name = 'Ensure demo attributes'
   Type = 'IdLE.Step.EnsureAttributes'
   With = @{
-    Provider = 'Identity'
-    # ...
+    Provider    = 'Identity'
+    IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
+    Attributes  = @{ Department = '{{Request.Intent.Department}}' }
   }
 }
 ```
@@ -73,18 +74,20 @@ $plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $p
 $result = Invoke-IdlePlan -Plan $plan
 ```
 
-### 2) Supply providers at execution time (overrides)
+### 2) Override providers for the execution
 
 This is useful when:
 
-- you need environment-specific provider instances (dev/test/prod)
-- you want to override a provider mapping for one run
+- you want to run the plan with other provider instances than the ones used during planning
 
 ```powershell
-$plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request
+$plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $providers
 
-$result = Invoke-IdlePlan -Plan $plan -Providers $providers
+$result = Invoke-IdlePlan -Plan $plan -Providers $otherProviders
 ```
+
+`-Providers` of `Invoke-IdlePlan` replaces the complete map of the plan, including `AuthSessionBroker`. It does not
+replace `-Providers` of `New-IdlePlan`: planning fails if a step needs a capability that no provider offers.
 
 An exported plan (JSON) cannot be executed. See [Plan Export](./plan-export.md).
 

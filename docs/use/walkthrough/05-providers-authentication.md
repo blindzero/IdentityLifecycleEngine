@@ -75,13 +75,13 @@ $plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $p
 $result = Invoke-IdlePlan -Plan $plan
 ```
 
-### Alternative: supply providers at invoke time
+### Alternative: override providers for the execution
 
-This is useful for environment-specific overrides. The plan object must come from the same session.
+`-Providers` of `Invoke-IdlePlan` replaces the complete map of the plan. The plan object must come from the same session.
 
 ```powershell
-$plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request
-$result = Invoke-IdlePlan -Plan $plan -Providers $providers
+$plan = New-IdlePlan -WorkflowPath ./joiner.psd1 -Request $request -Providers $providers
+$result = Invoke-IdlePlan -Plan $plan -Providers $otherProviders
 ```
 
 ---

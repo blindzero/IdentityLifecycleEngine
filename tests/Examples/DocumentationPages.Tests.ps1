@@ -1,0 +1,102 @@
+Set-StrictMode -Version Latest
+
+BeforeDiscovery {
+    $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
+
+    # Not tested: generated pages, and the provider template with its placeholders.
+    $pages = @(Get-ChildItem -Path (Join-Path -Path $repoRoot -ChildPath 'docs') -Filter '*.md' -File -Recurse |
+            ForEach-Object { [System.IO.Path]::GetRelativePath($repoRoot, $_.FullName).Replace('\', '/') } |
+            Where-Object { $_ -notmatch '^docs/reference/(cmdlets|steps)(/|\.md$)' -and $_ -notlike '*/_*' })
+    $pages += 'examples/README.md'
+
+    $examples = foreach ($page in $pages) {
+        $text = (Get-Content -Path (Join-Path -Path $repoRoot -ChildPath $page) -Raw) -replace "`r`n", "`n"
+        foreach ($match in [regex]::Matches($text, '(?ms)^ *```powershell[^\n]*\n(.*?)^ *```')) {
+            $code = $match.Groups[1].Value
+            # A list of steps or of workflows starts with @{ and has a Type or a LifecycleEvent.
+            $kind = if ($code -notmatch '^\s*(#[^\n]*\n\s*)*@\{') { 'Other' }
+            elseif ($code -match '(?m)^\s*LifecycleEvent\s*=') { 'Workflow' }
+            elseif ($code -match "(?m)^\s*Type\s*=\s*'IdLE\.Step\.") { 'Step' }
+            else { 'Other' }
+
+            @{
+                Page = $page
+                Line = ($text.Substring(0, $match.Index) -split "`n").Count
+                Code = $code
+                Kind = $kind
+            }
+        }
+    }
+    $planned = @($examples | Where-Object { $_.Kind -ne 'Other' })
+}
+
+BeforeAll {
+    . (Join-Path (Split-Path -Path $PSScriptRoot -Parent) '_testHelpers.ps1')
+    Import-IdleTestModule
+
+    $namespaces = Import-PowerShellDataFile -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath 'src/IdLE.Core/Data/ReservedNamespaces.psd1')
+
+    # Supports everything that planning needs, so that every step type can be planned.
+    $provider = [pscustomobject]@{ Capabilities = $namespaces.Capability.Defined }
+    $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value { $this.Capabilities }
+    $provider | Add-Member -MemberType ScriptMethod -Name GetIdentity -Value {
+        param($IdentityKey, $AuthSession)
+        [pscustomobject]@{ IdentityKey = $IdentityKey; Enabled = $true; Attributes = @{ DisplayName = 'Max Power' } }
+    }
+    $provider | Add-Member -MemberType ScriptMethod -Name ListEntitlements -Value {
+        param($IdentityKey, $AuthSession)
+        @([pscustomobject]@{ Kind = 'Group'; Id = 'Sales' })
+    }
+    $broker = [pscustomobject]@{}
+    $broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+
+    $script:Providers = @{ AuthSessionBroker = $broker }
+    foreach ($alias in 'Identity', 'AD', 'Entra', 'ExchangeOnline', 'DirectorySync') {
+        $script:Providers[$alias] = $provider
+    }
+
+    # Request with a value for every key that the example uses, so only wrong paths fail.
+    function New-ExampleRequest {
+        param([string] $Code, [string] $LifecycleEvent)
+
+        $data = @{ IdentityKeys = @{}; Intent = @{} }
+        foreach ($match in [regex]::Matches($Code, 'Request\.(IdentityKeys|Intent)\.(\w+(?:\.\w+)*)')) {
+            $node = $data[$match.Groups[1].Value]
+            $keys = $match.Groups[2].Value -split '\.'
+            foreach ($key in ($keys | Select-Object -SkipLast 1)) {
+                if (-not $node.ContainsKey($key)) { $node[$key] = @{} }
+                $node = $node[$key]
+            }
+            $node[$keys[-1]] = 'value'
+        }
+
+        New-IdleRequest -LifecycleEvent $LifecycleEvent -IdentityKeys $data.IdentityKeys -Intent $data.Intent
+    }
+}
+
+Describe 'Examples in the documentation' {
+    It 'finds examples to plan' -ForEach @(@{ Count = $planned.Count }) {
+        $Count | Should -BeGreaterThan 10
+    }
+
+    It '<Page>:<Line> has valid syntax' -ForEach $examples {
+        # Some examples show only keys or metadata entries. They are valid inside of a hashtable.
+        foreach ($text in $Code, "@{`n$Code`n}") {
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref] $null, [ref] $errors)
+            if ($errors.Count -eq 0) { break }
+        }
+
+        $errors | Should -BeNullOrEmpty
+    }
+
+    It '<Page>:<Line> can be planned' -ForEach $planned {
+        $content = if ($Kind -eq 'Workflow') { $Code } else { "@{ Name = 'Example'; LifecycleEvent = 'Joiner'; Steps = @(`n$Code`n) }" }
+        $path = New-IdleTestWorkflowFile -FileName 'example.psd1' -Content $content
+        $lifecycleEvent = (Import-PowerShellDataFile -Path $path).LifecycleEvent
+
+        $plan = New-IdlePlan -WorkflowPath $path -Request (New-ExampleRequest -Code $Code -LifecycleEvent $lifecycleEvent) -Providers $script:Providers
+
+        $plan.Steps | Should -Not -BeNullOrEmpty
+    }
+}
