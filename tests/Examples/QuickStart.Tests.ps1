@@ -9,9 +9,7 @@ Describe 'docs/use/quickstart.md' {
         $repoRoot = Get-RepoRootPath
         $guide = (Get-Content -Path (Join-Path -Path $repoRoot -ChildPath 'docs/use/quickstart.md') -Raw) -replace "`r`n", "`n"
 
-        # The section "What to do next" clones the repository and is not part of the guided steps.
-        $steps = ($guide -split '(?m)^## What to do next$')[0]
-        $blocks = @([regex]::Matches($steps, '(?ms)^```powershell\n(.*?)^```') | ForEach-Object { $_.Groups[1].Value })
+        $blocks = @([regex]::Matches($guide, '(?ms)^```powershell\n(.*?)^```') | ForEach-Object { $_.Groups[1].Value })
         $blocks.Count | Should -BeGreaterOrEqual 6
 
         $script = "`$ErrorActionPreference = 'Stop'`n" + ($blocks -join "`n") + "`n'workflow=' + `$workflowPath`n'result=' + `$result.Status"

@@ -1,146 +1,68 @@
 ---
 title: Capabilities
-description: Reference for IdLE capability identifiers and naming rules.
+sidebar_label: Capabilities
+doc_type: reference
 ---
 
-This document defines the **IdLE capability catalog** and the rules for capability IDs.
-Capabilities are the contract between **Steps**, **Providers**, and the **Planning Engine**.
+## Summary
 
-For the conceptual model (why capabilities exist, how discovery/merging works, and how validation behaves), see
-- [About -> Concepts](../about/concepts.md)
-- [Extend -> Extensibility](../extend/extensibility.md)
+A capability is the name of something that a provider can do. A step type requires capabilities, and a provider returns its
+own from `GetCapabilities()`. IdLE compares them during planning. If one is missing, planning fails.
 
----
+The page of each step type in the [step reference](./steps.md) lists the capabilities that it requires.
+
+## Capabilities of IdLE
+
+| Capability | The provider can |
+| --- | --- |
+| `IdLE.Identity.Read` | Read one account |
+| `IdLE.Identity.List` | Search accounts |
+| `IdLE.Identity.Create` | Create an account |
+| `IdLE.Identity.Enable` | Enable an account |
+| `IdLE.Identity.Disable` | Disable an account |
+| `IdLE.Identity.Move` | Move an account to another container, for example an OU |
+| `IdLE.Identity.Delete` | Delete an account |
+| `IdLE.Identity.Attribute.Ensure` | Set and clear attributes |
+| `IdLE.Identity.RevokeSessions` | Revoke the sign-in sessions of an account |
+| `IdLE.Entitlement.List` | Read the entitlements of an account, for example groups |
+| `IdLE.Entitlement.Grant` | Add an entitlement |
+| `IdLE.Entitlement.Revoke` | Remove an entitlement |
+| `IdLE.Entitlement.Prune` | Remove all entitlements of a kind except a list. The provider must also have `List` and `Revoke`. |
+| `IdLE.Mailbox.Info.Read` | Read the settings of a mailbox, not its messages |
+| `IdLE.Mailbox.Type.Ensure` | Convert a mailbox, for example to a shared mailbox |
+| `IdLE.Mailbox.OutOfOffice.Ensure` | Set the automatic reply |
+| `IdLE.Mailbox.Permissions.Ensure` | Set the permissions of delegates |
+| `IdLE.DirectorySync.Status` | Read the state of a synchronization |
+| `IdLE.DirectorySync.Trigger` | Start a synchronization |
+
+- Changes are idempotent: if the account or the mailbox already has the state, the provider changes nothing. Exceptions:
+  `IdLE.DirectorySync.Trigger` and `IdLE.Identity.RevokeSessions` run every time.
+- [Context resolvers](../use/workflows/context-resolver.md) can use only `IdLE.Identity.Read` and `IdLE.Entitlement.List`.
+- The list in the code is `src/IdLE.Core/Data/ReservedNamespaces.psd1`. A test compares it with this table.
 
 ## Naming rules
 
-A capability is a **stable string identifier** describing a feature a provider can perform.
+| Name | Used for | Example |
+| --- | --- | --- |
+| `IdLE.<Domain>.<Verb>` | Only the capabilities in the table above. All providers and step types can use them. | `IdLE.Identity.Read` |
+| `<Owner>.IdLE.<Domain>.<Verb>` | Your own capabilities | `Contoso.IdLE.Hr.Manager.Read` |
 
-Namespaces (enforced during planning):
+- Each part starts with an upper-case letter and contains only letters and digits. The last part is a verb if possible.
+- A name contains no provider.
+- A name is a stable contract: a change of it is a breaking change.
 
-- `IdLE.*` capabilities are defined by the IdLE project. Only the capabilities listed in the [catalog](#catalog)
-  are valid; any other `IdLE.*` capability is rejected with `UnknownCapability`. Providers (also third-party
-  providers) may advertise them, and steps may require them.
-- Extensions define their own capabilities as `<Owner>.IdLE.<Domain>.<Verb>`, e.g. `Contoso.IdLE.Hr.Manager.Read`.
-  Anything else (e.g. `Contoso.Hr.Read`) is rejected with `InvalidExtensionNamespace`.
-- The rules apply to capabilities advertised by providers (`GetCapabilities()`) and to capabilities required
-  by step metadata (`RequiredCapabilities`).
+## Errors
 
-Format rules:
+| Message | Cause |
+| --- | --- |
+| `required provider capabilities are missing` | No provider in the provider map has the capability |
+| `UnknownCapability` | The name starts with `IdLE.`, but it is not in the table |
+| `InvalidExtensionNamespace` | The name is not `<Owner>.IdLE.<Domain>.<Verb>`, for example `Contoso.Hr.Read` |
 
-- Use **PascalCase** for each segment (e.g., `Identity`, `OutOfOffice`).
-- Use **verbs** for the last segment whenever possible (`Read`, `List`, `Create`, `Disable`, `Ensure`).
-- No provider names inside a capability ID. Capabilities describe *what* is possible, not *where* it is implemented.
-- Dot-separated segments (for example: `IdLE.Identity.Read`)
-- No whitespace
-- Starts with a letter
-- Keep identifiers stable (treat changes as breaking changes)
+## Example
 
-Examples:
+Show the capabilities of a provider:
 
-- `IdLE.Identity.Read`
-- `IdLE.Identity.Disable`
-- `IdLE.Entitlement.List`
-
----
-
-## Catalog
-
-The catalog below is the complete list of IdLE-defined capabilities. It matches the list in
-`src/IdLE.Core/Data/ReservedNamespaces.psd1` (enforced by tests).
-
-### Identity
-
-#### `IdLE.Identity.Read`
-Read a single identity record by a stable identifier (e.g., object id, SID, GUID). Used to confirm existence and fetch current state before planning or executing changes.
-
-#### `IdLE.Identity.List`
-List/search identities based on a query/filter (e.g., by UPN, employeeId, mail, or custom criteria). Used for lookup/discovery scenarios.
-
-#### `IdLE.Identity.Create`
-Create a new identity/account object in the target system.
-
-#### `IdLE.Identity.Enable`
-Enable/reactivate an identity/account that exists but is disabled (e.g., unlock, enable user, re-enable sign-in).
-
-#### `IdLE.Identity.Disable`
-Disable/suspend an identity/account (soft-deprovision). Should be idempotent (disabling an already disabled identity is a no-op).
-
-#### `IdLE.Identity.Move`
-Move/relocate an identity within the same system boundary (e.g., change OU, move to another container, transfer to another org unit).
-
-#### `IdLE.Identity.Delete`
-Delete an identity/account (hard deprovision). Typically irreversible; steps should be careful and may require explicit confirmation patterns.
-
-#### `IdLE.Identity.Attribute.Ensure`
-Ensure one or more attributes on an identity match desired state (set/clear/replace). Provider decides how to map logical attribute names to system fields.
-
-#### `IdLE.Identity.RevokeSessions`
-Revoke active sign-in sessions and refresh tokens of an identity (e.g., force sign-out during offboarding).
-
-### Entitlements
-
-#### `IdLE.Entitlement.List`
-List the entitlements of an identity (groups, licenses, roles).
-
-#### `IdLE.Entitlement.Grant`
-Grant/assign an entitlement to an identity (e.g., add group membership, assign license/role). Must be idempotent.
-
-#### `IdLE.Entitlement.Revoke`
-Revoke/remove an entitlement from an identity. Must be idempotent.
-
-#### `IdLE.Entitlement.Prune`
-Explicit opt-in for bulk entitlement convergence ("remove all except"). Providers that advertise this capability support the `IdLE.Step.PruneEntitlements` step, which removes all entitlements of a given kind except an explicit keep-set and/or pattern-matched entitlements. This is a separate capability from `Revoke` because the operation is bulk and destructive by design. Providers must also implement `ListEntitlements` and `RevokeEntitlement` (and optionally `GrantEntitlement`) to support this step.
-
-### Mailbox
-
-#### `IdLE.Mailbox.Info.Read`
-Read mailbox metadata (existence, type, primary addresses, key properties) without reading message contents.
-
-#### `IdLE.Mailbox.Type.Ensure`
-Ensure mailbox type/config matches desired state (e.g., shared vs user mailbox, litigation hold mode where applicable).
-
-#### `IdLE.Mailbox.OutOfOffice.Ensure`
-Ensure out-of-office / automatic replies configuration matches desired state.
-
-#### `IdLE.Mailbox.Permissions.Ensure`
-Ensure mailbox delegate permissions (e.g., FullAccess, SendAs, SendOnBehalf) match desired state.
-
-### Directory synchronization
-
-#### `IdLE.DirectorySync.Status`
-Read directory synchronization status/health (e.g., scheduler state, last run, errors) for a directory sync provider.
-
-#### `IdLE.DirectorySync.Trigger`
-Trigger a directory synchronization run (e.g., delta sync). Provider may expose safeguards/retry behavior.
-
----
-
-## Relationship to steps
-
-Steps require capabilities, but **capabilities are not step names**.
-
-Examples of step type identifiers (not capabilities):
-
-- `IdLE.Step.EnsureAttributes`
-- `IdLE.Step.DisableIdentity`
-
-Each page of the [step reference](steps.md) lists the capabilities that the step type requires.
-
----
-
-## Provider declarations
-
-Providers should declare the capabilities they implement. During planning, IdLE validates that all planned steps can be satisfied by the selected provider set (including any host-supplied capabilities).
-
-Recommended provider documentation pattern:
-
-- List supported capabilities in the provider documentation.
-- If a capability is only partially supported (e.g., limited attribute set), document constraints explicitly.
-
-
----
-
-## Capabilities for context resolvers
-
-[Context resolvers](../use/workflows/context-resolver.md) can use only `IdLE.Identity.Read` and `IdLE.Entitlement.List`.
+```powershell
+(New-IdleMockIdentityProvider).GetCapabilities()
+```

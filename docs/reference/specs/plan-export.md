@@ -1,53 +1,117 @@
-# IdLE Plan Export Specification
-
-Schema-Version: 2.0  
-
-## Overview
-
-This document specifies the canonical, machine-readable representation of an IdLE plan export.
-It defines structure, required fields, and normative rules for producers and consumers.
-
-The exported plan is a **read-only artifact** with a stable format, not an internal object dump.
-It documents a plan for review, audit and comparison. IdLE cannot import or execute it.
-
-## Scope
-
-This specification focuses on format and semantics.
-Operational guidance is documented separately in the User Guide.
-
-## Format
-
-The export is a JSON document encoded in UTF-8.
-
+---
+title: Plan export specification
+sidebar_label: Plan export
+doc_type: reference
 ---
 
-## Design Goals
+## Summary
 
-- Deterministic and reproducible
-- Host-agnostic
-- Human-readable (pretty-printed JSON)
-- Versioned and forward-compatible
-- Suitable for:
-  - reviews and approvals
-  - auditing
-  - CI pipelines
-  - comparison of plans
+`Export-IdlePlan` writes a plan as JSON. This page is the contract for programs that read the file. The current schema
+version is **2.0**. IdLE cannot import or execute an export.
 
----
+MUST and SHOULD have the meaning of [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
-## Non-Goals
+## File
 
-The plan export MUST NOT contain:
+| Field | Content |
+| --- | --- |
+| `schemaVersion` | Version of this contract. It is independent of the version of IdLE. |
+| `engine.name` | Always `IdLE`. The version of the engine is not in the file. |
+| `request` | [Request](#request) |
+| `plan` | [Plan](#plan) |
+| `metadata` | [Metadata](#metadata) |
 
-- credentials or secrets
-- provider sessions or runtime handles
-- script blocks or executable code
-- host-specific metadata
-- transient runtime state
+- UTF-8 without BOM, LF line endings, formatted for people
+- The fields have the order of this page. The keys of data objects (`identityKeys`, `intent`, `context`, `inputs`,
+  conditions, `event.Data`) are sorted by their ordinal value.
+- Equal plans give identical files, independent of the process, the culture and the operating system. The file contains no
+  time.
 
----
+## Request
 
-## Top-Level Structure
+| Field | Content |
+| --- | --- |
+| `type` | Lifecycle event, for example `Joiner` |
+| `correlationId` | Correlation ID of the request, the plan and the events |
+| `actor` | Who or what started the request, or `null` |
+| `input.identityKeys` | `IdentityKeys` of the request |
+| `input.intent` | `Intent` of the request |
+| `input.context` | `Context` of the request with the results of the context resolvers |
+
+For a request from `New-IdleRequest`, the three fields of `input` always exist, and they can be empty objects. For a
+request object that the host created in another way, `input` or its fields can be `null`. A host MAY add more fields.
+
+- **Secrets:** at every level, IdLE replaces the values of known key names, `PSCredential`, `SecureString` and ScriptBlocks
+  with `[REDACTED]`. It does not find a secret in another key or in a text. The list of names is in
+  [Security](../../about/security.md#secrets-in-outputs).
+- **Size:** if one of the three fields has more than 64 KB, it is replaced with `[TRUNCATED - N bytes]`. N is the size
+  before.
+- Objects that JSON cannot contain are converted to text.
+
+## Plan
+
+| Field | Content |
+| --- | --- |
+| `id` | Identifier of the plan. It is the correlation ID. |
+| `workflowName` | `Name` of the workflow |
+| `steps` | List of [steps](#step) in the order of the execution |
+| `onFailureSteps` | List of steps that run after a failure |
+| `providers` | List of the providers that were used for planning, sorted by alias |
+| `warnings` | Warnings of the planning: `code`, `type`, `step`, `source`, `paths`, `message` |
+
+Entries of `providers`:
+
+| Field | Content |
+| --- | --- |
+| `alias` | Provider alias |
+| `module`, `version` | Module of the provider, or `null` if it is not known |
+
+The export does not contain the configuration of a provider, and not its tenant or domain.
+
+## Step
+
+| Field | Content |
+| --- | --- |
+| `id` | Position in the list: `step-01`, `onfailure-01` |
+| `name`, `stepType` | `Name` and `Type` of the step |
+| `status` | `Planned` or `NotApplicable` |
+| `provider` | Provider alias, or `null` |
+| `condition` | `type` is `always` (no condition, `expression` is `null`) or `when` (`expression` contains the [condition](../../use/workflows/conditions.md)) |
+| `precondition` | `null`, or an object with `expression`, `onFalse` (`Blocked`, `Fail` or `Continue`, default: `Blocked`) and `event` (`PreconditionEvent` or `null`) |
+| `retryProfile` | Name of the retry profile, or `null`. The profile itself is not in the export. |
+| `inputs` | `With` of the step with resolved templates and default values. Texts with `State.*` contain the template. |
+| `source` | `module` and `version` of the step type, or `null`. Only for information: a program MUST NOT use it to select the code of a step. |
+| `warnings` | Warnings of this step |
+
+For a step with the status `NotApplicable`, `inputs` is the text of the workflow, and `provider` is `null` if the workflow
+does not set it.
+
+## Metadata
+
+| Field | Content |
+| --- | --- |
+| `generatedBy` | `Export-IdlePlanObject` |
+| `environment` | `null`. A host MAY set it. |
+| `labels` | Empty list. A host MAY set it. |
+
+IdLE does not use the metadata.
+
+## Versions
+
+| Change of the version | Meaning |
+| --- | --- |
+| Major | A program for the old version can fail |
+| Minor | New fields |
+| Patch | Only this page is clearer |
+
+A program MUST read older versions, and MUST reject a major version that it does not know.
+
+| Version | Changes |
+| --- | --- |
+| 2.0 | New: `workflowName`, `onFailureSteps`, `status`, `precondition`, `retryProfile`. `condition.expression` is an object. `provider` contains the resolved alias. Removed: `mode` and `expectedState`, which were always `null`. Lists with no or one entry stay lists. Keys are sorted. |
+| 1.1 | New: `providers` and `source` (IdLE 0.9) |
+
+## Example
 
 ```json
 {
@@ -55,292 +119,63 @@ The plan export MUST NOT contain:
   "engine": {
     "name": "IdLE"
   },
-  "request": { },
-  "plan": { },
-  "metadata": { }
-}
-```
-
-### schemaVersion
-
-Version of this JSON schema (this contract).  
-Independent from the IdLE engine version.
-
-### engine
-
-Identifies the engine that produced the exported plan.
-The engine object is informational only and MUST NOT be used for contract compatibility decisions.
-
-- engine.name is required and identifies the producing engine (e.g. IdLE).
-- engine.version is intentionally omitted in this specification.
-
-The engine version is not part of the contract to ensure stable, deterministic exports across engine version bumps.
-Contract compatibility and evolution are tracked exclusively via schemaVersion.
-
-Hosts that require engine build or release information SHOULD attach it as external metadata outside of the exported plan artifact.
-
----
-
-## Request Object
-
-Represents the **business intent** that produced the plan.
-
-The request object captures *why* a plan was created, independent of *how* it will be executed.
-
-```json
-"request": {
-  "type": "Joiner",
-  "correlationId": "123e4567-e89b-12d3-a456-426614174000",
-  "actor": "HR-System",
-  "input": {
-    "identityKeys": {
-      "userId": "jdoe"
-    },
-    "intent": {
-      "department": "IT"
-    },
-    "context": {
-      "Identity": {
-        "ObjectId": "abc-123"
-      }
+  "request": {
+    "type": "Leaver",
+    "correlationId": "123e4567-e89b-12d3-a456-426614174000",
+    "actor": "HR system",
+    "input": {
+      "identityKeys": {
+        "SamAccountName": "mpower"
+      },
+      "intent": {
+        "UserPrincipalName": "max.power@contoso.com"
+      },
+      "context": {}
     }
+  },
+  "plan": {
+    "id": "123e4567-e89b-12d3-a456-426614174000",
+    "workflowName": "Leaver",
+    "steps": [
+      {
+        "id": "step-01",
+        "name": "Convert to shared mailbox",
+        "stepType": "IdLE.Step.Mailbox.EnsureType",
+        "status": "Planned",
+        "provider": "ExchangeOnline",
+        "condition": {
+          "type": "always",
+          "expression": null
+        },
+        "precondition": null,
+        "retryProfile": null,
+        "inputs": {
+          "AuthSessionName": "ExchangeOnline",
+          "IdentityKey": "max.power@contoso.com",
+          "MailboxType": "Shared",
+          "Provider": "ExchangeOnline"
+        },
+        "source": {
+          "module": "IdLE.Steps.Mailbox",
+          "version": "1.0.0"
+        },
+        "warnings": []
+      }
+    ],
+    "onFailureSteps": [],
+    "providers": [
+      {
+        "alias": "ExchangeOnline",
+        "module": "IdLE.Provider.ExchangeOnline",
+        "version": "1.0.0"
+      }
+    ],
+    "warnings": []
+  },
+  "metadata": {
+    "generatedBy": "Export-IdlePlanObject",
+    "environment": null,
+    "labels": []
   }
 }
 ```
-
-### Fields
-
-| Field | Description |
-| ------ | ------------- |
-| type | Logical lifecycle request type (e.g. Joiner, Mover, Leaver) |
-| correlationId | Stable identifier correlating request, plan, and execution |
-| actor | Originator of the request (system or human), if available |
-| input | Business intent payload (data-only) |
-
-### input sub-fields (IdLE-native requests)
-
-| Field | Description |
-| ------ | ------------- |
-| identityKeys | System-neutral identity lookup keys (e.g. EmployeeId, UPN) |
-| intent | Caller-provided action inputs (attributes, entitlements, operator flags) |
-| context | Read-only associated context provided by the host or resolvers (e.g. identity snapshots, device hints) |
-
-### Rules
-
-- The `request` object represents **business intent**, not execution details.
-- `input` is treated as **opaque by the engine**:
-  - the engine MUST NOT rely on input semantics
-  - no validation logic is implied by the export
-- `input` MUST contain **data-only content**:
-  - no script blocks
-  - no executable expressions
-  - no runtime handles
-- For **IdLE-native lifecycle requests**, `input` SHOULD contain:
-  - `identityKeys` – system-neutral identity lookup keys
-  - `intent` – caller-provided action inputs
-  - `context` – read-only associated context
-  - The standard `New-IdleRequest` / `New-IdleRequestObject` factory guarantees all three fields
-    are present (normalised to empty objects when not provided by the caller).
-- Hosts MAY include additional fields in `input`.
-- The request payload is exported for **audit, approval, and traceability purposes** and MUST remain stable once the plan is created.
-
-### Safety rules
-
-The export pipeline enforces the following safety rules before writing `input` to the artifact:
-
-**Secret prevention (redaction)**  
-Fields with names that match known secret keys (e.g. `password`, `token`, `secret`, `apiKey`,
-`clientSecret`, `accessToken`, `refreshToken`, `privateKey`, `credential`) are replaced with
-`[REDACTED]` before the artifact is written.  
-This applies at all nesting depths.  
-`PSCredential` and `SecureString` values are redacted regardless of key name.
-
-**Executable / unsafe type prevention**  
-`ScriptBlock` objects are replaced with `[REDACTED]` at the export boundary.  
-Non-serializable objects are converted to their string representation.
-
-**Size limits**  
-Each of `identityKeys`, `intent`, and `context` is individually bounded to **64 KB** of
-serialized UTF-8 JSON. Fields exceeding this limit are replaced with the deterministic marker
-`[TRUNCATED - N bytes]`, where N is the pre-truncation byte count.  
-This bound prevents unbounded snapshot artifacts while keeping the marker auditable.
-
-## Plan Object
-
-```json
-"plan": {
-  "id": "plan-001",
-  "workflowName": "Leaver - Standard",
-  "steps": [],
-  "onFailureSteps": [],
-  "providers": [
-    {
-      "alias": "Identity",
-      "module": "IdLE.Provider.AD",
-      "version": "1.0.0"
-    }
-  ],
-  "warnings": []
-}
-```
-
-### Fields
-
-| Field | Description |
-| ------ | ------------ |
-| id | Identifier of the plan (the correlation ID of the request) |
-| workflowName | `Name` of the workflow definition |
-| steps | Ordered list of step objects |
-| onFailureSteps | Ordered list of step objects that run only if the plan fails (`OnFailureSteps` of the workflow) |
-| providers | Provenance of each provider used for planning, ordered by alias. Only provider objects are listed; provider configuration is never exported. |
-| warnings | Planning warnings (`code`, `type`, `step`, `source`, `paths`, `message`) |
-
-### providers entries
-
-| Field | Description |
-| ------ | ------------ |
-| alias | Provider alias in the host's `Providers` map |
-| module | Module that defines the provider, or `null` if unknown (e.g. a provider created in a host script) |
-| version | Version of that module, or `null` |
-
----
-
-## Step Object
-
-Each step is an **atomic, independent unit**. `steps` and `onFailureSteps` use the same shape.
-
-```json
-{
-  "id": "step-01",
-  "name": "Ensure mailbox type",
-  "stepType": "IdLE.Step.Mailbox.EnsureType",
-  "status": "Planned",
-  "provider": "ExchangeOnline",
-  "condition": {
-    "type": "when",
-    "expression": {
-      "Equals": {
-        "Path": "Request.Intent.ConvertMailbox",
-        "Value": true
-      }
-    }
-  },
-  "precondition": {
-    "expression": {
-      "Exists": "State.GetMailbox.Mailbox"
-    },
-    "onFalse": "Continue",
-    "event": null
-  },
-  "retryProfile": null,
-  "inputs": {
-    "AuthSessionName": "ExchangeOnline",
-    "IdentityKey": "max.power@contoso.com",
-    "MailboxType": "Shared",
-    "Provider": "ExchangeOnline"
-  },
-  "source": {
-    "module": "IdLE.Steps.Mailbox",
-    "version": "1.0.0"
-  },
-  "warnings": []
-}
-```
-
-### Fields
-
-| Field | Description |
-| ------ | ------------ |
-| id | Position in the list: `step-01`, `onfailure-01` |
-| name | Step name from the workflow |
-| stepType | Logical step type identifier, not a module path |
-| status | Planning result: `Planned` or `NotApplicable` (the condition is not met, so the step will not run) |
-| provider | Resolved provider alias, or `null` if the step uses no provider |
-| condition | Rule that was evaluated at planning time, see [Conditions](#conditions) |
-| precondition | Rule that is evaluated right before the step runs, or `null` |
-| retryProfile | Name of the retry profile, or `null`. The profile itself is an execution option of the host. |
-| inputs | Effective `With` of the step: templates resolved, defaults applied |
-| source | Module that provides the step handler at planning time (`module`, `version`) |
-| warnings | Planning warnings of this step |
-
-### Rules
-
-- One step equals one object
-- Steps are ordered and deterministic
-- `source.module` and `source.version` are `null` if the handler has no module or is only registered at execution time.
-  `source` is informational for audits and MUST NOT be used to select the handler at execution time.
-- Steps with the status `NotApplicable` export `inputs` as written in the workflow: templates are not resolved, defaults
-  are not applied, and `provider` is `null` unless the workflow sets it.
-- Inputs that read `State.*` are resolved when the step runs. They are exported as templates.
-
----
-
-## Conditions
-
-Conditions and preconditions are exported **as declared in the workflow**.
-
-| `condition.type` | `condition.expression` |
-| ------ | ------------ |
-| `always` | `null`: the step has no condition |
-| `when` | Condition object, see [Conditions](../../use/workflows/conditions.md) |
-
-| `precondition` field | Description |
-| ------ | ------------ |
-| expression | Condition object. It can also read `State.*` of earlier steps. |
-| onFalse | `Blocked`, `Fail` or `Continue` (default: `Blocked`) |
-| event | `PreconditionEvent` of the workflow, or `null` |
-
----
-
-## Metadata Object
-
-Optional, non-semantic context information.
-
-```json
-"metadata": {
-  "generatedBy": "Export-IdlePlanObject",
-  "environment": "CI",
-  "labels": ["preview", "dry-run"]
-}
-```
-
-The engine MUST NOT rely on metadata semantics.
-
----
-
-## Versioning & Compatibility
-
-### Schema Versioning
-
-- MAJOR: breaking changes
-- MINOR: additive changes
-- PATCH: clarifications only
-
-| Version | Changes |
-| ------ | ------------ |
-| 2.0 | Added `workflowName`, `onFailureSteps`, `status`, `precondition`, `retryProfile`. `condition.expression` is an object. `provider` contains the resolved alias. Removed `mode` and `expectedState`, which were always `null`. Arrays with no or one element stay arrays. Data keys are sorted. |
-| 1.1 | Added `providers` and `source` (IdLE 0.9.x) |
-
-### Consumer Behavior
-
-- Consumers MUST read older schema versions
-- Consumers MUST reject unknown future MAJOR versions
-
----
-
-## Formatting Rules
-
-- UTF-8
-- LF line endings
-- Pretty-printed JSON
-- Properties appear in the order of this specification. Keys inside data objects (`identityKeys`, `intent`, `context`,
-  `inputs`, condition objects, `event.Data`) are sorted by their ordinal value.
-- Equal plans produce identical JSON, independent of process, culture and operating system.
-- The export contains no timestamps.
-
----
-
-## Summary
-
-The IdLE Plan Export is a **stable, auditable record** of a plan for hosts, reviewers and auditors.
-It is not an input for plan execution.
