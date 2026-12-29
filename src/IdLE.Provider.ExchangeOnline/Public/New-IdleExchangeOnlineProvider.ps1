@@ -17,20 +17,12 @@ function New-IdleExchangeOnlineProvider {
     The canonical identity key for all outputs is the primary SMTP address.
 
     Authentication:
-    Provider methods accept an optional AuthSession parameter for runtime credential
-    selection via the AuthSessionBroker. The provider supports multiple auth session formats:
-    - String access token (for future Graph API integration)
-    - Object with AccessToken property
-    - Object with GetAccessToken() method
-    - PSCredential (for certificate-based auth)
-
-    By default, mailbox steps should use:
-    - With.AuthSessionName = 'ExchangeOnline'
-    - With.AuthSessionOptions with routing keys, e.g. Role = 'Admin'
+    The provider always uses the connection that the host opened with Connect-ExchangeOnline.
+    An AuthSessionBroker is required, but the provider does not use the session that it returns.
 
     Prerequisites:
     - ExchangeOnlineManagement PowerShell module must be installed
-    - For app-only (certificate) auth: Windows platform required (MVP limitation)
+    - App-only authentication with -CertificateThumbprint works only on Windows. Use -CertificateFilePath on other platforms.
     - Authenticated session must be established before using provider methods
 
     .PARAMETER Adapter

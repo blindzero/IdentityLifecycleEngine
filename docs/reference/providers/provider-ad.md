@@ -81,8 +81,9 @@ The AD provider supports the common identity lifecycle and entitlement operation
 | `IdLE.Step.DisableIdentity` | Disable user account | Typical leaver action |
 | `IdLE.Step.EnableIdentity` | Enable user account | Rare (rehire) |
 | `IdLE.Step.MoveIdentity` | Move user to another OU | Useful for leaver or org changes |
-| `IdLE.Step.EnsureEntitlement` | Ensure group memberships | AD entitlements are **groups** |
-| `IdLE.Step.RemoveEntitlement` | Remove managed groups | Prefer explicit allow-lists / managed lists |
+| `IdLE.Step.EnsureEntitlement` | Add or remove one group membership | AD entitlements are **groups** |
+| `IdLE.Step.PruneEntitlements` | Remove all groups except a keep list | Typical leaver action |
+| `IdLE.Step.PruneEntitlementsEnsureKeep` | Same, and add the missing groups of the keep list | Typical leaver action |
 | `IdLE.Step.DeleteIdentity` | Delete user | **Opt-in** via `-AllowDelete` (see Configuration) |
 
 ## Context Resolvers
