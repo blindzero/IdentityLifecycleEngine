@@ -81,7 +81,7 @@ Revoke active sign-in sessions and refresh tokens of an identity (e.g., force si
 ### Entitlements
 
 #### `IdLE.Entitlement.List`
-List entitlements/assignments for an identity and/or enumerate available entitlements (licenses, groups, roles).
+List the entitlements of an identity (groups, licenses, roles).
 
 #### `IdLE.Entitlement.Grant`
 Grant/assign an entitlement to an identity (e.g., add group membership, assign license/role). Must be idempotent.
@@ -125,8 +125,7 @@ Examples of step type identifiers (not capabilities):
 - `IdLE.Step.EnsureAttributes`
 - `IdLE.Step.DisableIdentity`
 
-If you need a mapping between step types and required capabilities, document that mapping next to the
-step implementation and/or in the step reference.
+Each page of the [step reference](steps.md) lists the capabilities that the step type requires.
 
 ---
 
