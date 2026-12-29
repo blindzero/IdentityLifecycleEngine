@@ -1,0 +1,9 @@
+# Names from the IdLE code that are used as words, and the spelling of IdLE. Vale ignores text that is marked as code.
+extends: substitution
+message: "Use '%s'. If you mean the name '%s' in the code, mark it as code."
+level: warning
+ignorecase: false
+swap:
+  'Idle': IdLE
+  'LifecycleRequest': request
+  'StepTypes?': step type

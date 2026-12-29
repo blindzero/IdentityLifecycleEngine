@@ -1,16 +1,16 @@
-# Keep in sync with the table "Terms" in docs/develop/documentation.md.
+# From the table "Terms" in docs/develop/documentation.md, but only words that are wrong in every context.
+# Not here, because they are often correct: "runtime" (of the host), "external system" (for example an HR system),
+# "endpoint" (of an API), "provider name" (of a module), "plan build" (the action), "lifecycle request".
 extends: substitution
 message: "Use '%s' instead of '%s'."
 level: warning
 ignorecase: true
 swap:
-  'plan(?:ning)?[- ]time': planning
-  'plan[- ]build(?:ing)?': planning
-  '(?:run[- ]?|execution[- ]|invoke[- ])time': execution
-  'lifecycle ?request': request
-  'steptypes?': step type
-  'provider names?': provider alias
-  '(?:external systems?|endpoints?(?: systems?)?)': target system
+  '(?:at|during) plan(?:ning)?[- ]time': during planning
+  '(?:at|during) plan[- ]build(?:ing)?(?:[- ]time)?': during planning
+  '(?:at|during) (?:execution|invoke)[- ]time': during execution
+  'runtime preconditions?': precondition
+  'endpoint systems?': target system
   'template substitutions?': template
   'quickstart': quick start
   'PowerShell (?:Core|7\.x)': PowerShell 7
