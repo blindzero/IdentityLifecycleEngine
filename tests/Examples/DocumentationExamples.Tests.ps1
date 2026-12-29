@@ -203,3 +203,96 @@ Describe 'docs/use/workflows/retry.md' {
         }
     }
 }
+
+
+Describe 'docs/use/providers.md' {
+    BeforeAll {
+        # Used by the example, which runs in this scope.
+        $password = [securestring]::new()
+        $adCredential = [pscredential]::new('ad', $password)
+        $tier0Credential = [pscredential]::new('tier0', $password)
+        $graphToken = 'token'
+        $null = $adCredential, $tier0Credential, $graphToken
+
+        . ([scriptblock]::Create(@(Get-DocumentationExample -Page 'docs/use/providers.md')[0]))
+    }
+
+    It 'the broker of the example selects the documented session' {
+        $broker.AcquireAuthSession('AD', @{ Actor = 'x' }).UserName | Should -Be 'ad'
+        $broker.AcquireAuthSession('AD', @{ Actor = 'x'; Role = 'Tier0' }).UserName | Should -Be 'tier0'
+        $broker.AcquireAuthSession('MicrosoftGraph', $null) | Should -Be 'token'
+    }
+
+    It 'the broker of the example has no session for <Case>' -ForEach @(
+        @{ Case = 'an unknown name'; Name = 'Other'; Options = @{} }
+        @{ Case = 'an unknown option'; Name = 'AD'; Options = @{ Role = 'Other' } }
+        @{ Case = 'the default'; Name = ''; Options = $null }
+    ) {
+        { $broker.AcquireAuthSession($Name, $Options) } | Should -Throw -ExpectedMessage '*auth session*'
+    }
+}
+
+Describe 'docs/use/how-to/use-the-account-of-the-host-process.md' {
+    It 'the broker returns no session, and the step completes' {
+        . ([scriptblock]::Create(@(Get-DocumentationExample -Page 'docs/use/how-to/use-the-account-of-the-host-process.md')[0]))
+        $workflow = New-IdleTestWorkflowFile -FileName 'account.psd1' -Content "@{ Name = 'Account'; LifecycleEvent = 'Leaver'; Steps = @(
+            @{ Name = 'Disable'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'mpower'; AuthSessionName = 'AD' } }) }"
+        $providers = @{ Identity = New-IdleMockIdentityProvider; AuthSessionBroker = $broker }
+
+        $plan = New-IdlePlan -WorkflowPath $workflow -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers
+
+        (Invoke-IdlePlan -Plan $plan).Status | Should -Be 'Completed'
+    }
+}
+
+
+Describe 'docs/use/plan-export.md and docs/use/how-to/run-only-an-approved-plan.md' {
+    BeforeAll {
+        $workflow = @(Get-DocumentationExample -Page 'docs/use/walkthrough/01-workflow-definition.md')[0]
+        $createPlan, $exportPlan, $showExport = Get-DocumentationExample -Page 'docs/use/plan-export.md'
+        $addEnvironment, $newPlan, $compare, $run = Get-DocumentationExample -Page 'docs/use/how-to/run-only-an-approved-plan.md'
+    }
+
+    It 'gives "<Expected>" for <Case>' -ForEach @(
+        @{ Case = 'an equal plan'; Surname = 'Power'; Tenant = 'tenant-1'; Expected = 'Completed' }
+        @{ Case = 'another request value'; Surname = 'Other'; Tenant = 'tenant-1'; Expected = 'The plan differs from the approved plan. Approve it again.' }
+        @{ Case = 'another environment'; Surname = 'Power'; Tenant = 'tenant-2'; Expected = 'The providers are not connected to the approved environment.' }
+        @{ Case = 'an unknown environment'; Surname = 'Power'; Tenant = ''; Expected = 'The providers are not connected to the approved environment.' }
+    ) {
+        # The examples run in this scope and use these variables.
+        $providers = @{ Identity = New-IdleMockIdentityProvider }
+        $environment = 'tenant-1'
+        $null = $providers, $environment
+
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './joiner.psd1' -Value $workflow
+            . ([scriptblock]::Create($createPlan))
+            # A text that looks like a date must not change in the approved file.
+            $request.Intent.Start = '2027-01-01T00:00:00.000Z'
+            $plan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
+            . ([scriptblock]::Create($exportPlan))
+            (. ([scriptblock]::Create($showExport))).status | Should -Be @('Planned', 'Planned')
+            . ([scriptblock]::Create($addEnvironment))
+            $null = New-Item -ItemType Directory -Path './approved' -Force
+            Copy-Item -Path './artifacts/plan.json' -Destination './approved/plan.json'
+
+            $request.Intent.Surname = $Surname
+            $environment = $Tenant
+            $actual = try {
+                . ([scriptblock]::Create($newPlan))
+                . ([scriptblock]::Create($compare))
+                . ([scriptblock]::Create($run))
+                $result.Status
+            }
+            catch {
+                $_.Exception.Message
+            }
+
+            $actual | Should -Be $Expected
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}

@@ -1,46 +1,28 @@
 ---
 title: Use IdLE
 sidebar_label: Use IdLE
+doc_type: navigation
 ---
 
-This section is the **hands-on guide** for running IdLE in real environments:
+For people who write workflows and run IdLE.
 
-- define **workflows** (data-only)
-- create **requests**
-- build **plans** (validation + template resolution)
-- **invoke** plans (execution + events)
-- provide **providers** and (if required) **authentication** from your host
+Start:
 
-:::info
-IdLE is not a “click tool”. The primary interfaces are workflow files plus a small set of public cmdlets.
-Reference pages are the single source of truth for schemas and cmdlet details.
-:::
+- [Installation](./installation.md): requirements and the module
+- [Quick start](./quickstart.md): run a first workflow with the mock provider
+- [Walkthrough](./walkthrough/01-workflow-definition.md): workflow, request, plan, execution and providers, step by step
 
----
+Look up:
 
-## Start here
+- [Workflows](./workflows.md): keys of a workflow and of a step
+- [Conditions](./workflows/conditions.md): operators, groups and paths
+- [Preconditions](./workflows/preconditions.md): stop or skip a step during execution
+- [Templates](./workflows/templates.md): insert values of the request into a step
+- [Context resolvers](./workflows/context-resolver.md): read data during planning
+- [Providers](./providers.md): provider map and authentication
+- [Step types](../reference/steps.md), [providers](../reference/providers.md) and [commands](../reference/cmdlets.md)
 
-1. [Installation](installation.md)
-2. [Quick Start](quickstart.md) — first successful run (mock provider, safe)
-3. **Walkthrough** — the full lifecycle, step by step:
-   - [Workflow definition](walkthrough/01-workflow-definition.md)
-   - [Request creation](walkthrough/02-request-creation.md)
-   - [Create Plan](walkthrough/03-plan-creation.md)
-   - [Invoke & interpret results](walkthrough/04-invoke-results.md)
-   - [Providers & authentication](walkthrough/05-providers-authentication.md) (host responsibility)
+Do:
 
----
-
-## Use topics
-
-- [Workflows](workflows.md) — how workflow files are structured and validated
-- [Providers](providers.md) — provider mapping and authentication patterns
-- [Plan Export](plan-export.md) — export plans for review, CI artifacts, and audit
-
----
-
-## When to use other sections
-
-- If you want the **big picture** (responsibilities, trust boundaries, architecture): see [Concepts](../about/concepts.md)
-- If you need **specification-level details**: see [Reference](../reference/intro-reference.md)
-- If you want to **extend IdLE** (write steps, providers, host integrations): see [Extend](../extend/intro-extend.md)
+- [Skip a step for protected accounts](./how-to/skip-step-for-protected-accounts.md)
+- [Export a plan for review](./plan-export.md)

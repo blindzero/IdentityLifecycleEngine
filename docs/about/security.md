@@ -1,130 +1,69 @@
 ---
-title: Security and Trust Boundaries
+title: Security
 sidebar_label: Security
+doc_type: explanation
 ---
 
-IdLE is designed to **execute data-driven identity lifecycle workflows** in a deterministic way.
+IdLE changes accounts with the permissions of your host. So it matters who can control what IdLE does. IdLE separates data
+that may come from anybody from code that only the host may load.
 
-Because IdLE is an orchestration engine, it must be explicit about **what is trusted** and **what is untrusted**.
+## Untrusted data
 
-## Trust boundaries
+Workflows and requests can come from other people or systems. They must contain only data. IdLE rejects ScriptBlocks at every level of these inputs and names the place in the error. It
+reads a workflow without executing it, so PowerShell expressions in the file cause an error too. The same check applies
+to the provider map and to the execution options.
 
-IdLE enforces a strict trust boundary between **untrusted data inputs** and **trusted extension points**.
+Templates cannot be used to execute something either. They insert only values with a simple type, and only from the
+allowed paths. IdLE does not search inserted values for templates again.
 
-### Untrusted inputs (data-only)
+A workflow still decides which accounts change. Who can edit a workflow can disable every account that the provider
+reaches. So protect workflow files and review changes as you do for code.
 
-These inputs may come **from users, CI pipelines, or external systems** and **must be treated as untrusted**:
+## Trusted code
 
-- Workflow definitions (PSD1)
-- Lifecycle requests (input objects)
-- Step parameters (`With`, `Condition`, `Precondition`)
-- Provider configuration maps (e.g., `Providers` passed into plan execution)
-- Event payloads (`Event.Data`) emitted by steps/providers
+The host loads these parts, and they run with its permissions:
 
-:::info
-**Rule:** Untrusted inputs **must be *data-only***. They must not contain ScriptBlocks or other executable objects.
-:::
+- Step types and providers
+- The broker for auth sessions
+- The event sink
 
-**IdLE enforces** this by:
+IdLE checks their form, but not what they do. Load only modules that you trust, and do not let the author of a workflow
+choose them.
 
-- **Rejecting ScriptBlocks** when importing workflow definitions
-- **Validating inputs** at runtime
-- **Recursively scanning** all hashtables, arrays, and PSCustomObjects for ScriptBlocks
+### First-party step types
 
-**Implementation:**
+Only the modules in the `IdLE` package can define step types that start with `IdLE.`. IdLE checks the folder of the module,
+not only its name. Other modules use their own prefix and can only add step types. So a module that is loaded by accident
+cannot replace `IdLE.Step.DisableIdentity`.
 
-The public `Assert-IdleNoScriptBlock` function is the single, authoritative validator for this boundary
+Handlers are names of functions. IdLE rejects a ScriptBlock as a handler or as an event sink.
 
-- It performs deep recursive validation with no type exemptions
-- All workflow configuration, lifecycle requests, step parameters, and provider maps are validated
-- Validation failures include the exact path to the offending ScriptBlock for debugging
+## Authentication
 
-### Trusted extension points (code)
+Credentials do not belong in a workflow or a request. IdLE does not check a request for them, but a template cannot insert
+a `PSCredential` or a `SecureString`. Instead, the host supplies a broker, and the workflow contains only the name
+of an auth session. The engine passes the session to the provider. Steps do not see it.
 
-These inputs are **provided by the host** and are **privileged** because they determine what code is executed:
+Values that a step gives to later steps must match its schema. IdLE rejects ScriptBlocks, `PSCredential` and
+`SecureString` in them.
 
-- **Step registry** (maps `Step.Type` to a handler function name)
-- **Step packs** (modules marked with `PrivateData.IdLE.Kind = 'StepPack'` that declare step types and handlers)
-- **Provider modules** / provider objects (system-specific adapters)
-- **External event sinks** (streaming events)
-- **AuthSessionBroker** (host-provided authentication orchestration)
+## Secrets in outputs
 
-:::info
-**Rule:** Only trusted code should populate these extension points.
-:::
+IdLE replaces secrets with `[REDACTED]` in the outputs that usually go to a log or a file.
 
-Trust levels within these extension points:
+| Output | Redacted |
+| --- | --- |
+| Events, in the result and for the event sink | Yes |
+| Export of a plan | Yes |
+| `Providers` in the result | Yes |
+| The plan object of `New-IdlePlan` | No |
+| `Data` and `State` of the steps in the result | No |
+| Text, for example the message of an event or an error | No |
 
-- **First-party:** modules shipped in the loaded `IdLE` bundle and loaded from its folders. Only these may
-  define `IdLE.*` step types. Module names alone never make a module first-party.
-- **Host-trusted:** every other loaded step pack or provider, and the host's own `Providers.StepRegistry` /
-  `Providers.StepMetadata`. They use their own `<Owner>.IdLE.*` namespace and can only add step types; they
-  cannot replace step types defined by another step pack.
+In the redacted outputs, IdLE also replaces ScriptBlocks. It finds secrets by the type (`PSCredential`, `SecureString`) and by the name of the key, without case:
 
-These extension points may contain ScriptMethods (e.g., the `AcquireAuthSession` method on AuthSessionBroker objects) but should not contain ScriptBlock *properties* that could be confused with data.
+`password`, `passphrase`, `secret`, `token`, `apiKey`, `clientSecret`, `accessToken`, `refreshToken`, `credential`,
+`privateKey`, `AccountPassword`, `AccountPasswordAsPlainText`, `GeneratedAccountPasswordPlainText`,
+`GeneratedAccountPasswordProtected`
 
-#### AuthSessionBroker Trust Model
-
-- The broker is a **trusted extension point** provided by the host
-- It **orchestrates authentication** without embedding secrets in workflows
-- Broker objects may contain ScriptMethods (e.g., `AcquireAuthSession`) as part of their interface
-- Broker objects must **not** contain ScriptBlock properties; all logic should be in methods or direct function calls
-- **Authentication options** passed to `AcquireAuthSession` are validated as **data-only** (no ScriptBlocks)
-
-## Secure defaults
-
-IdLE applies **secure defaults** to reduce accidental code execution:
-
-- Workflow configuration is loaded as data and ScriptBlocks are rejected.
-- Step registry handlers must be function names (strings); ScriptBlock handlers are rejected.
-- Event streaming uses an object-based contract (`WriteEvent(event)`); ScriptBlock event sinks are rejected.
-- AuthSessionBroker objects should not contain ScriptBlock properties; use ScriptMethods or direct function calls instead.
-- Step `State` (values later steps can read) must match the step's `StateSchema` and is rejected if it contains
-  ScriptBlocks, `PSCredential` or `SecureString`. `With` templates that read `State` come from the workflow
-  definition only; resolved request values are never scanned for templates again.
-
-## Redaction at output boundaries
-
-IdLE treats certain surfaces as **output boundaries**. Before data crosses these boundaries, IdLE creates a **redacted copy** of structured objects to reduce the risk of leaking secrets into logs, exports, or host systems.
-
-### What gets redacted
-
-IdLE replaces sensitive values with the placeholder string:
-
-- `[REDACTED]`
-
-Redaction happens for:
-
-- **Known secret keys** (case-insensitive, exact match):
-  - `password`, `passphrase`, `secret`, `token`
-  - `apikey`, `apiKey`, `clientSecret`
-  - `accessToken`, `refreshToken`
-  - `credential`, `privateKey`
-  - `AccountPassword`, `AccountPasswordAsPlainText`, `GeneratedAccountPasswordPlainText`, `GeneratedAccountPasswordProtected`
-
-- **Sensitive runtime types**, regardless of key name:
-  - `PSCredential`
-  - `SecureString`
-
-### Where redaction is applied
-
-**Redaction is intentionally centralized** at output boundaries to keep the execution model unchanged and to avoid altering step/provider behavior while making outputs safe-by-default.
-
-Redaction is applied **before** data is:
-
-- Buffered as run events (execution result `Events`)
-- Sent to external event sinks
-- Exported as plan JSON (`request.input`, step `inputs`, `condition` and `precondition`)
-- Returned in execution results (`Providers`)
-
-### Non-goals
-
-- IdLE does **not** attempt to redact secrets embedded inside free-text message strings (e.g., `Event.Message`).
-  - Steps and providers should avoid placing secrets into free-text messages.
-
-## Guidance for hosts
-
-- **Keep workflow files in a protected location** and review them like code (even though they are data-only).
-- **Load step and provider modules explicitly** before execution.
-- Treat the **step registry as privileged configuration** and do not let workflow authors change it.
-- If you stream events, implement a small sink object with a `WriteEvent(event)` method and keep it side-effect free.
+The name must be exactly the same. IdLE does not find a password with the key `InitialPwd`.
