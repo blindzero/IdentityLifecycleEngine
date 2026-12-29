@@ -124,3 +124,42 @@ Describe 'docs/use/how-to/stop-until-manual-task-is-done.md' {
         }
     }
 }
+
+
+Describe 'docs/use/workflows/context-resolver.md and docs/use/how-to/find-the-path-of-a-value.md' {
+    It 'gives <Status> for Enabled = <Enabled> and the group <Group>' -ForEach @(
+        @{ Enabled = $true; Group = 'CN=Sales,OU=Groups,DC=example,DC=com'; Status = 'Planned' }
+        @{ Enabled = $false; Group = 'CN=Sales,OU=Groups,DC=example,DC=com'; Status = 'NotApplicable' }
+        @{ Enabled = $true; Group = 'CN=Protected-Accounts,OU=Groups,DC=example,DC=com'; Status = 'NotApplicable' }
+    ) {
+        $workflow = @(Get-DocumentationExample -Page 'docs/use/workflows/context-resolver.md')[0]
+        $plan, $showContext, $readValue = Get-DocumentationExample -Page 'docs/use/how-to/find-the-path-of-a-value.md'
+        $providers = @{
+            Identity = New-IdleMockIdentityProvider -InitialStore @{
+                mpower = @{
+                    IdentityKey  = 'mpower'
+                    Enabled      = $Enabled
+                    Attributes   = @{ DisplayName = 'Max Power' }
+                    Entitlements = @(@{ Kind = 'Group'; Id = $Group })
+                }
+            }
+        }
+        # Used by the examples, which run in this scope.
+        $null = $providers
+
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './leaver.psd1' -Value $workflow
+            . ([scriptblock]::Create($plan))
+
+            $plan.Steps[0].Status | Should -Be $Status
+            $context = . ([scriptblock]::Create($showContext)) | ConvertFrom-Json
+            $context.Profile.Attributes.DisplayName | Should -Be 'Max Power'
+            $context.Entitlements.Id | Should -Be $Group
+            . ([scriptblock]::Create($readValue)) | Should -Be 'Max Power'
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}

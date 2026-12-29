@@ -1,0 +1,47 @@
+---
+title: Find the path of a value
+sidebar_label: Find the path of a value
+doc_type: how-to
+---
+
+## Goal
+
+You know the exact path of a value that a context resolver reads, and you can use it in a condition or a template.
+
+## Before you start
+
+You need a workflow with a [context resolver](../workflows/context-resolver.md). In this example it is `leaver.psd1`, and
+it reads the profile and the groups of an account.
+
+## Steps
+
+1. Build a plan. `$providers` contains the [providers of your host](../providers.md). A plan does not change the target
+   system.
+
+   ```powershell
+   $request = New-IdleRequest -LifecycleEvent 'Leaver' -IdentityKeys @{ SamAccountName = 'mpower' }
+   $plan = New-IdlePlan -WorkflowPath './leaver.psd1' -Request $request -Providers $providers
+   ```
+
+2. Show all values of the context resolvers:
+
+   ```powershell
+   $plan.Request.Context.Views.Identity | ConvertTo-Json -Depth 5
+   ```
+
+3. Write the path from the first to the last key, and start with `Request.Context`:
+
+   | Value in the output | Path |
+   | --- | --- |
+   | `Profile` → `Attributes` → `DisplayName` | `Request.Context.Views.Identity.Profile.Attributes.DisplayName` |
+   | `Entitlements` → list → `Id` | `Request.Context.Views.Identity.Entitlements.Id` |
+
+## Result
+
+Read the value with the path:
+
+```powershell
+$plan.Request.Context.Views.Identity.Profile.Attributes.DisplayName
+```
+
+The output is the display name of the account. If it is empty, compare the path with the output of step 2.
