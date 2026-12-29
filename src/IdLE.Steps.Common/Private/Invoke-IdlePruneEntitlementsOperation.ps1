@@ -176,6 +176,7 @@ function Invoke-IdlePruneEntitlementsOperation {
                     $grant.Error = $_.Exception.Message
                     $grant.Exception = $_.Exception
                     # PowerShell wraps an exception of a script method, so the marker is on an inner exception.
+                    # Test-IdleTransientError in IdLE.Core defines the marker, but it is not available in this module.
                     for ($inner = $_.Exception; $null -ne $inner; $inner = $inner.InnerException) {
                         if ($inner.Data['Idle.IsTransient'] -eq $true) { $grant.Transient = $true }
                     }

@@ -12,6 +12,7 @@ function Test-IdleEntraIDTransientException {
     )
 
     # PowerShell wraps an exception of a script method, so the marker is on an inner exception.
+    # Test-IdleTransientError in IdLE.Core defines the marker, but it is not available in this module.
     for ($current = $Exception; $null -ne $current; $current = $current.InnerException) {
         if ($current.Data['Idle.IsTransient'] -eq $true) {
             return $true
