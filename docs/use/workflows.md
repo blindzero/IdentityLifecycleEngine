@@ -1,185 +1,99 @@
 ---
-title: Workflows & Steps
-sidebar_label: Workflows / Steps
+title: Workflows
+sidebar_label: Workflow file
+doc_type: reference
 ---
 
-Workflows are **data-only** PowerShell hashtables (`.psd1`) that describe **which steps** should be planned and executed for a specific lifecycle event. Workflows define **what** IdLE should do for a lifecycle event (Joiner/Mover/Leaver).
+## Summary
 
-A workflow is a **data-only** PowerShell hashtable stored in a `.psd1` file. It describes the ordered steps to execute, plus optional conditions and error handling.
+A workflow is a `.psd1` file that lists the steps for one lifecycle event. It contains only data: IdLE rejects
+ScriptBlocks and PowerShell expressions. To learn how a workflow is planned and executed, start with the
+[quick start](./quickstart.md).
 
-Workflows are designed for **admins and workflow authors**:
+## Workflow
 
-- You define **what should happen** (steps and their configuration).
-- IdLE builds a **plan** and then **executes** it.
-- **Providers implement** the system-specific operations.
+| Key | Type | Required | Description |
+| --- | --- | --- | --- |
+| `Name` | String | Yes | Name of the workflow |
+| `LifecycleEvent` | String | Yes | `Joiner`, `Mover`, `Leaver` or your own name. The request must have the same value. |
+| `Steps` | List of steps | Yes | IdLE runs them in this order. If a step fails, the later steps do not run. |
+| `OnFailureSteps` | List of steps | No | Run after a step in `Steps` fails, see [Steps after a failure](#steps-after-a-failure) |
+| `ContextResolvers` | List | No | Read data during planning, see [Context resolvers](./workflows/context-resolver.md) |
+| `Description` | String | No | Text for the reader. IdLE does not use it. |
 
----
+## Step
 
-## How workflows are used in the lifecycle
+| Key | Type | Required | Description |
+| --- | --- | --- | --- |
+| `Name` | String | Yes | Must be unique in its list. If a later step reads values of this step, only letters, digits and `_` are allowed. |
+| `Type` | String | Yes | Step type, see the [step reference](../reference/steps.md) |
+| `With` | Hashtable | Depends on the step type | Input of the step. Values can contain [templates](./workflows/templates.md). |
+| `Condition` | Hashtable | No | The step runs only if this is true during planning, see [Conditions](./workflows/conditions.md) |
+| `Precondition` | Hashtable | No | The step runs only if this is true during execution, see [Preconditions](./workflows/preconditions.md) |
+| `OnPreconditionFalse` | String | No | `Blocked` (default), `Fail` or `Continue` |
+| `PreconditionEvent` | Hashtable | No | Additional event if the precondition is false |
+| `RetryProfile` | String | No | Name of a retry profile from `-ExecutionOptions` of [Invoke-IdlePlan](../reference/cmdlets/Invoke-IdlePlan.md) |
+| `Description` | String | No | Text for the reader |
 
-1. You write the workflow definition (`.psd1`).
-2. You create a request (intent + inputs).
-3. You build a plan (IdLE validates and resolves templates).
-4. You invoke the plan.
+Most step types have these keys in `With`:
 
-:::info
-For specification-level details on step types, use the [Step Reference](../reference/steps.md) section. \
-Otherwise, start with [Quick Start](quickstart.md).
-:::
+| Key | Description |
+| --- | --- |
+| `Provider` | Alias of the provider. The default depends on the step type, for example `Identity` or `ExchangeOnline`. |
+| `AuthSessionName`, `AuthSessionOptions` | Select the auth session, see [Providers](./providers.md) |
 
----
+## Steps after a failure
 
-## Plan vs Execute
+- `OnFailureSteps` run after a step in `Steps` has the status `Failed`. They do not run if a precondition blocks the run.
+- If one of them fails, the others still run.
+- The status of the run stays `Failed`. `$result.OnFailure.Status` is `Completed` or `PartiallyFailed`.
+- A `Condition` of these steps is evaluated during planning, before any step fails.
 
-When you run IdLE, it happens in two distinct phases:
+## Validation
 
-1. **Planning (Plan Build)**  
-   IdLE reads the workflow definition and builds a plan of steps.
+`Test-IdleWorkflow` checks the structure of the file and the keys in `With`. It needs no request and no providers. It does
+not check values and templates, `New-IdlePlan` does this.
 
-   - `Condition` is evaluated here.
-   - If a condition is false, the step is marked as `NotApplicable`.
+| Message | Cause |
+| --- | --- |
+| `Unknown root key`, `Unknown key` | Typing error, or a key on the wrong level |
+| `Duplicate step name` | Two steps in the same list have the same name |
+| `WithKeyMissing`, `WithKeyUnknown` | A key in `With` is missing, or the step type does not support it |
+| `has no loaded metadata` (warning) | Typing error in `Type`, or the module of the step type is not imported. `New-IdlePlan` stops with an error. |
+| `does not match request LifecycleEvent` | The workflow and the request have different values |
 
-2. **Execution (Plan Run)**  
-   IdLE executes the planned steps and records results.
-
-   - `Precondition` is evaluated here.
-   - If a precondition is false, `OnPreconditionFalse` decides what happens (`Blocked`, `Fail`, or `Continue`). `Continue` causes the step to be recorded with status `PreconditionSkipped`.
-
----
-
-## Workflow example
-
-This example shows a small workflow with:
-
-- a value containing a [template substitution](./workflows/templates.md)
-- a step that is only applicable for `Joiner` ([Condition](./workflows/conditions.md))
-- a step that is guarded at runtime ([Preconditions](./workflows/preconditions.md))
-
+## Example
 
 ```powershell
 @{
-  Name           = 'Joiner - Standard'
-  LifecycleEvent = 'Joiner'
+  Name           = 'Leaver'
+  LifecycleEvent = 'Leaver'
+  Description    = 'Disables the account and removes it from the sales group.'
 
   Steps          = @(
     @{
-      Name = 'Emit start'
-      Type = 'IdLE.Step.EmitEvent'
-      With = @{ Message = 'Starting Joiner for {{Request.Intent.FullName}}' }
-    }
-
-    @{
-      Name = 'Provision only for Joiner'
-      Type = 'IdLE.Step.EmitEvent'
-
-      Condition = @{
-        Equals = @{ Path = 'Plan.LifecycleEvent'; Value = 'Joiner' }
-      }
-
-      With = @{ Message = 'Provisioning for Joiner' }
-    }
-
-    @{
-      Name = 'Disable identity only if it exists'
+      Name = 'Disable account'
       Type = 'IdLE.Step.DisableIdentity'
-
-      Precondition = @{
-        Equals = @{ Path = 'Request.Context.IdentityExists'; Value = 'True' }
+      With = @{ IdentityKey = '{{Request.IdentityKeys.SamAccountName}}' }
+    }
+    @{
+      Name      = 'Remove from sales'
+      Type      = 'IdLE.Step.EnsureEntitlement'
+      Condition = @{ Equals = @{ Path = 'Request.Intent.Department'; Value = 'Sales' } }
+      With      = @{
+        IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
+        Entitlement = @{ Kind = 'Group'; Id = 'CN=Sales,OU=Groups,DC=example,DC=com' }
+        State       = 'Absent'
       }
+    }
+  )
 
-      OnPreconditionFalse = 'Continue'
-
-      With = @{ IdentityKey = '{{Request.IdentityKeys.EmployeeId}}' }
+  OnFailureSteps = @(
+    @{
+      Name = 'Report failure'
+      Type = 'IdLE.Step.EmitEvent'
+      With = @{ Message = 'Check the account {{Request.IdentityKeys.SamAccountName}}.' }
     }
   )
 }
 ```
-
----
-
-## What a workflow contains
-
-At a high level, a workflow contains:
-
-- metadata (name, lifecycle event)
-- a list of context resolver instructions (`ContextResolvers`)
-- a list of steps (ordered) (`Steps`)
-- per-step configuration (`With`)
-- per-step optional execution logic (`Condition`, `Precondition`, etc.)
-- a list of steps that run after a failure (`OnFailureSteps`)
-
-The Big Picture is described in [Concepts](../about/concepts.md).
-
-### Context Resolvers
-
-Workflows may define a `ContextResolvers` section at workflow root level.
-
-Resolvers run during **plan build** and populate `Request.Context.*`
-using read-only provider capabilities.
-
-This allows Conditions, Preconditions and Templates to rely on
-stable pre-resolved associated data.
-
-See: [Context Resolvers](./workflows/context-resolver.md)
-
-### Template Substitution
-
-Many step configurations use **template substitution** to insert values from the incoming request into strings (for example to build a UPN or display name). \
-These `{{Request.*}}` placeholders are resolved against the
-request during plan build (`New-IdlePlan`). Only `Request.*` roots are allowed (for example `Request.Intent`, `Request.Context`, `Request.IdentityKeys`, `Request.LifecycleEvent`). Multiple placeholders may appear in a single value.
-
-```powershell
-IdentityKey = '{{Request.IdentityKeys.sAMAccountName}}'
-DisplayName = '{{Request.Intent.GivenName}} {{Request.Intent.Surname}}'
-Message     = 'User {{Request.Intent.DisplayName}} is joining.'
-```
-
-See: [Template Substitution](./workflows/templates.md)
-
-### What a step contains
-
-A step is a self-contained unit of work. Most steps follow this pattern:
-
-- `Name` (string) – a human-readable identifier
-- `Type` (string) – the step type (for example `IdLE.Step.EnsureAttributes`)
-- `With` (hashtable) – step-specific configuration
-- `Condition` (hashtable, optional) – optional planning-time applicability
-- `Precondition` (hashtable, optional) – optional execution-time guard
-- `OnPreconditionFalse` (string, optional) – behavior when the precondition is false
-
-> Step types define which keys are supported inside `With`. See the step reference for details.
-
-#### Step execution controls
-
-Each step supports several optional execution control properties:
-
-| Property | Evaluated at | Purpose |
-|---|---|---|
-| `Condition` | Plan time | Include or skip the step based on request/intent data during planning. See [Conditions](workflows/conditions.md) |
-| `Precondition` | Execution time (runtime) | Guard the step against stale or unsafe state immediately before execution. See Runtime [Preconditions](workflows/preconditions.md). |
-
-`OnFailureSteps` is not a key of a step but of the workflow. These steps run after a step in `Steps` fails.
-
-:::warning Do not confuse Conditions and Preconditions
-**Conditions** decide step applicability during **planning** (a step becomes `NotApplicable`).  
-**Preconditions** guard step behavior during **execution** (`OnPreconditionFalse` is `Blocked`, `Fail` or `Continue`).
-:::
-
----
-
-## Common pitfalls
-
-- **Not data-only:** embedding ScriptBlocks or secrets in workflow files (not allowed).
-- **Wrong StepType name:** the step module is not imported or the type name is wrong.
-- **Missing provider alias:** `With.Provider = 'Identity'` but the host did not supply that alias.
-- **Template paths resolve to null:** the referenced request/identity data is missing.
-
----
-
-## Reference
-
-For full definitions and reference, see:
-
-- [Reference](../reference/intro-reference.md)
-- [Reference: Step Types](../reference/steps.md)
-- [Reference: Providers](../reference/providers.md)

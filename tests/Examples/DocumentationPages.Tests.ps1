@@ -70,7 +70,7 @@ BeforeAll {
             $node[$keys[-1]] = 'value'
         }
 
-        New-IdleRequest -LifecycleEvent $LifecycleEvent -IdentityKeys $data.IdentityKeys -Intent $data.Intent
+        New-IdleRequest -LifecycleEvent $LifecycleEvent -Actor 'test-user' -IdentityKeys $data.IdentityKeys -Intent $data.Intent
     }
 }
 
