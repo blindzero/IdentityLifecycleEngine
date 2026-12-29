@@ -22,10 +22,6 @@ param(
     [Parameter()]
     [string[]] $AdditionalExcludeGlobs = @(),
 
-    # If specified, also audit excluded docs (still will not count as orphans).
-    [Parameter()]
-    [switch] $IncludeExcludedDocs,
-
     # CI behavior: fail build when issues are found.
     [Parameter()]
     [switch] $FailOnOrphans = $true,
@@ -676,7 +672,7 @@ function Write-DocsAuditReport {
 
     Write-Log -Message ""
     Write-Log -Message ("Docs (audited):  " + [int]$Result.DocsFileCount) -Color White
-    Write-Log -Message ("Docs (excluded): " + [int]$Result.ExcludedDocsFileCount) -Color White
+    Write-Log -Message ("Docs (excluded): " + [int]$Result.ExcludedDocsFileCount + " (only links audited)") -Color White
     Write-Log -Message ("Sidebar docIds:  " + [int]$Result.SidebarDocIdCount) -Color White
 
     Write-Log -Message ""
@@ -835,9 +831,6 @@ foreach ($f in $allFiles) {
 
     if ($isExcluded) {
         $excludedFiles.Add($entry)
-        if ($IncludeExcludedDocs) {
-            $docsFiles.Add($entry)
-        }
     }
     else {
         $docsFiles.Add($entry)
@@ -860,7 +853,7 @@ foreach ($df in $docsFiles) {
     $script:docIdToPath[$id] = $df.FullName
 }
 
-# --- Orphans (excluding excluded docs implicitly, because they are not in docsFiles unless IncludeExcludedDocs) ---
+# --- Orphans (pages that the website excludes are not in docsFiles) ---
 $orphans = @($script:docIdToPath.Keys | Where-Object { $_ -notin $sidebarIds } | Sort-Object)
 
 # --- Link issues and MDX risks ---
@@ -876,13 +869,6 @@ foreach ($df in $docsFiles) {
         $longPages.Add([pscustomobject]@{ File = $df.FullName; Lines = $lines.Count })
     }
 
-    foreach ($t in Get-MarkdownLinks -Content $raw) {
-        $issue = Test-InternalLinkTarget -DocsRoot $docsRoot -FromFile $df.FullName -Target $t
-        if ($issue) {
-            $linkIssues.Add([pscustomobject]@{ File = $df.FullName; Target = $t; Issue = $issue })
-        }
-    }
-
     foreach ($r in Find-MdxRisks -Lines @($lines)) {
         $mdxRisks.Add(
             [pscustomobject]@{
@@ -892,6 +878,16 @@ foreach ($df in $docsFiles) {
                 Snippet = $r.Snippet
             }
         )
+    }
+}
+
+# Pages that the website excludes are read on GitHub, so their links must work too.
+foreach ($page in $docsFiles.ToArray() + $excludedFiles.ToArray()) {
+    foreach ($t in Get-MarkdownLinks -Content (Get-Content -Path $page.FullName -Raw -ErrorAction Stop)) {
+        $issue = Test-InternalLinkTarget -DocsRoot $docsRoot -FromFile $page.FullName -Target $t
+        if ($issue) {
+            $linkIssues.Add([pscustomobject]@{ File = $page.FullName; Target = $t; Issue = $issue })
+        }
     }
 }
 

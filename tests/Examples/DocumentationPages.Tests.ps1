@@ -29,6 +29,14 @@ BeforeDiscovery {
     }
     $planned = @($examples | Where-Object { $_.Kind -ne 'Other' })
 
+    # Names in the text and in the examples. Not Contoso.IdLE.Step.*, which are examples of other owners.
+    $stepNames = @(foreach ($page in $pages) {
+            $text = (Get-Content -Path (Join-Path -Path $repoRoot -ChildPath $page) -Raw) -replace "`r`n", "`n"
+            foreach ($match in [regex]::Matches($text, '(?<![\w.])IdLE\.Step(?:\.[A-Za-z]+)+')) {
+                @{ Page = $page; Line = ($text.Substring(0, $match.Index) -split "`n").Count; Name = $match.Value }
+            }
+        })
+
     $providerPages = @(Get-ChildItem -Path (Join-Path -Path $repoRoot -ChildPath 'docs/reference/providers') -Filter 'provider-*.md' -File |
             ForEach-Object { @{ Name = $_.BaseName; Path = $_.FullName } })
 }
@@ -100,6 +108,32 @@ Describe 'Examples in the documentation' {
         $plan = New-IdlePlan -WorkflowPath $path -Request (New-ExampleRequest -Code $Code -LifecycleEvent $lifecycleEvent) -Providers $script:Providers
 
         $plan.Steps | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'Step types in the documentation' {
+    BeforeAll {
+        $script:StepTypes = InModuleScope 'IdLE.Core' { @((Resolve-IdleStepMetadataCatalog -Providers $null).Keys) }
+
+        # Step types and events of steps have the same prefix. The first column of a table in events.md has the event types.
+        $events = Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath 'docs/extend/events.md') -Raw
+        $script:EventTypes = @([regex]::Matches($events, '(?m)^\| `(IdLE\.[A-Za-z.]+)` \|') | ForEach-Object { $_.Groups[1].Value })
+    }
+
+    It 'finds step types, event types and names' -ForEach @(@{ Count = $stepNames.Count }) {
+        $Count | Should -BeGreaterThan 50
+        $script:StepTypes | Should -Contain 'IdLE.Step.CreateIdentity'
+        $script:StepTypes | Should -Contain 'IdLE.Step.Mailbox.GetInfo'
+        $script:EventTypes | Should -Contain 'IdLE.Step.Started'
+    }
+
+    It '<Page> names only step types and event types that exist' -ForEach @($stepNames | Group-Object -Property { $_.Page } | ForEach-Object {
+            @{ Page = $_.Name; Names = $_.Group }
+        }) {
+        $unknown = @($Names | Where-Object { $_.Name -cnotin $script:StepTypes -and $_.Name -cnotin $script:EventTypes } |
+                ForEach-Object { "line $($_.Line): $($_.Name)" })
+
+        $unknown | Should -BeNullOrEmpty
     }
 }
 
