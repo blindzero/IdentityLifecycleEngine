@@ -2336,6 +2336,28 @@ Describe 'AD identity provider' {
             $result.Changed | Should -BeFalse
         }
 
+        # Regression for #470. Get-ADGroup accepts all these forms.
+        It 'EnsureEntitlement removes a group by its <Form>' -ForEach @(
+            @{ Form = 'sAMAccountName'; Id = 'remove-a' }
+            @{ Form = 'GUID'; Id = '22222222-2222-4222-8222-222222222222' }
+            @{ Form = 'distinguished name'; Id = 'CN=Remove-A,OU=Groups,DC=domain,DC=local' }
+        ) {
+            $script:ADProvider.Adapter | Add-Member -MemberType ScriptMethod -Name GetGroupById -Force -Value {
+                param([string] $Identity)
+                [pscustomobject]@{ DistinguishedName = 'CN=Remove-A,OU=Groups,DC=domain,DC=local' }
+            }
+            $step = [pscustomobject]@{
+                Name = 'Remove group'
+                Type = 'IdLE.Step.EnsureEntitlement'
+                With = @{ IdentityKey = $script:PruneUserId; Provider = 'AD'; Entitlement = @{ Kind = 'Group'; Id = $Id }; State = 'Absent' }
+            }
+
+            (Invoke-IdleTestStepHandler -Context $script:StepContext -Step $step).Changed | Should -BeTrue
+
+            @($script:ADProvider.ListEntitlements($script:PruneUserId)).Id | Should -Not -Contain 'CN=Remove-A,OU=Groups,DC=domain,DC=local'
+            @($script:ADProvider.ListEntitlements($script:PruneUserId)).Id | Should -Contain 'CN=Remove-B,OU=Groups,DC=domain,DC=local'
+        }
+
         It 'throws at execution when KeepPattern is supplied (defense-in-depth; plan-time check is primary)' {
             $step = [pscustomobject]@{
                 Name = 'Bad EnsureKeep with KeepPattern'

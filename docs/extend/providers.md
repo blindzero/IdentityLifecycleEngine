@@ -126,7 +126,7 @@ An entitlement is identified by `Kind` (e.g. `Group`, `AdministrativeUnit`) and 
 | `ListEntitlements(IdentityKey[, AuthSession][, Kind])` | Returns entitlement objects with `Kind` and `Id`. The optional `Kind` parameter filters the result; callers pass it when the method declares it. |
 | `GrantEntitlement(IdentityKey, Entitlement[, AuthSession])` | Idempotent; returns a result with `Changed`, `IdentityKey`, `Entitlement`. |
 | `RevokeEntitlement(IdentityKey, Entitlement[, AuthSession])` | Idempotent; same result shape. |
-| `ResolveEntitlement(Entitlement[, AuthSession])` (optional) | Returns the entitlement with its canonical `Id` (e.g. a group DN for a sAMAccountName), so that prune Keep entries match `ListEntitlements` output. The Kind comes from `Entitlement.Kind`. |
+| `ResolveEntitlement(Entitlement[, AuthSession])` (optional) | Returns the entitlement with its canonical `Id`, e.g. a group DN for a sAMAccountName. The entitlement steps compare it with the output of `ListEntitlements`. Throws if the entitlement does not exist. The Kind comes from `Entitlement.Kind`. |
 | `BulkGrantEntitlements` / `BulkRevokeEntitlements(IdentityKey, Entitlements[, AuthSession])` (optional) | Per-item results with `Changed`, `Error`, `Entitlement`. `BulkGrantEntitlements` can add `IsTransient = $true` to an error, so that IdLE [repeats](../use/workflows/retry.md) the step. |
 
 **Kinds:** a provider supports a fixed set of Kinds and **rejects every other Kind** (including misspellings) with an

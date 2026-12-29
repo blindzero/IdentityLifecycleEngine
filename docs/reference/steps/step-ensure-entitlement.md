@@ -13,6 +13,8 @@ Adds or removes one entitlement of an account, for example a group membership.
 If the account already has the right state, the step changes nothing. To remove all entitlements except a list, use
 `IdLE.Step.PruneEntitlements`.
 
+With Active Directory and Entra ID, the step fails if the group does not exist, also with `Absent`.
+
 | Property | Value |
 | --- | --- |
 | Module | `IdLE.Steps.Common` |
@@ -25,7 +27,7 @@ If the account already has the right state, the step changes nothing. To remove 
 | --- | --- | --- | --- | --- |
 | `IdentityKey` | String | Yes |  | Account, for example a UPN. The supported forms depend on the provider. |
 | `Entitlement` | Hashtable | Yes |  | The entitlement. |
-| `Entitlement.Id` | String | Yes |  | Identifier, for example the distinguished name or the object ID of a group. |
+| `Entitlement.Id` | String | Yes |  | Identifier, for example the distinguished name or the object ID of a group. The provider page lists all forms. |
 | `Entitlement.Kind` | String | Yes |  | Kind of the entitlement, for example `Group`. The provider page lists the supported kinds. |
 | `Entitlement.DisplayName` | String | No |  | Name for readers of the workflow. IdLE does not use it. |
 | `State` | String | No | `Present` | `Present` adds the entitlement, `Absent` removes it. |
