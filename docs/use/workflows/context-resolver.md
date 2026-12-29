@@ -144,6 +144,8 @@ Resolved from `Step.With.Provider` + `Step.With.AuthSessionName` (or `Default`).
       Condition = @{
         Exists = 'Request.Context.Providers.Identity.Tier0.Identity.Profile'
       }
+
+      With = @{ IdentityKey = '{{Request.IdentityKeys.EmployeeId}}' }
     }
 
     @{
