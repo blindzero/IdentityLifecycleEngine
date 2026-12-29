@@ -165,12 +165,6 @@ function Invoke-IdlePlanObject {
             )
         }
 
-        if ($broker.PSObject.Methods.Name -notcontains 'AcquireAuthSession') {
-            throw [System.InvalidOperationException]::new(
-                'AuthSessionBroker must provide an AcquireAuthSession(Name, Options) method.'
-            )
-        }
-
         $normalizedOptions = if ($null -eq $Options) { @{} } else { $Options }
         Assert-IdleNoScriptBlockInAuthSessionOptions -InputObject $normalizedOptions -Path 'AuthSessionOptions'
 
@@ -180,7 +174,7 @@ function Invoke-IdlePlanObject {
         if ($null -ne $this.CorrelationId) { $optionsCopy['CorrelationId'] = $this.CorrelationId }
         if ($null -ne $this.Actor) { $optionsCopy['Actor'] = $this.Actor }
 
-        return $broker.AcquireAuthSession($Name, $optionsCopy)
+        return Request-IdleAuthSession -Broker $broker -Name $Name -Options $optionsCopy
     } -Force
 
     $context.EventSink.WriteEvent(

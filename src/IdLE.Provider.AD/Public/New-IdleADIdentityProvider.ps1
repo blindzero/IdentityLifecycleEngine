@@ -21,8 +21,8 @@ function New-IdleADIdentityProvider {
     selection via the AuthSessionBroker. This enables multi-role scenarios (e.g.,
     Tier0 vs. Admin) without embedding credentials in the provider or workflow.
 
-    Steps need an AuthSessionBroker in Providers. If the broker returns $null, the provider
-    uses integrated authentication (run-as credentials). To select a credential per step, use
+    An AuthSessionBroker in Providers is required. With the session type 'HostProcess', the provider
+    uses integrated authentication (the account of the host process). To select a credential per step, use
     With.AuthSessionName and With.AuthSessionOptions in step definitions.
 
     .PARAMETER AllowDelete
@@ -53,9 +53,8 @@ function New-IdleADIdentityProvider {
     a fake AD adapter without requiring a real Active Directory environment.
 
     .EXAMPLE
-    # Use integrated authentication (run-as): the broker returns no session
-    $authSessionBroker = [pscustomobject]@{}
-    $authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+    # Use integrated authentication: the account of the host process
+    $authSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
     $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
         Identity = New-IdleADIdentityProvider
         AuthSessionBroker = $authSessionBroker
@@ -277,10 +276,11 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        # If no AuthSession, return the default adapter
+        # The default adapter uses the account of the host process. The engine never passes $null: the broker
+        # selects this account with the session type 'HostProcess'. $null is only for direct calls of the provider.
         # Only validate prerequisites for the default adapter if it's the real one (not injected for tests)
         # Check TypeNames collection (PSTypeName in hashtable adds to TypeNames, not as a property)
-        if ($null -eq $AuthSession) {
+        if ($null -eq $AuthSession -or $AuthSession.PSObject.TypeNames -contains 'IdLE.HostProcessAuthSession') {
             $isRealAdapter = ($this.Adapter.PSObject.TypeNames -contains 'IdLE.ADAdapter')
 
             if ($isRealAdapter) {
@@ -305,27 +305,28 @@ function New-IdleADIdentityProvider {
             $credential = $AuthSession.Credential
         }
 
-        if ($null -ne $credential) {
-            # Creating new adapter with credential - validate prerequisites
-            $prereqCheck = Test-IdleADPrerequisites
-            if (-not $prereqCheck.IsHealthy) {
-                $missingList = $prereqCheck.MissingRequired -join ', '
-                $errorMsg = "AD provider operation cannot proceed. Required prerequisite(s) missing: $missingList"
-                if ($prereqCheck.Notes.Count -gt 0) {
-                    $errorMsg += "`n" + ($prereqCheck.Notes -join "`n")
-                }
-                throw $errorMsg
-            }
-            return New-IdleADAdapter -Credential $credential `
-                -PasswordGenerationFallbackMinLength $this.PasswordGenerationFallbackMinLength `
-                -PasswordGenerationRequireUpper $this.PasswordGenerationRequireUpper `
-                -PasswordGenerationRequireLower $this.PasswordGenerationRequireLower `
-                -PasswordGenerationRequireDigit $this.PasswordGenerationRequireDigit `
-                -PasswordGenerationRequireSpecial $this.PasswordGenerationRequireSpecial `
-                -PasswordGenerationSpecialCharSet $this.PasswordGenerationSpecialCharSet
+        # Do not use the account of the host process if the session has another form.
+        if ($credential -isnot [PSCredential]) {
+            throw "AuthSession format not recognized. Expected: PSCredential, object with a Credential property, or the session type 'HostProcess'."
         }
 
-        return $this.Adapter
+        # Creating new adapter with credential - validate prerequisites
+        $prereqCheck = Test-IdleADPrerequisites
+        if (-not $prereqCheck.IsHealthy) {
+            $missingList = $prereqCheck.MissingRequired -join ', '
+            $errorMsg = "AD provider operation cannot proceed. Required prerequisite(s) missing: $missingList"
+            if ($prereqCheck.Notes.Count -gt 0) {
+                $errorMsg += "`n" + ($prereqCheck.Notes -join "`n")
+            }
+            throw $errorMsg
+        }
+        return New-IdleADAdapter -Credential $credential `
+            -PasswordGenerationFallbackMinLength $this.PasswordGenerationFallbackMinLength `
+            -PasswordGenerationRequireUpper $this.PasswordGenerationRequireUpper `
+            -PasswordGenerationRequireLower $this.PasswordGenerationRequireLower `
+            -PasswordGenerationRequireDigit $this.PasswordGenerationRequireDigit `
+            -PasswordGenerationRequireSpecial $this.PasswordGenerationRequireSpecial `
+            -PasswordGenerationSpecialCharSet $this.PasswordGenerationSpecialCharSet
     }
 
     $provider | Add-Member -MemberType ScriptMethod -Name GetEffectiveAdapter -Value $getEffectiveAdapter -Force

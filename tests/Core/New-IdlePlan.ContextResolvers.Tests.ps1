@@ -307,6 +307,62 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $viewEntitlements.Count | Should -Be 1
             $viewEntitlements[0].Id | Should -Be 'auth-grp'
         }
+
+        Context 'without AuthSessionName' {
+            BeforeEach {
+                $script:SessionWorkflow = New-IdleTestWorkflowFile -FileName 'resolver-default-session.psd1' -Content @'
+@{
+  Name             = 'Default session'
+  LifecycleEvent   = 'Joiner'
+  ContextResolvers = @(@{ Capability = 'IdLE.Entitlement.List'; With = @{ IdentityKey = 'user1' } })
+  Steps            = @()
+}
+'@
+                # Calls has one entry per call: the received session.
+                $script:SessionProvider = [pscustomobject]@{ Calls = [System.Collections.Generic.List[object]]::new() }
+                $script:SessionProvider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value { @('IdLE.Entitlement.List') }
+                $script:SessionProvider | Add-Member -MemberType ScriptMethod -Name ListEntitlements -Value {
+                    param([string]$IdentityKey, [object]$AuthSession)
+                    $this.Calls.Add($AuthSession)
+                    return @()
+                }
+            }
+
+            It 'passes the default session of the broker' {
+                $providers = @{ Identity = $script:SessionProvider; AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession 'token' -AuthSessionType 'OAuth' }
+
+                $null = New-IdlePlan -WorkflowPath $script:SessionWorkflow -Request (New-IdleRequest -LifecycleEvent 'Joiner') -Providers $providers
+
+                $script:SessionProvider.Calls | Should -Be @('token')
+            }
+
+            It 'passes the session type HostProcess' {
+                $providers = @{ Identity = $script:SessionProvider; AuthSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess' }
+
+                $null = New-IdlePlan -WorkflowPath $script:SessionWorkflow -Request (New-IdleRequest -LifecycleEvent 'Joiner') -Providers $providers
+
+                $script:SessionProvider.Calls[0].PSObject.TypeNames | Should -Contain 'IdLE.HostProcessAuthSession'
+            }
+
+            # Otherwise the provider for Active Directory uses the account of the host process, although nobody selected it.
+            It 'does not call the provider <Case>' -ForEach @(
+                @{ Case = 'without a broker'; Broker = { $null }; Message = '*needs an auth session, but no AuthSessionBroker was found*' }
+                @{ Case = 'if the broker has no default session'; Message = '*No default auth session*'
+                    Broker = { New-IdleAuthSession -SessionMap @{ @{ AuthSessionName = 'AD' } = 'token' } -AuthSessionType 'OAuth' }
+                }
+                @{ Case = 'if the broker returns $null'; Message = '*AuthSessionBroker returned $null for the default auth session*'
+                    Broker = { [pscustomobject]@{} | Add-Member -PassThru -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null } }
+                }
+            ) {
+                $providers = @{ Identity = $script:SessionProvider }
+                $sessionBroker = & $Broker
+                if ($null -ne $sessionBroker) { $providers.AuthSessionBroker = $sessionBroker }
+
+                { New-IdlePlan -WorkflowPath $script:SessionWorkflow -Request (New-IdleRequest -LifecycleEvent 'Joiner') -Providers $providers } |
+                    Should -Throw -ExpectedMessage $Message
+                $script:SessionProvider.Calls.Count | Should -Be 0
+            }
+        }
     }
 
     Context 'Provider ambiguity detection' {
@@ -1145,6 +1201,8 @@ Describe 'New-IdlePlan - ContextResolvers' {
 
     Context 'IdLE.Entitlement.List With.Kind' {
         BeforeAll {
+            $script:KindBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
+
             function script:New-KindResolverWorkflow {
                 param([object[]] $ResolverWith)
 
@@ -1200,7 +1258,7 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $provider = New-KindListProvider -WithKindParameter
             $wfPath = New-KindResolverWorkflow -ResolverWith @(@{ IdentityKey = 'user1'; Provider = 'Identity'; Kind = 'Group' })
 
-            $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider }
+            $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider; AuthSessionBroker = $script:KindBroker }
 
             $provider.CapturedKind | Should -Be 'Group'
             $entitlements = @($plan.Request.Context.Providers.Identity.Default.Identity.Entitlements)
@@ -1213,7 +1271,7 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $provider = New-KindListProvider
             $wfPath = New-KindResolverWorkflow -ResolverWith @(@{ IdentityKey = 'user1'; Provider = 'Identity'; Kind = 'role' })
 
-            $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider }
+            $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider; AuthSessionBroker = $script:KindBroker }
 
             $entitlements = @($plan.Request.Context.Providers.Identity.Default.Identity.Entitlements)
             $entitlements.Count | Should -Be 1
@@ -1224,7 +1282,7 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $provider = New-KindListProvider -WithKindParameter
             $wfPath = New-KindResolverWorkflow -ResolverWith @(@{ IdentityKey = 'user1'; Provider = 'Identity' })
 
-            $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider }
+            $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider; AuthSessionBroker = $script:KindBroker }
 
             $provider.CapturedKind | Should -BeNullOrEmpty
             @($plan.Request.Context.Providers.Identity.Default.Identity.Entitlements).Count | Should -Be 2
@@ -1234,7 +1292,7 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $provider = New-KindListProvider -WithKindParameter
             $wfPath = New-KindResolverWorkflow -ResolverWith @(@{ IdentityKey = 'user1'; Provider = 'Identity'; Kind = 5 })
 
-            { New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider } } |
+            { New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider; AuthSessionBroker = $script:KindBroker } } |
                 Should -Throw -ExpectedMessage "*'ContextResolvers``[0``].With.Kind' must be a non-empty string*"
         }
 
@@ -1262,7 +1320,7 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $wfPath = New-KindResolverWorkflow -ResolverWith @(@{ IdentityKey = 'user1'; Provider = 'Identity'; Kind = '{{Request.Intent.KindNumber}}' })
             $req = New-IdleTestRequest -LifecycleEvent 'Joiner' -Intent @{ KindNumber = 5 }
 
-            { New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers @{ Identity = $provider } } |
+            { New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers @{ Identity = $provider; AuthSessionBroker = $script:KindBroker } } |
                 Should -Throw -ExpectedMessage '*With.Kind must be a non-empty string*'
         }
 
@@ -1274,7 +1332,7 @@ Describe 'New-IdlePlan - ContextResolvers' {
                 @{ IdentityKey = 'user1'; Provider = 'Identity'; Kind = 'AdministrativeUnit' }
             )
 
-            { New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider } } |
+            { New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ Identity = $provider; AuthSessionBroker = $script:KindBroker } } |
                 Should -Throw -ExpectedMessage "*ContextResolvers``[1``] resolves capability 'IdLE.Entitlement.List' for provider 'Identity' and auth session 'Default', which ContextResolvers``[0``] already resolves*"
         }
     }

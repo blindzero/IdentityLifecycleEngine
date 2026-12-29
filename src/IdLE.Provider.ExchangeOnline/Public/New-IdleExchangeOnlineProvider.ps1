@@ -33,9 +33,8 @@ function New-IdleExchangeOnlineProvider {
     # Basic usage with delegated auth
     # Host establishes connection first
     Connect-ExchangeOnline -UserPrincipalName admin@contoso.com
-    # The broker returns no session object: the provider uses this connection
-    $authSessionBroker = [pscustomobject]@{}
-    $authSessionBroker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+    # The broker selects this connection
+    $authSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'
     $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
         ExchangeOnline = New-IdleExchangeOnlineProvider
         AuthSessionBroker = $authSessionBroker
@@ -112,8 +111,8 @@ function New-IdleExchangeOnlineProvider {
             }
         }
 
-        if ($null -eq $AuthSession) {
-            # For tests/development, allow null but commands will use existing session
+        if ($null -eq $AuthSession -or $AuthSession.PSObject.TypeNames -contains 'IdLE.HostProcessAuthSession') {
+            # The commands use the connection that the host opened. $null is only for direct calls of the provider.
             return $null
         }
 

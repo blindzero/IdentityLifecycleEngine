@@ -21,8 +21,8 @@ in the step types: `Identity`.
 
 ## Authentication
 
-The auth session is a `PSCredential`. If the broker returns `$null`, the provider uses the account of the host process, see
-[Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
+The auth session is a `PSCredential`. With the session type `HostProcess`, the provider uses the account of the host
+process, see [Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
 
 ```powershell
 $providers = @{

@@ -196,16 +196,37 @@ Describe 'AuthSessionBroker requirement (Invoke-IdlePlan)' {
         $script:Calls.Count | Should -Be 0
     }
 
-    It 'calls the provider without a session if the broker returns $null' {
+    It 'fails the step if the broker returns $null' {
         $broker = [pscustomobject]@{}
         $broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
         $providers = @{ Identity = $script:DirectoryProvider; AuthSessionBroker = $broker }
         $plan = New-IdlePlan -WorkflowPath $script:WorkflowPath -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers
 
-        $result = Invoke-IdlePlan -Plan $plan -Providers $providers
+        $result = Invoke-IdlePlan -Plan $plan
 
-        $result.Steps[0].Status | Should -Be 'Completed'
+        $result.Steps[0].Status | Should -Be 'Failed'
+        $result.Steps[0].Error | Should -BeLike '*AuthSessionBroker returned $null*HostProcess*'
+        $script:Calls.Count | Should -Be 0
+    }
+
+    It 'passes the session type HostProcess of <Case> to the provider' -ForEach @(
+        @{ Case = 'New-IdleAuthSession'; Broker = { New-IdleAuthSession -AuthSessionType 'HostProcess' } }
+        @{ Case = 'an own broker (hashtable)'; Broker = {
+                [pscustomobject]@{} | Add-Member -PassThru -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) @{ AuthSessionType = 'HostProcess' } }
+            }
+        }
+        @{ Case = 'an own broker (object)'; Broker = {
+                [pscustomobject]@{} | Add-Member -PassThru -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) [pscustomobject]@{ AuthSessionType = 'HostProcess' } }
+            }
+        }
+    ) {
+        $providers = @{ Identity = $script:DirectoryProvider; AuthSessionBroker = & $Broker }
+        $plan = New-IdlePlan -WorkflowPath $script:WorkflowPath -Request (New-IdleRequest -LifecycleEvent 'Leaver') -Providers $providers
+
+        $result = Invoke-IdlePlan -Plan $plan
+
+        $result.Steps[0].Status | Should -Be 'Completed' -Because $result.Steps[0].Error
         $script:Calls.Count | Should -Be 1
-        $script:Calls[0] | Should -BeNullOrEmpty
+        $script:Calls[0].PSObject.TypeNames | Should -Contain 'IdLE.HostProcessAuthSession'
     }
 }

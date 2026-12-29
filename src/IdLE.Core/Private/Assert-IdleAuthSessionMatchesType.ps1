@@ -23,7 +23,7 @@ function Assert-IdleAuthSessionMatchesType {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('OAuth', 'PSRemoting', 'Credential')]
+        [ValidateSet('OAuth', 'PSRemoting', 'Credential', 'HostProcess')]
         [string] $AuthSessionType,
 
         [Parameter(Mandatory)]
@@ -39,6 +39,12 @@ function Assert-IdleAuthSessionMatchesType {
     }
 
     switch ($AuthSessionType) {
+        'HostProcess' {
+            if ($Session.PSObject.TypeNames -notcontains 'IdLE.HostProcessAuthSession') {
+                throw "Auth session validation failed for '$SessionName': AuthSessionType='HostProcess' has no session value."
+            }
+        }
+
         'Credential' {
             if ($Session -isnot [pscredential]) {
                 $actualType = $Session.GetType().FullName

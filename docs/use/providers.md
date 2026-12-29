@@ -33,7 +33,7 @@ with `With.AuthSessionName` and `With.AuthSessionOptions`. If the step has no `A
 - Mailbox steps use the provider alias as the name, for example `ExchangeOnline`.
 - All other steps get the default session, and `AuthSessionOptions` has no effect.
 
-| Provider | Auth session | If the broker returns `$null` |
+| Provider | Auth session | Session type `HostProcess` |
 | --- | --- | --- |
 | Active Directory | `PSCredential` | Uses the account of the host process |
 | Entra ID | Access token for Microsoft Graph: text, or an object with `AccessToken` | Error |
@@ -41,12 +41,14 @@ with `With.AuthSessionName` and `With.AuthSessionOptions`. If the step has no `A
 | Entra Connect | `PSCredential` | Error |
 | Mock | Not used | No effect |
 
-Without a broker, the steps of all these providers fail, except for the mock provider without `AuthSessionName`.
+The broker always decides which identity a provider uses. Without a broker, or if the broker returns `$null`, the steps and
+context resolvers of all these providers fail, except for the mock provider without `AuthSessionName`.
 
 ## Broker
 
 [New-IdleAuthSession](../reference/cmdlets/New-IdleAuthSession.md) creates a broker. `-AuthSessionType` is the type of its
-sessions: `Credential`, `OAuth` or `PSRemoting`.
+sessions: `Credential`, `OAuth`, `PSRemoting` or `HostProcess`. `HostProcess` has no value: the provider uses the identity of
+the host process, for example the account that runs PowerShell.
 
 It selects the session in this order:
 
@@ -67,7 +69,8 @@ A broker is an object with the method `AcquireAuthSession(Name, Options)`.
 
 - `Name` is `With.AuthSessionName`, or an empty text for the default session.
 - `Options` contains `With.AuthSessionOptions`. During execution, IdLE adds `CorrelationId` and `Actor`.
-- The return value is the session, or `$null`.
+- The return value is the session. For the identity of the host process, return `@{ AuthSessionType = 'HostProcess' }`.
+  `$null` is an error.
 
 ## Example
 

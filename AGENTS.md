@@ -94,6 +94,7 @@ The engine (`IdLE.Core`) must **not** depend on:
 - Authentication model (no prompting):
   - Providers must not prompt interactively or implement ad-hoc login flows.
   - Hosts MUST provide an `AuthSessionBroker`. The engine acquires the auth session from it and passes it to provider methods that declare an `AuthSession` parameter.
+  - A broker that returns `$null` is an error. To use the identity of the host process, the broker returns the session type `HostProcess`. Do not add implicit fallbacks to another identity.
   - Steps and providers MUST NOT acquire auth sessions themselves. The workflow selects the session with `With.AuthSessionName` and `With.AuthSessionOptions`.
   - Do not pass secrets or credential objects via provider options or workflow configuration; provider options must remain data-only (no ScriptBlocks, no executable objects).
 

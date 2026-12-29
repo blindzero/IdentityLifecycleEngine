@@ -41,6 +41,15 @@ $authSessionBroker = New-IdleAuthSession -SessionMap @{
 }
 ```
 
+### EXAMPLE 3
+```
+# Active Directory with the account of the host process, Entra ID with a token
+$authSessionBroker = New-IdleAuthSession -SessionMap @{
+    @{ AuthSessionName = 'AD' } = @{ AuthSessionType = 'HostProcess' }
+    @{ AuthSessionName = 'MicrosoftGraph' } = @{ AuthSessionType = 'OAuth'; Credential = $token }
+}
+```
+
 ## PARAMETERS
 
 ### -SessionMap
@@ -83,6 +92,8 @@ Valid values:
 - 'OAuth': Token-based authentication (e.g., Microsoft Graph, Exchange Online)
 - 'PSRemoting': PowerShell remoting execution context (e.g., Entra Connect)
 - 'Credential': Credential-based authentication (e.g., Active Directory, mock providers)
+- 'HostProcess': The identity of the host process.
+Has no session value.
 
 ```yaml
 Type: String

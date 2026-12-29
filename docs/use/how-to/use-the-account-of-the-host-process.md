@@ -17,12 +17,14 @@ IdLE changes Active Directory with the account that runs your script or service.
 
 ## Steps
 
-1. Create a broker that always returns `$null`:
+1. Create a broker that selects the host process for every step:
 
    ```powershell
-   $broker = [pscustomobject]@{}
-   $broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $null }
+   $broker = New-IdleAuthSession -AuthSessionType 'HostProcess'
    ```
+
+   If other steps need a credential or a token, use `@{ AuthSessionType = 'HostProcess' }` as a value in the
+   [session map](../providers.md#broker).
 
 2. Add the broker to the provider map:
 

@@ -17,7 +17,7 @@ doc_type: reference
 
 ## Authentication
 
-The auth session is a <type>. <What happens if the broker returns `$null`.>
+The auth session is a <type>. <What the session type `HostProcess` does.>
 
 ```powershell
 $providers = @{
