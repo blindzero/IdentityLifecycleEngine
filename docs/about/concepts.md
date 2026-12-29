@@ -24,7 +24,7 @@ step. So a run does not stop in the middle because of them.
 | --- | --- | --- |
 | Host | Creates the request and the providers, authenticates, receives events | |
 | Engine | Checks the workflow, builds the plan, runs the steps, retries, writes events | Know a target system or show prompts |
-| Step type | One change, for example "the account is disabled". It first checks if the change is necessary. | Know which target system it works with, or authenticate |
+| Step type | One change, for example "the account is disabled". It makes the change only if it is necessary. Exception: `IdLE.Step.EmitEvent` writes its event in every run. | Know which target system it works with, or authenticate |
 | Provider | Reads and writes one target system | Decide what should happen, or authenticate |
 
 This is why you can test a workflow with the mock provider and use the same workflow with a real system.
@@ -66,7 +66,8 @@ would pass because its data is missing.
 
 ## Plan and export
 
-A plan belongs to one request. It contains the steps with all values, so the execution does not read the workflow again.
+A plan belongs to one request. It contains the steps with their values, so the execution does not read the
+workflow again. Only values of earlier steps (`State.*`) are still open: the plan and its export show the template.
 
 An export is a JSON copy of the plan for people and tools. IdLE cannot execute it. A run that must match an approved export
 builds a new plan and compares it. See [Export a plan for review](../use/plan-export.md).
@@ -77,7 +78,8 @@ If a step fails, IdLE stops. The next steps can depend on it, so continuing woul
 that already ran, because many changes cannot be undone safely. A workflow can define `OnFailureSteps`, for example to
 inform the service desk.
 
-Temporary errors such as throttling are different: IdLE repeats the step before it counts as failed.
+Temporary errors such as throttling are different. If the provider marks an error as transient, IdLE repeats the step
+before it counts as failed. The providers of IdLE do this for the usual temporary errors.
 
 ## Events
 
