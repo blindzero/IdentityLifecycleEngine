@@ -55,4 +55,4 @@ change and name the issue.
 - The [concepts](docs/about/concepts.md) and the [security rules](docs/about/security.md) are still true.
 - Exported functions have comment-based help.
 - The documentation is up to date, see [Documentation](docs/develop/documentation.md).
-- The required checks pass, see [Checks of a pull request](docs/develop/ci.md).
+- The required checks pass, see [CI workflows](docs/develop/ci.md).

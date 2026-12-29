@@ -333,3 +333,34 @@ Describe 'docs/use/walkthrough' {
         }
     }
 }
+
+
+Describe 'docs/reference/specs/plan-export.md' {
+    It 'shows exactly the output of Export-IdlePlan' {
+        $page = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath 'docs/reference/specs/plan-export.md') -Raw) -replace "`r`n", "`n"
+        $example = [regex]::Match($page, '(?s)```json\n(.*?)\n```').Groups[1].Value
+        $request = New-IdleRequest -LifecycleEvent 'Leaver' -CorrelationId '123e4567-e89b-12d3-a456-426614174000' -Actor 'HR system' -IdentityKeys @{
+            SamAccountName = 'mpower'
+        } -Intent @{ UserPrincipalName = 'max.power@contoso.com' }
+        $workflow = New-IdleTestWorkflowFile -FileName 'export.psd1' -Content @'
+@{
+  Name           = 'Leaver'
+  LifecycleEvent = 'Leaver'
+  Steps          = @(
+    @{
+      Name = 'Convert to shared mailbox'
+      Type = 'IdLE.Step.Mailbox.EnsureType'
+      With = @{ IdentityKey = '{{Request.Intent.UserPrincipalName}}'; MailboxType = 'Shared' }
+    }
+  )
+}
+'@
+        $providers = @{ ExchangeOnline = New-IdleExchangeOnlineProvider -WarningAction SilentlyContinue }
+
+        $json = Export-IdlePlan -Plan (New-IdlePlan -WorkflowPath $workflow -Request $request -Providers $providers)
+
+        # The version of the modules changes with each release.
+        $json = [regex]::Replace($json, '"version": "[^"]+"', '"version": "1.0.0"')
+        $json | Should -BeExactly $example
+    }
+}
