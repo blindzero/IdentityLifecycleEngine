@@ -22,6 +22,7 @@
         'PSAvoidUsingEmptyCatchBlock',
         'PSReviewUnusedParameter',
         'PSUseDeclaredVarsMoreThanAssignments',
+        'PSUseCompatibleTypes',
         'PSAvoidTrailingWhitespace',
 
         # Security / risky constructs
@@ -35,6 +36,15 @@
     )
 
     Rules        = @{
+        # The manifests declare PowerShell 7.0. A newer .NET version has more methods, which fail there.
+        PSUseCompatibleTypes = @{
+            Enable         = $true
+            TargetProfiles = @(
+                'win-8_x64_10.0.17763.0_7.0.0_x64_3.1.2_core',
+                'ubuntu_x64_18.04_7.0.0_x64_3.1.2_core'
+            )
+        }
+
         PSUseConsistentIndentation = @{
             Enable              = $true
             IndentationSize     = 4
