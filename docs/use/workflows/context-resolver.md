@@ -56,6 +56,8 @@ The provider alias and `AuthSessionName` contain only letters, digits, `-` and `
 | `Request.Context.Current.<Data>` | The provider and the session of the step, only in `Precondition` |
 
 - `<Session>` is `AuthSessionName`, or `Default`.
+- `Current` uses the values in `With` of the step: `Provider` (or the default alias of the step type) and
+  `AuthSessionName` (or `Default`). It is empty if no context resolver used this provider and session.
 - If a view contains the entitlements of several context resolvers, the lists are combined.
 - If a view contains several profiles, only the last one counts. The order is by alias, then by session.
 
