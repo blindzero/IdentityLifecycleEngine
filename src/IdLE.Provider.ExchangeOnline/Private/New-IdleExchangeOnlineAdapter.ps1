@@ -1,3 +1,7 @@
+# Prefix of a connection -> time when its token expires. For the whole module: each plan can have its own provider,
+# but the connections are shared by all providers in the process.
+$script:IdleExchangeOnlineTokenExpiry = @{}
+
 function New-IdleExchangeOnlineAdapter {
     <#
     .SYNOPSIS
@@ -108,8 +112,10 @@ function New-IdleExchangeOnlineAdapter {
 
         # A host that runs for a long time gets new tokens. Close the connections of the provider with an old one.
         foreach ($connection in $connections) {
-            if ($null -ne $connection.TokenExpiryTimeUTC -and [datetimeoffset]$connection.TokenExpiryTimeUTC -lt [datetimeoffset]::UtcNow) {
+            $expiry = $script:IdleExchangeOnlineTokenExpiry[[string]$connection.ModulePrefix]
+            if ($null -ne $expiry -and $expiry -lt [datetimeoffset]::UtcNow) {
                 Disconnect-ExchangeOnline -ModulePrefix $connection.ModulePrefix -Confirm:$false -ErrorAction SilentlyContinue
+                $script:IdleExchangeOnlineTokenExpiry.Remove([string]$connection.ModulePrefix)
             }
             elseif ($connection.ModulePrefix -eq $prefix) {
                 return $prefix
@@ -131,6 +137,7 @@ function New-IdleExchangeOnlineAdapter {
         foreach ($name in $Session.Keys) { $params[$name] = $Session[$name] }
 
         $null = $this.InvokeSafely('Connect-ExchangeOnline', $params, $null)
+        $script:IdleExchangeOnlineTokenExpiry[$prefix] = Get-IdleExchangeOnlineTokenExpiry -AccessToken $Session.AccessToken
         return $prefix
     } -Force
 

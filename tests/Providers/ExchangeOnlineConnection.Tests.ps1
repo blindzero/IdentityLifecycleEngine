@@ -25,7 +25,7 @@ BeforeAll {
 
             $account = if ($AccessToken) { "$AccessToken@$Organization$UserPrincipalName" } else { 'host' }
             $State.Connects += $account
-            $State.Connections += [pscustomobject]@{ ModulePrefix = $Prefix; TokenExpiryTimeUTC = [datetimeoffset]::UtcNow.AddHours(1); Account = $account }
+            $State.Connections += [pscustomobject]@{ ModulePrefix = $Prefix; TokenExpiryTimeUTC = [datetimeoffset]::MaxValue; Account = $account }
 
             foreach ($command in $State.Commands) {
                 if ($CommandName -and $CommandName -notcontains $command) { throw "Command $command is not in CommandName." }
@@ -74,6 +74,13 @@ BeforeAll {
     function New-TestSession {
         param([string] $Token, [string] $Organization = 'contoso.onmicrosoft.com')
         [pscustomobject]@{ AccessToken = $Token; Organization = $Organization }
+    }
+
+    # A token with the claim exp, as Entra ID issues it. Get-ConnectionInformation does not return this time.
+    function New-TestToken {
+        param([datetimeoffset] $Expiry)
+        $payload = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("{`"exp`":$($Expiry.ToUnixTimeSeconds())}"))
+        "header.$($payload.TrimEnd('=').Replace('+', '-').Replace('/', '_')).signature"
     }
 
     function Invoke-TestWorkflow {
@@ -179,12 +186,15 @@ Describe 'Exchange Online provider: connection of the auth session' {
 
     It 'connects again with a new token, and closes the connection with the expired one' {
         Connect-ExchangeOnline
-        $null = Invoke-TestWorkflow -Broker (New-IdleAuthSession -DefaultAuthSession (New-TestSession -Token 'old') -AuthSessionType 'OAuth')
-        foreach ($connection in $script:State.Connections) { $connection.TokenExpiryTimeUTC = [datetimeoffset]::UtcNow.AddMinutes(-1) }
+        $expired = New-TestToken -Expiry ([datetimeoffset]::UtcNow.AddMinutes(-1))
+        $valid = New-TestToken -Expiry ([datetimeoffset]::UtcNow.AddHours(1))
+        foreach ($token in $expired, $valid) {
+            $null = Invoke-TestWorkflow -Broker (New-IdleAuthSession -DefaultAuthSession (New-TestSession -Token $token) -AuthSessionType 'OAuth')
+        }
 
         $null = Invoke-TestWorkflow -Broker (New-IdleAuthSession -DefaultAuthSession (New-TestSession -Token 'new') -AuthSessionType 'OAuth')
 
-        $script:State.Connections.Account | Should -Be @('host', 'new@contoso.onmicrosoft.com')
+        $script:State.Connections.Account | Should -Be @('host', "$valid@contoso.onmicrosoft.com", 'new@contoso.onmicrosoft.com')
         $script:State.Calls[-1] | Should -Be 'Get-Mailbox new@contoso.onmicrosoft.com'
     }
 
