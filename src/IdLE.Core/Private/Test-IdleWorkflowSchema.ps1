@@ -227,7 +227,7 @@ function Test-IdleWorkflowSchema {
     }
 
     if (-not $Workflow.ContainsKey('Steps') -or $null -eq $Workflow.Steps) {
-        $errors.Add("Missing required root key 'Steps'.")
+        $errors.Add("Missing or empty required root key 'Steps'.")
     }
     else {
         Test-IdleWorkflowStepCollection -StepCollection $Workflow.Steps -CollectionName 'Steps' -DuplicateNameErrorTemplate "Duplicate step name '{0}' detected. Step names must be unique." -ErrorList $errors
