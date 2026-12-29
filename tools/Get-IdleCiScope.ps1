@@ -70,6 +70,7 @@ $ErrorActionPreference = 'Stop'
 $testedMarkdown = @(
     'docs/extend/events.md'
     'docs/reference/capabilities.md'
+    'docs/reference/specs/plan-export.md'
     'docs/use/quickstart.md'
     'docs/use/workflows/conditions.md'
     'docs/use/how-to/run-only-an-approved-plan.md'
