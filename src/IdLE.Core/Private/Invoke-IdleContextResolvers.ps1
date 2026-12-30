@@ -162,6 +162,7 @@ function Invoke-IdleContextResolvers {
         }
         else {
             # An empty name requests the default session of the broker, as for steps.
+            Write-IdleAuthSessionOptionsWarning -With $with -Source $resolverPath
             $sessionName = ''
             $sessionOptions = $null
 

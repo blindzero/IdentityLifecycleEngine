@@ -230,3 +230,40 @@ Describe 'AuthSessionBroker requirement (Invoke-IdlePlan)' {
         $script:Calls[0].PSObject.TypeNames | Should -Contain 'IdLE.HostProcessAuthSession'
     }
 }
+
+Describe 'AuthSessionOptions without AuthSessionName (New-IdlePlan)' {
+    BeforeAll {
+        # Before, the options had no effect without a hint, so a step ran with the default session.
+        function Get-PlanWarning {
+            param([string] $Content)
+
+            $path = New-IdleTestWorkflowFile -BasePath $TestDrive -FileName 'options.psd1' -Content "@{ Name = 'Options'; LifecycleEvent = 'Joiner'; $Content }"
+            $providers = @{
+                Identity       = New-IdleMockIdentityProvider
+                ExchangeOnline = [pscustomobject]@{} | Add-Member -PassThru -MemberType ScriptMethod -Name GetCapabilities -Value { 'IdLE.Mailbox.Info.Read' }
+            }
+            $output = New-IdlePlan -WorkflowPath $path -Request (New-IdleTestRequest) -Providers $providers 3>&1
+            @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { [string]$_ })
+        }
+
+        Import-IdleTestMailboxModule
+    }
+
+    It 'warns for <Name>' -ForEach @(
+        @{ Name = 'a step'; Label = "Step 'Disable'"; Content = "Steps = @(@{ Name = 'Disable'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'user1'; AuthSessionOptions = @{ Role = 'Tier0' } } })" }
+        @{ Name = 'a context resolver'; Label = 'ContextResolvers[0]'; Content = "ContextResolvers = @(@{ Capability = 'IdLE.Identity.Read'; With = @{ IdentityKey = 'user1'; AuthSessionOptions = @{ Role = 'Tier0' } } }); Steps = @(@{ Name = 'Report'; Type = 'IdLE.Step.EmitEvent' })" }
+    ) {
+        $warnings = @(Get-PlanWarning -Content $Content)
+
+        $warnings.Count | Should -Be 1
+        $warnings[0] | Should -BeLike ([WildcardPattern]::Escape($Label) + '*AuthSessionOptions*no effect*AuthSessionName*')
+    }
+
+    It 'does not warn for <Name>' -ForEach @(
+        @{ Name = 'a step with a name'; With = "AuthSessionName = 'AD'; AuthSessionOptions = @{ Role = 'Tier0' }"; Type = 'IdLE.Step.DisableIdentity' }
+        @{ Name = 'empty options'; With = 'AuthSessionOptions = @{}'; Type = 'IdLE.Step.DisableIdentity' }
+        @{ Name = 'a mailbox step, which gets its name from the provider alias'; With = "AuthSessionOptions = @{ Role = 'Tier0' }"; Type = 'IdLE.Step.Mailbox.GetInfo' }
+    ) {
+        Get-PlanWarning -Content "Steps = @(@{ Name = 'Step'; Type = '$Type'; With = @{ IdentityKey = 'user1'; $With } })" | Should -BeNullOrEmpty
+    }
+}

@@ -64,7 +64,9 @@ function New-IdleEntraIDIdentityProvider {
         Identity = $provider
         AuthSessionBroker = $authSessionBroker
     }
-    # Workflow steps specify: With.AuthSessionOptions = @{ Role = 'Tier0' }
+    # Workflow steps select the token with both keys. Without AuthSessionName, the options have no effect:
+    # With.AuthSessionName = 'MicrosoftGraph'
+    # With.AuthSessionOptions = @{ Role = 'Tier0' }
 
     .EXAMPLE
     # Enable delete capability (opt-in)
