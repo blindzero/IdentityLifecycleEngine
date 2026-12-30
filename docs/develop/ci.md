@@ -5,8 +5,8 @@ doc_type: reference
 
 ## Summary
 
-Two checks of a pull request are required for a merge: **CI Gate** and **Claude review**. The branch must also be up to date with `main`, and
-all review threads must be resolved.
+Two checks of a pull request are required for a merge: **CI Gate** and **Claude review**. The branch must also be up to date
+with `main`, and all review threads must be resolved. The rules of the branch also block errors from GitHub Code Quality.
 
 ## CI Gate
 
@@ -25,8 +25,8 @@ the jobs of these areas run.
   this script. Exception: `tests/Examples/DocumentationPages.Tests.ps1` runs in the docs audit job.
 - A new job must be in the `needs` list and in the checks of the job **CI Gate**.
 
-The results of the tests, the coverage and PSScriptAnalyzer are in the pull request. The files are in the artifacts of the
-run:
+The pull request shows the results of the tests and the coverage. The findings of PSScriptAnalyzer are in the log of its job,
+and for `main` also in the code scanning of GitHub. The files are in the artifacts of the run:
 
 | File in `artifacts/` | Content |
 | --- | --- |
@@ -62,22 +62,27 @@ In a pull request it can also commit changes to the branch. This works only for 
 
 ## Release workflow
 
-The workflow `.github/workflows/release.yml` starts for tags that begin with `v`. It checks:
+The workflow `.github/workflows/release.yml` starts for tags that begin with `v`, or by hand. For a tag, it checks before the
+release on GitHub:
 
 | Check | Correction |
 | --- | --- |
 | The tag is on the newest commit of `main` | New tag on this commit |
 | `ci.yml` is green for this commit | Pull request |
 | All modules have the version of the tag | Pull request with `tools/Set-IdleModuleVersion.ps1` |
-| The package can be published to a local repository, installed and imported | See the job `psgallery_local_test` |
+
+After the release on GitHub, the job `psgallery_local_test` publishes the package to a local repository, installs it and
+imports it. If this fails, nothing is published in the PowerShell Gallery, but the release on GitHub already exists.
 
 - `tools/New-IdleReleaseArtifact.ps1` builds the ZIP file for GitHub. With `-ListOnly` it shows only the list of files.
 - `tools/New-IdleModulePackage.ps1` builds the package for the PowerShell Gallery. It copies the modules from the list
   `NestedModules` in `src/IdLE/IdLE.psd1` into one folder and changes the paths in the manifest.
-- Only a stable tag starts the job for the PowerShell Gallery. The job waits for the approval of the environment
-  `psgallery-prod`.
+- Only a stable tag starts the job for the PowerShell Gallery, or a run by hand with a stable tag name and
+  `publish_psgallery`. The job waits for the approval of the environment `psgallery-prod`.
 
 ## Example
 
-A pull request changes only `docs/use/providers.md`. The area is `site`, so the docs audit, Vale and the website build run.
+A pull request changes only `docs/about/concepts.md`. The area is `site`, so the docs audit, Vale and the website build run.
 Pester and PSScriptAnalyzer are skipped, and **CI Gate** passes.
+
+If it also changes `docs/use/providers.md`, Pester and PSScriptAnalyzer run too, because a test reads this page.

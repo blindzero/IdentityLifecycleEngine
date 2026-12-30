@@ -33,7 +33,7 @@ write the same files as in CI, see [CI workflows](./ci.md).
 | `Integration/` | Active Directory provider with AD LDS, see [Integration tests](#integration-tests) |
 | `fixtures/` | Files for tests |
 
-Every test file starts with `tests/_testHelpers.ps1`. It loads the other helpers.
+Every test file starts with `tests/_testHelpers.ps1`, except for `Integration/`. It loads the other helpers.
 
 ## What to test where
 

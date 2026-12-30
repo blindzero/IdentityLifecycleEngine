@@ -235,7 +235,8 @@ pwsh -NoProfile -File ./tools/Generate-IdleStepReference.ps1
 ```
 
 The pages of the commands have the usual structure of PowerShell help. The pages of the step types follow the type
-`reference`. Their generator reads these parts of the help and fails if one is missing:
+`reference`. Their generator reads these parts of the help and fails if one is missing. Exception: for `.OUTPUTS`, only the
+keys of `State` are required.
 
 | Part of the help | Used for |
 | --- | --- |

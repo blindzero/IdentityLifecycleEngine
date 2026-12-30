@@ -572,14 +572,14 @@ OnFailureSteps are executed in **best-effort mode**:
 
 ```powershell
 $result.Status                # 'Failed' when primary steps fail
-$result.Steps                 # Array of primary step results (only executed steps)
+$result.Steps                 # Results of the primary steps up to the failure, also steps that are NotApplicable
 $result.OnFailure.Status      # 'NotRun', 'Completed', or 'PartiallyFailed'
 $result.OnFailure.Steps       # Array of OnFailure step results
 ```
 
 **OnFailure status values:**
 
-- `NotRun`: No primary steps failed, OnFailure steps were not executed
+- `NotRun`: No primary step failed, also if a step is `Blocked`. OnFailure steps were not executed
 - `Completed`: All OnFailure steps succeeded
 - `PartiallyFailed`: At least one OnFailure step failed, but execution continued
 
