@@ -95,6 +95,8 @@ function Assert-IdleExecutionOptions {
     # Reject ScriptBlocks anywhere in ExecutionOptions
     Assert-IdleNoScriptBlock -InputObject $ExecutionOptions -Path 'ExecutionOptions'
 
+    Write-IdleUnknownOptionWarning -Options $ExecutionOptions -AllowedKeys @('RetryProfiles', 'DefaultRetryProfile') -Source 'ExecutionOptions'
+
     # Validate RetryProfiles if present
     if ($ExecutionOptions.Contains('RetryProfiles')) {
         $retryProfiles = $ExecutionOptions['RetryProfiles']
@@ -150,14 +152,38 @@ function Assert-IdleExecutionOptions {
         }
 
         # DefaultRetryProfile must reference a valid profile key
-        if ($null -ne $defaultProfile -and $ExecutionOptions.Contains('RetryProfiles')) {
+        if ($null -ne $defaultProfile) {
             $retryProfiles = $ExecutionOptions['RetryProfiles']
-            if ($null -ne $retryProfiles -and -not $retryProfiles.Contains([string]$defaultProfile)) {
+            if ($null -eq $retryProfiles) {
+                Write-Warning "ExecutionOptions: DefaultRetryProfile '$defaultProfile' has no effect, because there are no RetryProfiles. The default values are used."
+            }
+            elseif (-not $retryProfiles.Contains([string]$defaultProfile)) {
                 throw [System.ArgumentException]::new(
                     "DefaultRetryProfile '$defaultProfile' references a profile that does not exist in RetryProfiles.",
                     'ExecutionOptions'
                 )
             }
+        }
+    }
+}
+
+function Write-IdleUnknownOptionWarning {
+    # Only a warning: options with an unknown key were always accepted, so an error could break existing hosts.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary] $Options,
+
+        [Parameter(Mandatory)]
+        [string[]] $AllowedKeys,
+
+        [Parameter(Mandatory)]
+        [string] $Source
+    )
+
+    foreach ($key in $Options.PSBase.Keys) {
+        if ($AllowedKeys -notcontains [string]$key) {
+            Write-Warning "${Source}: unknown key '$key' has no effect. Supported keys: $($AllowedKeys -join ', ')."
         }
     }
 }
@@ -173,6 +199,9 @@ function Assert-IdleRetryProfile {
         [ValidateNotNullOrEmpty()]
         [string] $ProfileKey
     )
+
+    Write-IdleUnknownOptionWarning -Options $Profile -Source "RetryProfile '$ProfileKey'" `
+        -AllowedKeys @('MaxAttempts', 'InitialDelayMilliseconds', 'BackoffFactor', 'MaxDelayMilliseconds', 'JitterRatio')
 
     # Validate MaxAttempts (0..10)
     if ($Profile.Contains('MaxAttempts')) {
@@ -217,21 +246,16 @@ function Assert-IdleRetryProfile {
                 'ExecutionOptions'
             )
         }
+    }
 
-        # Check that MaxDelayMilliseconds >= InitialDelayMilliseconds
-        # Use the profile's InitialDelayMilliseconds if present, otherwise use engine default (250ms)
-        $initialDelay = if ($Profile.Contains('InitialDelayMilliseconds')) {
-            $Profile['InitialDelayMilliseconds']
-        } else {
-            250  # Engine default
-        }
-        
-        if ($maxDelay -lt $initialDelay) {
-            throw [System.ArgumentException]::new(
-                "RetryProfile '$ProfileKey': MaxDelayMilliseconds ($maxDelay) must be >= InitialDelayMilliseconds ($initialDelay).",
-                'ExecutionOptions'
-            )
-        }
+    # MaxDelayMilliseconds must be >= InitialDelayMilliseconds, also if one of them has the default of the engine.
+    $initialDelay = if ($Profile.Contains('InitialDelayMilliseconds')) { $Profile['InitialDelayMilliseconds'] } else { 250 }
+    $maxDelay = if ($Profile.Contains('MaxDelayMilliseconds')) { $Profile['MaxDelayMilliseconds'] } else { 5000 }
+    if ($maxDelay -lt $initialDelay) {
+        throw [System.ArgumentException]::new(
+            "RetryProfile '$ProfileKey': MaxDelayMilliseconds ($maxDelay) must be >= InitialDelayMilliseconds ($initialDelay).",
+            'ExecutionOptions'
+        )
     }
 
     # Validate JitterRatio (0.0..1.0)

@@ -34,7 +34,9 @@ A profile is a hashtable with these keys. Without a profile, IdLE uses the defau
 | `MaxDelayMilliseconds` | Int | 5000 | 0 to 300000 | Longest delay before the jitter is applied. Not less than `InitialDelayMilliseconds`. |
 | `JitterRatio` | Number | 0.2 | 0.0 to 1.0 | Makes each delay longer or shorter by up to this ratio, so that parallel runs do not repeat at the same time |
 
-A profile with `InitialDelayMilliseconds` of more than 5000 also needs `MaxDelayMilliseconds`.
+A profile with `InitialDelayMilliseconds` of more than 5000 also needs `MaxDelayMilliseconds`. IdLE checks all profiles
+before the first step. For an unknown key, and for a `DefaultRetryProfile` without `RetryProfiles`, it writes a warning and
+uses the defaults.
 
 ## Selection of the profile
 
