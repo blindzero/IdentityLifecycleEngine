@@ -12,7 +12,8 @@ Sets or disables the automatic reply of a mailbox.
 
 If the mailbox already has these settings, the step changes nothing.
 
-The texts can be HTML, but the step cannot read them from a file. The host can read a file and put the text into the request.
+The texts can be HTML, but the step cannot read them from a file. The host can read a file and put the text into the request,
+see [Set an automatic reply from an HTML file](../../use/how-to/set-an-automatic-reply-from-a-file.md).
 
 | Property | Value |
 | --- | --- |
