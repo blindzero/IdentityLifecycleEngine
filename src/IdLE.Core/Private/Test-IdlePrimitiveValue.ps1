@@ -12,12 +12,9 @@ function Test-IdlePrimitiveValue {
         return $false
     }
 
+    # Numbers, dates, GUIDs and enums are value types that can be formatted. Other value types, for example
+    # DictionaryEntry, contain data that must be copied and redacted.
     return ($Value -is [string] -or
-        $Value -is [int] -or
-        $Value -is [long] -or
-        $Value -is [double] -or
-        $Value -is [decimal] -or
         $Value -is [bool] -or
-        $Value -is [datetime] -or
-        $Value -is [guid])
+        ($Value -is [ValueType] -and $Value -is [System.IFormattable]))
 }
