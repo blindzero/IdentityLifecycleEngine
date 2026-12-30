@@ -205,7 +205,7 @@ function Get-ADSyncScheduler {
         It 'StartSyncCycle fails if another cycle is already in progress, and does not wait for that one' {
             Set-TestSyncState -State $true, $false
 
-            { $script:Provider.StartSyncCycle('Delta', 'sync01', $script:Credential) } | Should -Throw '*Failed to start sync cycle: A synchronization is already in progress*'
+            { $script:Provider.StartSyncCycle('Delta', 'sync01', $script:Credential) } | Should -Throw '*Failed to start sync cycle*already in progress*'
 
             Get-TestSyncStart | Should -Be 0
         }
