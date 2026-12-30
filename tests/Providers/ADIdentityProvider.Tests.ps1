@@ -76,7 +76,8 @@ Describe 'AD identity provider' {
                     Title              = $null
                     EmailAddress       = $null
                     Manager            = $null
-                    Groups             = @()
+                    MemberOf           = @()
+                    PrimaryGroup       = $this.PrimaryGroupDN
                 }
                 $this.Store[$user.ObjectGuid.ToString()] = $user
                 return $user
@@ -234,83 +235,31 @@ Describe 'AD identity provider' {
                 }
             } -Force
 
+            $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByDn -Value {
+                param([string]$Identity)
+                foreach ($user in $this.Store.Values) {
+                    if ($user.DistinguishedName -eq $Identity) { return $user }
+                }
+                throw "User not found: $Identity"
+            } -Force
+
             $adapter | Add-Member -MemberType ScriptMethod -Name AddGroupMember -Value {
                 param([string]$GroupIdentity, [string]$MemberIdentity)
-                
-                $user = $null
-                foreach ($key in $this.Store.Keys) {
-                    if ($this.Store[$key].DistinguishedName -eq $MemberIdentity) {
-                        $user = $this.Store[$key]
-                        break
-                    }
-                }
-
-                if ($null -eq $user) {
-                    throw "User not found: $MemberIdentity"
-                }
-
-                if ($null -eq $user.Groups) {
-                    $user.Groups = @()
-                }
-
-                # Store as object with metadata for entitlement tracking
-                $existingGroup = $user.Groups | Where-Object { $_.Id -eq $GroupIdentity }
-                if ($null -eq $existingGroup) {
-                    $user.Groups = @($user.Groups) + @([pscustomobject]@{ Id = $GroupIdentity; Kind = 'Group' })
-                    return $true
-                }
-                return $false
+                $user = $this.GetUserByDn($MemberIdentity)
+                $user.MemberOf = @($user.MemberOf) + $GroupIdentity
             } -Force
 
             $adapter | Add-Member -MemberType ScriptMethod -Name RemoveGroupMember -Value {
                 param([string]$GroupIdentity, [string]$MemberIdentity)
-                
-                $user = $null
-                foreach ($key in $this.Store.Keys) {
-                    if ($this.Store[$key].DistinguishedName -eq $MemberIdentity) {
-                        $user = $this.Store[$key]
-                        break
-                    }
-                }
-
-                if ($null -eq $user) {
-                    throw "User not found: $MemberIdentity"
-                }
-
-                $wasMember = $null -ne ($user.Groups | Where-Object { $_.Id -eq $GroupIdentity })
-                if ($null -ne $user.Groups) {
-                    $user.Groups = @($user.Groups | Where-Object { $_.Id -ne $GroupIdentity })
-                }
-                return $wasMember
+                $user = $this.GetUserByDn($MemberIdentity)
+                $user.MemberOf = @($user.MemberOf | Where-Object { $_ -ne $GroupIdentity })
             } -Force
 
             $adapter | Add-Member -MemberType ScriptMethod -Name GetUserGroups -Value {
                 param([string]$Identity)
-                
-                $user = $null
-                foreach ($key in $this.Store.Keys) {
-                    if ($this.Store[$key].DistinguishedName -eq $Identity) {
-                        $user = $this.Store[$key]
-                        break
-                    }
+                foreach ($groupDn in $this.GetUserByDn($Identity).MemberOf) {
+                    [pscustomobject]@{ DistinguishedName = $groupDn }
                 }
-
-                if ($null -eq $user) {
-                    throw "User not found: $Identity"
-                }
-
-                $groups = @()
-                if ($null -ne $user.Groups) {
-                    foreach ($groupEntry in $user.Groups) {
-                        $groupDn = if ($groupEntry -is [string]) { $groupEntry } else { $groupEntry.Id }
-                        if ($groupDn -eq $this.PrimaryGroupDN) { continue }
-                        $groups += [pscustomobject]@{
-                            DistinguishedName = $groupDn
-                            Name = ($groupDn -split ',')[0] -replace '^CN=', ''
-                        }
-                    }
-                }
-                return $groups
             } -Force
 
             $adapter | Add-Member -MemberType ScriptMethod -Name ListUsers -Value {

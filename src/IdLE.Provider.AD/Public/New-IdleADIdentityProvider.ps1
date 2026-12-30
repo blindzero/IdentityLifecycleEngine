@@ -815,7 +815,10 @@ function New-IdleADIdentityProvider {
         $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
         $groupDn = $this.ResolveGroup($normalized.Id, $AuthSession)
 
-        $changed = [bool]$adapter.AddGroupMember($groupDn, $user.DistinguishedName)
+        $changed = -not (Test-IdleADGroupMember -User $user -GroupDn $groupDn)
+        if ($changed) {
+            $adapter.AddGroupMember($groupDn, $user.DistinguishedName)
+        }
 
         return [pscustomobject]@{
             PSTypeName  = 'IdLE.ProviderResult'
@@ -848,7 +851,10 @@ function New-IdleADIdentityProvider {
         $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
         $groupDn = $this.ResolveGroup($normalized.Id, $AuthSession)
 
-        $changed = [bool]$adapter.RemoveGroupMember($groupDn, $user.DistinguishedName)
+        $changed = Test-IdleADGroupMember -User $user -GroupDn $groupDn
+        if ($changed) {
+            $adapter.RemoveGroupMember($groupDn, $user.DistinguishedName)
+        }
 
         return [pscustomobject]@{
             PSTypeName  = 'IdLE.ProviderResult'

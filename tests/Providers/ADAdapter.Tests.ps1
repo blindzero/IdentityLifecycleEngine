@@ -44,7 +44,6 @@ namespace Microsoft.ActiveDirectory.Management {
         function script:Remove-ADUser { [CmdletBinding()] param($Identity, $Confirm, $Credential) }
         function script:Set-ADUser { [CmdletBinding()] param($Identity, $Manager, $Department, $Enabled, $Clear, $Credential) }
         function script:Move-ADObject { [CmdletBinding()] param($Identity, $TargetPath, $Credential) }
-        function script:Get-ADGroupMember { [CmdletBinding()] param($Identity, $Credential) }
         function script:Add-ADGroupMember { [CmdletBinding()] param($Identity, $Members, $Credential) }
         function script:Remove-ADGroupMember { [CmdletBinding()] param($Identity, $Members, $Confirm, $Credential) }
     }
@@ -68,7 +67,7 @@ namespace Microsoft.ActiveDirectory.Management {
 AfterAll {
     InModuleScope 'IdLE.Provider.AD' {
         'Get-ADUser', 'Get-ADGroup', 'Get-ADPrincipalGroupMembership', 'New-ADUser', 'Get-ADDefaultDomainPasswordPolicy', 'Remove-ADUser', 'Set-ADUser',
-        'Move-ADObject', 'Get-ADGroupMember', 'Add-ADGroupMember', 'Remove-ADGroupMember' |
+        'Move-ADObject', 'Add-ADGroupMember', 'Remove-ADGroupMember' |
             ForEach-Object { Remove-Item -Path "Function:\$_" }
     }
 }
@@ -128,9 +127,8 @@ Describe 'AD provider: errors of a lookup' {
         @{ Command = 'Add-ADGroupMember'; Action = { $script:Provider.GrantEntitlement('ann', @{ Kind = 'Group'; Id = 'Sales' }, $null) } }
         @{ Command = 'Remove-ADGroupMember'; Action = { $script:Provider.RevokeEntitlement('ann', @{ Kind = 'Group'; Id = 'Sales' }, $null) } }
     ) {
-        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; Enabled = $null; MemberOf = @() } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; Enabled = $null; MemberOf = @(if ($Command -eq 'Remove-ADGroupMember') { 'CN=Sales' }) } }
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroup -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=Sales' } }
-        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroupMember -MockWith { if ($Command -eq 'Remove-ADGroupMember') { [pscustomobject]@{ DistinguishedName = 'CN=ann' } } }
         foreach ($failure in @{ Error = $script:ServerDown; Transient = $true }, @{ Error = [System.TimeoutException]::new('timeout'); Transient = $true }, @{ Error = $script:WrongServer; Transient = $false }) {
             $script:Failure = $failure.Error
             Mock -ModuleName 'IdLE.Provider.AD' -CommandName $Command -MockWith { throw $script:Failure }
@@ -155,7 +153,7 @@ Describe 'AD provider: errors of a lookup' {
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -ParameterFilter { $Credential.UserName -eq 'admin' } -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; Enabled = $true; MemberOf = @() } }
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { throw 'no credential' }
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroup -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=Sales' } }
-        $commands = 'Set-ADUser', 'Move-ADObject', 'Remove-ADUser', 'Get-ADGroup', 'Get-ADGroupMember', 'Add-ADGroupMember'
+        $commands = 'Set-ADUser', 'Move-ADObject', 'Remove-ADUser', 'Get-ADGroup', 'Add-ADGroupMember'
         $commands | Where-Object { $_ -ne 'Get-ADGroup' } | ForEach-Object { Mock -ModuleName 'IdLE.Provider.AD' -CommandName $_ -MockWith { } }
 
         $null = $script:Provider.DisableIdentity('ann', $credential)
@@ -214,6 +212,35 @@ Describe 'AD provider: groups of a user (regression)' {
         $entitlements.Count | Should -Be $Count
         @($entitlements | ForEach-Object { $_.Id }) | Should -Be $Groups
         @($entitlements | Where-Object { $_.Kind -ne 'Group' }).Count | Should -Be 0
+    }
+}
+
+# Before, the provider read all members of the group. If this failed, for example because a member is in another forest, it
+# reported a change for users who already were members.
+Describe 'AD provider: change of a membership (regression)' {
+    BeforeEach {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
+            [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
+        }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith {
+            [pscustomobject]@{ DistinguishedName = 'CN=ann'; MemberOf = @('CN=Sales,DC=contoso,DC=com', 'CN=VPN,DC=contoso,DC=com'); PrimaryGroup = 'CN=Domain Users,DC=contoso,DC=com' }
+        }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroup -MockWith { [pscustomobject]@{ DistinguishedName = "$Identity" } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Add-ADGroupMember -MockWith { }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Remove-ADGroupMember -MockWith { }
+    }
+
+    It '<Method> for <Name>: Changed = <Changed>' -ForEach @(
+        @{ Method = 'GrantEntitlement'; Name = 'a group of the user'; Group = 'cn=sales,DC=contoso,DC=com'; Changed = $false; Command = 'Add-ADGroupMember' }
+        @{ Method = 'GrantEntitlement'; Name = 'the primary group'; Group = 'CN=Domain Users,DC=contoso,DC=com'; Changed = $false; Command = 'Add-ADGroupMember' }
+        @{ Method = 'GrantEntitlement'; Name = 'another group'; Group = 'CN=HR,DC=contoso,DC=com'; Changed = $true; Command = 'Add-ADGroupMember' }
+        @{ Method = 'RevokeEntitlement'; Name = 'a group of the user'; Group = 'cn=sales,DC=contoso,DC=com'; Changed = $true; Command = 'Remove-ADGroupMember' }
+        @{ Method = 'RevokeEntitlement'; Name = 'another group'; Group = 'CN=HR,DC=contoso,DC=com'; Changed = $false; Command = 'Remove-ADGroupMember' }
+    ) {
+        $result = (New-IdleADIdentityProvider).$Method('ann', @{ Kind = 'Group'; Id = $Group }, $null)
+
+        $result.Changed | Should -Be $Changed
+        Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName $Command -Times ([int]$Changed) -Exactly
     }
 }
 
