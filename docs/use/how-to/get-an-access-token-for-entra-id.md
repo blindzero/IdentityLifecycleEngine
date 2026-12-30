@@ -25,6 +25,14 @@ task.
 
 IdLE gets the permissions of your account. It needs an Entra role, for example *User Administrator*.
 
+:::warning
+
+The token can have more permissions than you request. You sign in to the app *Microsoft Graph Command Line Tools*, and the
+token also contains the permissions that you or an administrator consented to for this app before. `(Get-MgContext).Scopes`
+shows them after the sign-in.
+
+:::
+
 1. Install the module of Microsoft that signs you in:
 
    ```powershell

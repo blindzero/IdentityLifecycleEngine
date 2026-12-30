@@ -92,6 +92,7 @@ None.
 | `the auth session has no access token`, `no Organization or UserPrincipalName` | The broker returned a session of another form |
 | `The command is not available for this auth session` | The Exchange roles of the account do not allow this command |
 | `Mailbox ... not found` | The mailbox does not exist |
+| `couldn't be found`, but the mailbox exists | A user (not an application) can read the mailbox, but has no permission to change it. Exchange Online then reports it as not found. |
 | HTTP status 401 | The token is not for Exchange Online, or it has expired |
 | `Connect-ExchangeOnline` fails after Microsoft Graph or Az modules were loaded | The modules use other versions of the same libraries. Use an access token, or connect to Exchange Online first. |
 
