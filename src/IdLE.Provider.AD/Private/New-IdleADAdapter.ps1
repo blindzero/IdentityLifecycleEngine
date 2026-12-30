@@ -782,7 +782,7 @@ function New-IdleADAdapter {
             [string] $Identity
         )
 
-        # Not Get-ADPrincipalGroupMembership: in some domains it fails for every account with "The server was unable to
+        # Not Get-ADPrincipalGroupMembership: on some domain controllers it fails for every account with "The server was unable to
         # process the request due to an internal error", while Get-ADUser works.
         # memberOf never contains the primary group, which Active Directory does not allow to remove.
         $params = @{

@@ -28,7 +28,7 @@ namespace Microsoft.ActiveDirectory.Management {
         # A parameter that is not declared here fails. All parameters exist in the real cmdlets.
         function script:Get-ADUser { [CmdletBinding()] param($Filter, $Identity, $Properties, $Credential) }
         function script:Get-ADGroup { [CmdletBinding()] param($Identity, $Properties, $Credential) }
-        # In some domains, this cmdlet fails for every account. The provider must not need it.
+        # On some domain controllers, this cmdlet fails for every account. The provider must not need it.
         function script:Get-ADPrincipalGroupMembership {
             [CmdletBinding()] param($Identity, $Credential)
             throw 'The server was unable to process the request due to an internal error.'
