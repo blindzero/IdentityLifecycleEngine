@@ -62,7 +62,7 @@ function New-IdleProviderContext {
         }
 
         if ($null -eq $Options) { $Options = @{} }
-        Assert-IdleNoScriptBlockInAuthSessionOptions -InputObject $Options -Path 'AuthSessionOptions'
+        Assert-IdleNoScriptBlock -InputObject $Options -Path 'AuthSessionOptions'
 
         # Copy options to avoid mutating caller-owned hashtables.
         $optionsCopy = Copy-IdleDataObject -Value $Options
