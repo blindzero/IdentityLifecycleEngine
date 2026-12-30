@@ -16,7 +16,7 @@ Describe 'Get-IdleCiScope.ps1' {
             @{ File = 'src/IdLE.Core/README.md'; Code = $false; Reference = $true; Site = $false }
             @{ File = 'tests/Core/Test.Tests.ps1'; Code = $true; Reference = $false; Site = $false }
             @{ File = 'tools/Test-DocsConsistency.ps1'; Code = $true; Reference = $true; Site = $true }
-            @{ File = 'docs/use/installation.md'; Code = $false; Reference = $false; Site = $true }
+            @{ File = 'docs/use/intro-use.md'; Code = $false; Reference = $false; Site = $true }
             @{ File = 'docs/reference/steps.md'; Code = $false; Reference = $true; Site = $true }
             @{ File = 'docs/reference/capabilities.md'; Code = $true; Reference = $true; Site = $true }
             @{ File = 'docs/extend/events.md'; Code = $true; Reference = $false; Site = $true }

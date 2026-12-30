@@ -1,0 +1,24 @@
+extends: script
+message: "Name the language of the code block, 'text' for output."
+level: warning
+scope: raw
+script: |
+  text := import("text")
+  matches := []
+  // Length of the fence of the open block. A longer fence can contain other blocks.
+  open := 0
+  fences := text.re_find("(?m)^[ \t]*(`{3,})(.*)$", scope, -1)
+  if fences != undefined {
+    for fence in fences {
+      length := len(fence[1].text)
+      language := text.trim_space(fence[2].text)
+      if open == 0 {
+        if language == "" {
+          matches = append(matches, {begin: fence[1].begin, end: fence[1].end})
+        }
+        open = length
+      } else if length >= open && language == "" {
+        open = 0
+      }
+    }
+  }

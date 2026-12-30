@@ -6,48 +6,98 @@ doc_type: tutorial
 
 ## Goal
 
-You execute the plan and see what IdLE did.
+You execute both plans and see what IdLE did. Then you repeat a run.
 
-## Steps
+## Instructions
 
-### 1. Execute the plan
+### 1. Execute the plan for sales
 
 ```powershell
-$result = Invoke-IdlePlan -Plan $plan
-$result.Status
+$salesResult = Invoke-IdlePlan -Plan $salesPlan
+$salesResult.Status
 ```
 
-The status is `Completed`.
-
-### 2. Look at the steps
-
-```powershell
-$result.Steps | Select-Object Name, Status, Changed
+```text
+Completed
 ```
 
-The first two steps have `Changed = True`: the account and the group are new.
-
-### 3. Look at the events
+`Changed` shows which steps changed something:
 
 ```powershell
-$result.Events | Select-Object TimestampUtc, StepName, Message
+$salesResult.Steps | Select-Object Name, Status, Changed
 ```
 
-IdLE wrote an event for the start and the end of each step, and the message of the step `Report`.
+```text
+Name            Status    Changed
+----            ------    -------
+Set attributes  Completed    True
+Add sales group Completed    True
+Report          Completed   False
+```
 
-### 4. Run it again
+The account and the group membership are new. `Report` only writes an event.
+
+### 2. Look at the events
 
 ```powershell
-$secondPlan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
-$secondResult = Invoke-IdlePlan -Plan $secondPlan
-$secondResult.Steps | Select-Object Name, Status, Changed
+$salesResult.Events | Select-Object StepName, Message
+```
+
+```text
+StepName        Message
+--------        -------
+                Plan execution started.
+Set attributes  Step 'Set attributes' started.
+Set attributes  Step 'Set attributes' completed.
+Add sales group Step 'Add sales group' started.
+Add sales group Step 'Add sales group' completed.
+Report          Step 'Report' started.
+Report          The account of Max is ready.
+Report          Step 'Report' completed.
+                Plan execution finished (status: Completed).
+```
+
+### 3. Execute the plan for IT
+
+```powershell
+$itResult = Invoke-IdlePlan -Plan $itPlan
+$itResult.Steps | Select-Object Name, Status, Changed
+```
+
+```text
+Name            Status        Changed
+----            ------        -------
+Set attributes  Completed        True
+Add sales group NotApplicable
+Report          Completed       False
+```
+
+IdLE did not run the step for the sales group.
+
+### 4. Repeat the run for sales
+
+```powershell
+$repeatPlan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $salesRequest -Providers $providers
+$repeatResult = Invoke-IdlePlan -Plan $repeatPlan
+$repeatResult.Steps | Select-Object Name, Status, Changed
+```
+
+```text
+Name            Status    Changed
+----            ------    -------
+Set attributes  Completed   False
+Add sales group Completed   False
+Report          Completed   False
 ```
 
 ## Result
 
-All steps have `Changed = False`. The account already had the right values, so there was nothing to do. You can repeat a
-run without risk, for example after an error.
+Both runs are completed, and the second run for Max changed nothing. The account already had the right values and the group.
+So you can repeat a run, for example after an error.
 
 ## Next
 
-[Walkthrough 5: connect a real system](./05-providers-authentication.md)
+The next two pages are independent. Use the one for the system that you have:
+
+- [5. Active Directory](./05-active-directory.md)
+- [6. Entra ID](./06-entra-id.md)

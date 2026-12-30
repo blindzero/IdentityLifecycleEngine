@@ -6,38 +6,118 @@ doc_type: reference
 
 ## Summary
 
-`Condition` is an optional key of a step. IdLE evaluates it during planning. If it is false, the step gets the status
-`NotApplicable` and does not run. `Precondition` uses the same operators, groups and paths during execution, see
-[Preconditions](./preconditions.md).
+`Condition` is an optional key of a step. IdLE evaluates it during planning. If it is false, the step does not belong to
+this run: it gets the status `NotApplicable` and does not run.
 
-The value of both keys is a **condition node**: a hashtable with exactly one operator or one group.
+A [precondition](./preconditions.md) uses the same operators, condition groups and paths. IdLE evaluates it later, right
+before the step runs. For an example of the difference, see
+[Concepts](../../about/concepts.md#condition-or-precondition).
+
+The value of both keys is a **condition node**: a hashtable with exactly one operator or one condition group.
 
 ## Operators
 
-| Operator | Example | True if the value |
+| Operator | Keys | True if the value of `Path` |
 | --- | --- | --- |
-| `Equals` | `@{ Equals = @{ Path = 'Request.LifecycleEvent'; Value = 'Joiner' } }` | is equal to `Value` |
-| `NotEquals` | `@{ NotEquals = @{ Path = 'Request.Intent.Region'; Value = 'US' } }` | is not equal to `Value` |
-| `In` | `@{ In = @{ Path = 'Request.Intent.Region'; Values = @('EU', 'US') } }` | is equal to one of the `Values` |
-| `Exists` | `@{ Exists = 'Request.Intent.Manager' }` | exists and is neither `$null` nor an empty list |
-| `Contains` | `@{ Contains = @{ Path = 'Request.Intent.Roles'; Value = 'Sales' } }` | is a list with an entry equal to `Value` |
-| `NotContains` | `@{ NotContains = @{ Path = 'Request.Intent.Roles'; Value = 'Sales' } }` | is a list without an entry equal to `Value` |
-| `Like` | `@{ Like = @{ Path = 'Request.Intent.Title'; Pattern = '*Manager' } }` | matches `Pattern`, or is a list with an entry that matches |
-| `NotLike` | `@{ NotLike = @{ Path = 'Request.Intent.Title'; Pattern = '*Manager' } }` | does not match `Pattern`, or is a list without an entry that matches |
+| `Equals` | `Path`, `Value` | is equal to `Value` |
+| `NotEquals` | `Path`, `Value` | is not equal to `Value` |
+| `In` | `Path`, `Values` | is equal to one entry of the list `Values` |
+| `Exists` | `Path` | exists and is neither `$null` nor an empty list |
+| `Contains` | `Path`, `Value` | is a list with an entry equal to `Value` |
+| `NotContains` | `Path`, `Value` | is a list without an entry equal to `Value` |
+| `Like` | `Path`, `Pattern` | matches `Pattern`, or is a list with an entry that matches |
+| `NotLike` | `Path`, `Pattern` | does not match `Pattern`, or is a list without an entry that matches |
 
-- All keys in the examples are required. `Exists` also accepts the form `@{ Exists = @{ Path = '...' } }`.
+- All keys are required. `Exists` has a short form without the key `Path`: `@{ Exists = '<Path>' }`.
 - Values are compared as text and without case. The Boolean `$true` is equal to `'True'` and `'true'`.
-- `Pattern` uses the wildcards of the PowerShell operator `-like`: `*`, `?` and `[...]`.
 
-## Groups
+The results in these examples are for a request with this `Intent`:
 
-| Group | Example | True if |
-| --- | --- | --- |
-| `All` | `@{ All = @( @{ Exists = 'Request.Intent.Manager' }, @{ Exists = 'Request.Intent.Region' } ) }` | all nodes are true |
-| `Any` | `@{ Any = @( @{ Exists = 'Request.Intent.Manager' }, @{ Exists = 'Request.Intent.Region' } ) }` | at least one node is true |
-| `None` | `@{ None = @( @{ Exists = 'Request.Intent.Manager' } ) }` | no node is true |
+```powershell
+@{
+  Region = 'EU'
+  Title  = 'Sales Manager'
+  Roles  = @('Sales', 'Support')
+}
+```
 
-A group contains at least one node. The nodes can be groups. They are evaluated in order, until the result is clear.
+```powershell
+# True: the region is EU
+@{ Equals = @{ Path = 'Request.Intent.Region'; Value = 'EU' } }
+
+# True: the region is not US
+@{ NotEquals = @{ Path = 'Request.Intent.Region'; Value = 'US' } }
+
+# True: EU is in the list
+@{ In = @{ Path = 'Request.Intent.Region'; Values = @('EU', 'US') } }
+
+# False: the request has no value Manager
+@{ Exists = 'Request.Intent.Manager' }
+
+# True: one of the roles is Sales
+@{ Contains = @{ Path = 'Request.Intent.Roles'; Value = 'Sales' } }
+
+# False: one of the roles is Sales
+@{ NotContains = @{ Path = 'Request.Intent.Roles'; Value = 'Sales' } }
+
+# True: the title ends with Manager
+@{ Like = @{ Path = 'Request.Intent.Title'; Pattern = '*Manager' } }
+
+# False: the title ends with Manager
+@{ NotLike = @{ Path = 'Request.Intent.Title'; Pattern = '*Manager' } }
+```
+
+### Patterns
+
+`Pattern` uses the wildcards of the PowerShell operator `-like`:
+
+| Wildcard | Stands for | Example | Matches | Does not match |
+| --- | --- | --- | --- | --- |
+| `*` | Any text, also none | `Sales*` | `Sales Manager` | `Head of Sales` |
+| `?` | Exactly one character | `Level ?` | `Level 3` | `Level 12` |
+| `[...]` | One of the characters in the brackets | `Level [123]` | `Level 3` | `Level 4` |
+| `[.-.]` | One character of a range | `Level [1-3]` | `Level 2` | `Level 4` |
+
+## Condition groups
+
+A condition group combines several condition nodes. It has nothing to do with groups of users.
+
+| Condition group | True if |
+| --- | --- |
+| `All` | all nodes are true |
+| `Any` | at least one node is true |
+| `None` | no node is true |
+
+A condition group contains at least one node. The nodes can be condition groups. They are evaluated in order, until the
+result is clear.
+
+These examples use the same `Intent` as the operators:
+
+```powershell
+# True: both nodes are true
+@{
+  All = @(
+    @{ Equals = @{ Path = 'Request.Intent.Region'; Value = 'EU' } }
+    @{ Contains = @{ Path = 'Request.Intent.Roles'; Value = 'Sales' } }
+  )
+}
+
+# True: the second node is true
+@{
+  Any = @(
+    @{ Equals = @{ Path = 'Request.Intent.Region'; Value = 'US' } }
+    @{ Contains = @{ Path = 'Request.Intent.Roles'; Value = 'Sales' } }
+  )
+}
+
+# False: the second node is true
+@{
+  None = @(
+    @{ Equals = @{ Path = 'Request.Intent.Region'; Value = 'US' } }
+    @{ Contains = @{ Path = 'Request.Intent.Roles'; Value = 'Sales' } }
+  )
+}
+```
 
 ## Paths
 
@@ -55,8 +135,9 @@ Paths are not case-sensitive.
 ### Member-access enumeration
 
 A key after a list reads this key from every entry. `Request.Context.Views.Identity.Entitlements` is a list of
-entitlements, `Request.Context.Views.Identity.Entitlements.Id` is the list of their IDs. The
-path does not exist if no entry has the key. For an empty list, the result is an empty list.
+entitlements, `Request.Context.Views.Identity.Entitlements.Id` is the list of their IDs.
+
+The path does not exist if no entry has the key. For an empty list, the result is an empty list.
 
 ## Values
 
@@ -72,8 +153,8 @@ path does not exist if no entry has the key. For an empty list, the result is an
 An error in a `Condition` stops the planning. For a `Precondition`, see
 [Preconditions that cannot be evaluated](./preconditions.md#preconditions-that-cannot-be-evaluated).
 
-A path that does not exist causes no error if an `Exists` for this path comes first in the same `All` group. The group
-stops at the first false node. The [example](#example) shows this.
+A path that does not exist causes no error if an `Exists` for this path comes first in the same condition group
+`All`. The group stops at the first false node. The [example](#example) shows this.
 
 ## Steps that are not applicable
 
@@ -91,8 +172,8 @@ A workflow needs the same providers for every request, and an error in it stops 
 
 | Message | Cause |
 | --- | --- |
-| `Unknown key '...' in condition node` | A node has a key that is not an operator or a group |
-| `Condition node must specify exactly one group/operator key` | A node has more than one operator or group |
+| `Unknown key '...' in condition node` | A node has a key that is not an operator or a condition group |
+| `Condition node must specify exactly one group/operator key` | A node has more than one operator or condition group |
 | `Missing or empty Path` | `Path` is missing |
 | `has unresolved condition path(s)`, `Condition path '...' does not exist` | Typing error, missing context resolver, or an optional value without `Exists` before it |
 | `Contains operator requires Path to resolve to a list` | The value is a text or a hashtable |
@@ -100,7 +181,8 @@ A workflow needs the same providers for every request, and an error in it stops 
 
 ## Example
 
-The second step runs only for requests with a manager, and not if the manager is an external person.
+The second step runs only if the request has a manager and the manager is not external. If `Exists` is false, IdLE does not
+evaluate `NotLike`, so the missing path causes no error.
 
 ```powershell
 @{
@@ -119,7 +201,7 @@ The second step runs only for requests with a manager, and not if the manager is
       Condition = @{
         All = @(
           @{ Exists = 'Request.Intent.Manager' }
-          @{ None = @( @{ Like = @{ Path = 'Request.Intent.Manager'; Pattern = 'ext-*' } } ) }
+          @{ NotLike = @{ Path = 'Request.Intent.Manager'; Pattern = 'ext-*' } }
         )
       }
       With      = @{ Message = 'New employee for {{Request.Intent.Manager}}' }
@@ -128,4 +210,8 @@ The second step runs only for requests with a manager, and not if the manager is
 }
 ```
 
-How-to: [Skip a step for protected accounts](../how-to/skip-step-for-protected-accounts.md)
+## See also
+
+- [Skip a step for protected accounts](../how-to/skip-step-for-protected-accounts.md)
+- [Find the path of a value](../how-to/find-the-path-of-a-value.md)
+- [Preconditions](./preconditions.md): evaluate a condition right before the step

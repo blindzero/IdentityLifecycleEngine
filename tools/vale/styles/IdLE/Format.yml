@@ -1,0 +1,12 @@
+# See the section "Format" in docs/develop/documentation.md.
+extends: existence
+message: "Wrong format: '%s'. No separators, emoji or second title. Notes use ':::note', links are in 'See also'."
+level: warning
+scope: raw
+nonword: true
+tokens:
+  - '\n\n---\n\n'
+  - '(?m)^> (?:\*\*Note|\[!|Note:)'
+  - '(?m)^How-tos?: \['
+  - '\A---\n(?:[^\n]+\n)*?title: [^\n]+\n(?:[^\n]+\n)*?---\n+# [^\n]+'
+  - '[\x{2600}-\x{26FF}\x{2700}-\x{27BF}\x{1F300}-\x{1FAFF}]'

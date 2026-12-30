@@ -17,13 +17,13 @@ plan.
 - If `IdentityKeys`, `Intent` or `Context` of the request is larger than 64 KB, the file contains only
   `[TRUNCATED - N bytes]` instead of it.
 
-## Steps
+## Instructions
 
 1. Build a plan. `$providers` contains the [providers of your host](./providers.md).
 
    ```powershell
    $request = New-IdleRequest -LifecycleEvent 'Joiner' -CorrelationId 'TICKET-4711' -Actor 'HR system' -IdentityKeys @{
-     EmployeeId = '12345'
+     UserPrincipalName = 'max.power@example.com'
    } -Intent @{
      GivenName  = 'Max'
      Surname    = 'Power'
@@ -45,10 +45,24 @@ Show the steps in the file:
 
 ```powershell
 $export = Get-Content -Path './artifacts/plan.json' -Raw | ConvertFrom-Json
-$export.plan.steps | Select-Object name, stepType, status, inputs
+$export.plan.steps | Select-Object name, stepType, status
+$export.plan.steps[0].inputs.attributes.DisplayName
+```
+
+```text
+name            stepType                    status
+----            --------                    ------
+Set attributes  IdLE.Step.EnsureAttributes  Planned
+Add sales group IdLE.Step.EnsureEntitlement NotApplicable
+Report          IdLE.Step.EmitEvent         Planned
+
+Max Power
 ```
 
 `status` is `Planned` or `NotApplicable`. `inputs` contains the values that the step uses. Values from `State.*` are still
 templates, because they are only known during the execution.
 
-All fields: [Plan export specification](../reference/specs/plan-export.md)
+## See also
+
+- [Run only an approved plan](./how-to/run-only-an-approved-plan.md)
+- [Plan export specification](../reference/specs/plan-export.md): all fields of the file

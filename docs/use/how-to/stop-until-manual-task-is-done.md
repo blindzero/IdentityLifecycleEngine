@@ -13,12 +13,12 @@ The run stops with an event that names the task.
 
 IdLE reads the confirmation from the request. Your host must know it, for example from a ticket.
 
-## Steps
+## Instructions
 
-1. Save the workflow as `leaver.psd1`. The precondition compares the value from the host with `true`.
-   If it is false, the run stops. This is the default of [`OnPreconditionFalse`](../workflows/preconditions.md#results).
+1. Save the workflow as `leaver.psd1`. If the value from the host is not `true`, the run stops. This is the default of
+   [`OnPreconditionFalse`](../workflows/preconditions.md#results).
 
-   ```powershell
+   ```powershell title="leaver.psd1"
    @{
      Name           = 'Leaver'
      LifecycleEvent = 'Leaver'
@@ -56,6 +56,12 @@ IdLE reads the confirmation from the request. Your host must know it, for exampl
    $result.Events | Where-Object Type -eq 'Contoso.ManualActionRequired' | Select-Object StepName, Message
    ```
 
+   ```text
+   StepName        Message
+   --------        -------
+   Disable account Wipe the company data on the private devices.
+   ```
+
 4. When the task is done, create a new request and a new plan. The old plan keeps the old value.
 
    ```powershell
@@ -68,6 +74,11 @@ IdLE reads the confirmation from the request. Your host must know it, for exampl
 
 ```powershell
 $result.Status, $confirmedResult.Status
+```
+
+```text
+Blocked
+Completed
 ```
 
 The first run has the status `Blocked`, and no later step ran. The second run has the status `Completed`.

@@ -6,15 +6,15 @@ doc_type: tutorial
 
 ## Goal
 
-You create the request for a new employee in the sales department.
+You create the requests for two new employees. One works in the sales department, the other in the IT department.
 
-## Steps
+## Instructions
 
-### 1. Create the request
+### 1. Create the request for sales
 
 ```powershell
-$request = New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'HR system' -IdentityKeys @{
-  EmployeeId = '12345'
+$salesRequest = New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'HR system' -IdentityKeys @{
+  UserPrincipalName = 'max.power@example.com'
 } -Intent @{
   GivenName  = 'Max'
   Surname    = 'Power'
@@ -22,21 +22,17 @@ $request = New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'HR system' -Identity
 }
 ```
 
-### 2. Read it
-
 - `IdentityKeys` says who it is.
-- `Intent` contains the values for this person. The workflow decides which values are necessary.
+- `Intent` contains the values that the account should have. The workflow decides which values are necessary.
 - `Actor` says who or what started the change.
 
 In real use, a script or a service creates the request, for example from the data of the HR system.
 
-### 3. Create a second request
-
-The second employee works in another department. You use this request on the next page.
+### 2. Create the request for IT
 
 ```powershell
 $itRequest = New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'HR system' -IdentityKeys @{
-  EmployeeId = '67890'
+  UserPrincipalName = 'anna.field@example.com'
 } -Intent @{
   GivenName  = 'Anna'
   Surname    = 'Field'
@@ -46,13 +42,19 @@ $itRequest = New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'HR system' -Identi
 
 ## Result
 
+Both requests are for the same workflow. Only the values are different:
+
 ```powershell
-$request.CorrelationId
-$request.Intent
+$salesRequest, $itRequest | ForEach-Object { "$($_.LifecycleEvent): $($_.Intent.GivenName), $($_.Intent.Department)" }
 ```
 
-IdLE created a correlation ID. All events of this request will contain it, so you can find them later.
+```text
+Joiner: Max, Sales
+Joiner: Anna, IT
+```
+
+IdLE also gave each request a `CorrelationId`. All events of a run contain it, so you can find them later.
 
 ## Next
 
-[Walkthrough 3: build the plan](./03-plan-creation.md)
+- [3. Plan](./03-plan-creation.md)

@@ -17,12 +17,12 @@ A leaver workflow does not disable accounts that are members of a protected grou
 - IdLE reads the groups only during planning. If time passes before the execution, for example for an approval, build a
   new plan and check it again.
 
-## Steps
+## Instructions
 
 1. Save the workflow as `leaver.psd1`. The context resolver reads the groups of the account during planning. The
    condition skips the step if the protected group is one of them.
 
-   ```powershell
+   ```powershell title="leaver.psd1"
    @{
      Name             = 'Leaver'
      LifecycleEvent   = 'Leaver'
@@ -68,7 +68,13 @@ A leaver workflow does not disable accounts that are members of a protected grou
 $plan.Steps | Select-Object Name, Status
 ```
 
-The step has the status `NotApplicable`. For all other accounts it is `Planned`.
+```text
+Name            Status
+----            ------
+Disable account NotApplicable
+```
+
+IdLE skips the step for this account. For all other accounts it is `Planned`.
 
 If the status is wrong, compare `Value` with the IDs that the context resolver found:
 

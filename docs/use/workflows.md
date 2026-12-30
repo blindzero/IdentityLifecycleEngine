@@ -10,18 +10,22 @@ A workflow is a `.psd1` file that lists the steps for one lifecycle event. It co
 ScriptBlocks and PowerShell expressions. To learn how a workflow is planned and executed, start with the
 [quick start](./quickstart.md).
 
-## Workflow
+## Keys of a workflow
 
 | Key | Type | Required | Description |
 | --- | --- | --- | --- |
 | `Name` | String | Yes | Name of the workflow |
 | `LifecycleEvent` | String | Yes | `Joiner`, `Mover`, `Leaver` or your own name. The request must have the same value. |
+| `Description` | String | No | Text for the reader. IdLE does not use it. |
+| `ContextResolvers` | List | No | Read data during planning, see [Context resolvers](./workflows/context-resolver.md) |
 | `Steps` | List of steps | Yes | IdLE runs them in this order. If a step fails, the later steps do not run. |
 | `OnFailureSteps` | List of steps | No | Run after a step in `Steps` fails, see [Steps after a failure](#steps-after-a-failure) |
-| `ContextResolvers` | List | No | Read data during planning, see [Context resolvers](./workflows/context-resolver.md) |
-| `Description` | String | No | Text for the reader. IdLE does not use it. |
 
-## Step
+IdLE does not depend on the order of the keys. A list needs no commas if each entry starts on a new line.
+
+## Keys of a step
+
+`Steps` and `OnFailureSteps` are lists. Each entry is a hashtable with these keys:
 
 | Key | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -30,10 +34,10 @@ ScriptBlocks and PowerShell expressions. To learn how a workflow is planned and 
 | `With` | Hashtable | Depends on the step type | Input of the step. Values can contain [templates](./workflows/templates.md). |
 | `Condition` | Hashtable | No | The step runs only if this is true during planning, see [Conditions](./workflows/conditions.md) |
 | `Precondition` | Hashtable | No | The step runs only if this is true during execution, see [Preconditions](./workflows/preconditions.md) |
-| `OnPreconditionFalse` | String | No | `Blocked` (default), `Fail` or `Continue` |
-| `PreconditionEvent` | Hashtable | No | Additional event if the precondition is false |
-| `RetryProfile` | String | No | Name of a retry profile from `-ExecutionOptions` of [Invoke-IdlePlan](../reference/cmdlets/Invoke-IdlePlan.md) |
-| `Description` | String | No | Text for the reader |
+| `OnPreconditionFalse` | String | No | What happens if the precondition is false: `Blocked` (default), `Fail` or `Continue`, see [Results](./workflows/preconditions.md#results) |
+| `PreconditionEvent` | Hashtable | No | Additional event if the precondition is false, see [Keys](./workflows/preconditions.md#keys) |
+| `RetryProfile` | String | No | Name of a retry profile that the host defines, see [Retry](./workflows/retry.md) |
+| `Description` | String | No | Text for the reader. IdLE does not use it. |
 
 Most step types have these keys in `With`:
 
@@ -97,3 +101,9 @@ not check values and templates, `New-IdlePlan` does this.
   )
 }
 ```
+
+## See also
+
+- [Walkthrough](./walkthrough/01-workflow-definition.md): build a workflow and run it
+- [Concepts](../about/concepts.md#workflows): how the parts of a workflow work together
+- [Export a plan for review](./plan-export.md)

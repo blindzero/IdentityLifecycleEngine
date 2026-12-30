@@ -8,7 +8,7 @@ doc_type: reference
 
 A context resolver reads data from a target system during planning and writes it to `Request.Context`. Conditions,
 preconditions and templates of all steps can use the data. For the difference between them, see
-[Concepts](../../about/concepts.md#context-resolvers-templates-conditions-and-preconditions).
+[Concepts](../../about/concepts.md#workflows).
 
 `ContextResolvers` is a list on the first level of the workflow. IdLE runs the context resolvers in this order, before it
 evaluates the conditions.
@@ -119,4 +119,7 @@ The step runs only for enabled accounts that are not members of the group.
 }
 ```
 
-How-to: [Find the path of a value](../how-to/find-the-path-of-a-value.md)
+## See also
+
+- [Find the path of a value](../how-to/find-the-path-of-a-value.md)
+- [Skip a step for protected accounts](../how-to/skip-step-for-protected-accounts.md)

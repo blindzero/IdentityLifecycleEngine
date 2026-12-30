@@ -1,0 +1,6 @@
+extends: occurrence
+message: "Use three sentences or less in a paragraph. Split it or use a list."
+level: warning
+scope: paragraph
+max: 3
+token: '[.!?](?:\s|$)'

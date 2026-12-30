@@ -37,6 +37,15 @@ BeforeDiscovery {
             }
         })
 
+    # Links in the section Next of the tutorials to other pages.
+    $nextLinks = @(foreach ($page in $pages | Where-Object { $_ -like 'docs/use/*' }) {
+            $text = (Get-Content -Path (Join-Path -Path $repoRoot -ChildPath $page) -Raw) -replace "`r`n", "`n"
+            $next = [regex]::Match($text, '(?s)\n## Next\n(.*)\z').Groups[1].Value
+            foreach ($match in [regex]::Matches($next, '\[([^\]]+)\]\((\.[^)#]+\.md)\)')) {
+                @{ Page = $page; Text = $match.Groups[1].Value; Target = $match.Groups[2].Value }
+            }
+        })
+
     $providerPages = @(Get-ChildItem -Path (Join-Path -Path $repoRoot -ChildPath 'docs/reference/providers') -Filter 'provider-*.md' -File |
             ForEach-Object { @{ Name = $_.BaseName; Path = $_.FullName } })
 }
@@ -150,6 +159,19 @@ Describe 'Step types in the documentation' {
                 ForEach-Object { "line $($_.Line): $($_.Name)" })
 
         $unknown | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Links to the next page' {
+    It 'finds links' -ForEach @(@{ Count = $nextLinks.Count }) {
+        $Count | Should -BeGreaterThan 5
+    }
+
+    It '<Page> uses the name in the navigation for <Target>' -ForEach $nextLinks {
+        $folder = Split-Path -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath $Page) -Parent
+        $label = Get-Content -Path (Join-Path -Path $folder -ChildPath $Target) | Where-Object { $_ -match '^sidebar_label: ' } | Select-Object -First 1
+
+        $Text | Should -BeExactly ($label -replace '^sidebar_label: ', '').Trim('"')
     }
 }
 
