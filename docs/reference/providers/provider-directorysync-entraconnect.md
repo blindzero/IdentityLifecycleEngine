@@ -69,7 +69,7 @@ None.
 | --- | --- |
 | `Failed to establish PSRemoting session` | The server cannot be reached with PowerShell remoting, or the credential is wrong |
 | `Missing privileges or elevation` | The account does not have the rights on the server |
-| `was triggered, but was not in progress within 60 seconds` | The server accepted the command, but did not start the synchronization. Check the scheduler with `Get-ADSyncScheduler`. |
+| `was triggered, but was not in progress within 60 seconds` | The server accepted the command, but did not start the synchronization. Check the scheduler with `Get-ADSyncScheduler`. The message also comes if the synchronization took less than half a second, because the provider then does not see it. |
 | `did not return if a sync cycle is in progress` | `Get-ADSyncScheduler` on the server returned no usable answer |
 | `AuthSession must be a [PSCredential]` | The broker returns another type |
 

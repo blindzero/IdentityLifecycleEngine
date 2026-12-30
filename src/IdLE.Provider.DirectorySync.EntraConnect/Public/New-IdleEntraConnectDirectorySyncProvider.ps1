@@ -157,6 +157,7 @@ function New-IdleEntraConnectDirectorySyncProvider {
 
             # Start-ADSyncSyncCycle returns some seconds before the cycle starts. Without this check, a caller that waits
             # for the end would see "not in progress" at once, and take this as the end.
+            # A cycle imports, synchronizes and exports for every connector, so it takes longer than one interval of the loop.
             # The script runs on the server, which can have Windows PowerShell 5.1.
             $syncScript = {
                 param([string] $RemotePolicyType, [int] $StartTimeoutSeconds)
