@@ -56,7 +56,7 @@ function ConvertTo-IdleRequiredCapabilities {
             continue
         }
 
-        # Keep convention aligned with Get-IdleProviderCapabilities:
+        # Keep convention aligned with the capabilities of providers:
         # - dot-separated segments
         # - no whitespace
         # - starts with a letter

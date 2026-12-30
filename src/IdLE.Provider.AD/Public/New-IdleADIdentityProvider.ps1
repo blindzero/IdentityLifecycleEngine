@@ -157,28 +157,6 @@ function New-IdleADIdentityProvider {
         return ConvertTo-IdleADEntitlement -Value $Value
     }
 
-    $testEntitlementEquals = {
-        [CmdletBinding()]
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNull()]
-            [object] $A,
-
-            [Parameter(Mandatory)]
-            [ValidateNotNull()]
-            [object] $B
-        )
-
-        $aEnt = $this.ConvertToEntitlement($A)
-        $bEnt = $this.ConvertToEntitlement($B)
-
-        if ($aEnt.Kind -ne $bEnt.Kind) {
-            return $false
-        }
-
-        return [string]::Equals($aEnt.Id, $bEnt.Id, [System.StringComparison]::OrdinalIgnoreCase)
-    }
-
     $resolveIdentity = {
         param(
             [Parameter(Mandatory)]
@@ -331,7 +309,6 @@ function New-IdleADIdentityProvider {
 
     $provider | Add-Member -MemberType ScriptMethod -Name GetEffectiveAdapter -Value $getEffectiveAdapter -Force
     $provider | Add-Member -MemberType ScriptMethod -Name ConvertToEntitlement -Value $convertToEntitlement -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name TestEntitlementEquals -Value $testEntitlementEquals -Force
     $provider | Add-Member -MemberType ScriptMethod -Name ResolveIdentity -Value $resolveIdentity -Force
     $provider | Add-Member -MemberType ScriptMethod -Name ResolveGroup -Value $resolveGroup -Force
 

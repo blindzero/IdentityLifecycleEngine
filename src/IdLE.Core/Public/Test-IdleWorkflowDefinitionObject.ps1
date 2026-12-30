@@ -72,35 +72,7 @@ function Test-IdleWorkflowDefinitionObject {
         }
     }
 
-    # 4b) Validate step definitions (Name/Type/Condition/With + data-only).
-    #     The schema check reports missing Steps and entries that are $null.
-    $idx = 0
-    foreach ($s in @($workflow['Steps'])) {
-        if ($null -eq $s) { $idx++; continue }
-        $stepErrors = Test-IdleStepDefinition -Step $s -Index $idx
-        foreach ($e in @($stepErrors)) {
-            $null = $errors.Add([string]$e)
-        }
-        $idx++
-    }
-
-    # 4c) Validate OnFailureSteps definitions (Name/Type/Condition/With + data-only).
-    #     These are executed only when a run fails, but they must be valid workflow steps.
-    if ($workflow.ContainsKey('OnFailureSteps') -and $null -ne $workflow.OnFailureSteps) {
-        $idx = 0
-        foreach ($s in @($workflow.OnFailureSteps)) {
-            if ($null -eq $s) { $idx++; continue }
-            $stepErrors = Test-IdleStepDefinition -Step $s -Index $idx
-            foreach ($e in @($stepErrors)) {
-                # Re-label errors so operators can clearly distinguish the step collection.
-                $normalizedError = ([string]$e) -replace '^Step\[(\d+)\]', 'OnFailureSteps[$1]'
-                $null = $errors.Add($normalizedError)
-            }
-            $idx++
-        }
-    }
-
-    # 4d) Validate the With keys (static check, opt-in).
+    # 4b) Validate the With keys (static check, opt-in).
     if ($IncludeStepInputs) {
         $catalog = Resolve-IdleStepMetadataCatalog -Providers $null
 

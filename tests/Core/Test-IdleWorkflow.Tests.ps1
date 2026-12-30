@@ -68,6 +68,18 @@ Describe 'Test-IdleWorkflow' {
             { New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleRequest -LifecycleEvent 'Joiner') } | Should -Throw -ExpectedMessage $expected
         }
 
+        It 'reports every error of a step in <List> once' -ForEach @(
+            @{ List = 'Steps'; Other = '' }
+            @{ List = 'OnFailureSteps'; Other = "Steps = @(@{ Name = 'Step'; Type = 'IdLE.Step.EmitEvent' });" }
+        ) {
+            $step = "@{ With = 'x'; Condition = 'x' }"
+            $wfPath = New-IdleTestWorkflowFile -FileName 'step-errors.psd1' -Content "@{ Name = 'x'; LifecycleEvent = 'Joiner'; $Other $List = @($step, 'x') }"
+
+            $exception = { Test-IdleWorkflow -WorkflowPath $wfPath } | Should -Throw -PassThru
+
+            @($exception.Exception.Message -split "`n- ").Count | Should -Be 6 -Because 'the message has a heading and 5 errors: Name, Type, Condition, With, no hashtable'
+        }
+
         It 'reports an entry of <List> that is $null' -ForEach @(
             @{ List = 'Steps'; Content = "Steps = @(`$null, @{ Name = 'Step'; Type = 'IdLE.Step.EmitEvent' })" }
             @{ List = 'OnFailureSteps'; Content = "Steps = @(@{ Name = 'Step'; Type = 'IdLE.Step.EmitEvent' }); OnFailureSteps = @(`$null, @{ Name = 'Other'; Type = 'IdLE.Step.EmitEvent' })" }

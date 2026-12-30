@@ -89,17 +89,6 @@ function New-IdleEntraIDIdentityProvider {
         [object] $Adapter
     )
 
-    # Check prerequisites and emit warnings if required components are missing
-    $prereqs = Test-IdleEntraIDPrerequisites
-    if (-not $prereqs.IsHealthy) {
-        foreach ($missing in $prereqs.MissingRequired) {
-            Write-Warning "EntraID provider prerequisite check: Required component '$missing' is not available."
-        }
-        foreach ($note in $prereqs.Notes) {
-            Write-Warning "EntraID provider prerequisite check: $note"
-        }
-    }
-
     if ($null -eq $Adapter) {
         $Adapter = New-IdleEntraIDAdapter
     }
@@ -115,51 +104,12 @@ function New-IdleEntraIDIdentityProvider {
         return ConvertTo-IdleEntraIDEntitlement -Value $Value
     }
 
-    $testEntitlementEquals = {
-        [CmdletBinding()]
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNull()]
-            [object] $A,
-
-            [Parameter(Mandatory)]
-            [ValidateNotNull()]
-            [object] $B
-        )
-
-        $aEnt = $this.ConvertToEntitlement($A)
-        $bEnt = $this.ConvertToEntitlement($B)
-
-        if ($aEnt.Kind -ne $bEnt.Kind) {
-            return $false
-        }
-
-        return [string]::Equals($aEnt.Id, $bEnt.Id, [System.StringComparison]::OrdinalIgnoreCase)
-    }
-
     $extractAccessToken = {
         param(
             [Parameter()]
             [AllowNull()]
             [object] $AuthSession
         )
-
-        # Validate prerequisites only when using the real (default) adapter
-        # Skip validation if a fake adapter is injected for tests
-        # Check TypeNames collection (PSTypeName in hashtable adds to TypeNames, not as a property)
-        $isRealAdapter = ($this.Adapter.PSObject.TypeNames -contains 'IdLE.EntraIDAdapter')
-
-        if ($isRealAdapter) {
-            $prereqCheck = Test-IdleEntraIDPrerequisites
-            if (-not $prereqCheck.IsHealthy) {
-                $missingList = $prereqCheck.MissingRequired -join ', '
-                $errorMsg = "EntraID provider operation cannot proceed. Required prerequisite(s) missing: $missingList"
-                if ($prereqCheck.Notes.Count -gt 0) {
-                    $errorMsg += "`n" + ($prereqCheck.Notes -join "`n")
-                }
-                throw $errorMsg
-            }
-        }
 
         if ($null -eq $AuthSession) {
             throw 'Entra ID needs an auth session with an access token for Microsoft Graph.'
@@ -307,7 +257,6 @@ function New-IdleEntraIDIdentityProvider {
 
     $provider | Add-Member -MemberType ScriptMethod -Name ExtractAccessToken -Value $extractAccessToken -Force
     $provider | Add-Member -MemberType ScriptMethod -Name ConvertToEntitlement -Value $convertToEntitlement -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name TestEntitlementEquals -Value $testEntitlementEquals -Force
     $provider | Add-Member -MemberType ScriptMethod -Name ResolveIdentity -Value $resolveIdentity -Force
     $provider | Add-Member -MemberType ScriptMethod -Name ResolveGroup -Value $resolveGroup -Force
     $provider | Add-Member -MemberType ScriptMethod -Name ResolveAdministrativeUnit -Value $resolveAdministrativeUnit -Force
