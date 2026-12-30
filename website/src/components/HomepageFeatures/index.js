@@ -8,7 +8,7 @@ const FeatureList = [
     Image: require('@site/static/assets/img/idle_feature_workflow-oriented.png').default,
     description: (
       <>
-        Manage the lifecycle of identities seamlessly as they join, move within, or leave your organization.
+        Manage the lifecycle of identities as they join, move within, or leave your organization, with a plan you can review before anything changes.
       </>
     ),
   },
