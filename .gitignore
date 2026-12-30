@@ -106,5 +106,7 @@ tmp/
 temp/
 *.tmp
 *.temp
+*.tmp.*
+*.temp.*
 
 # End of file

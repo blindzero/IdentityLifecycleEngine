@@ -60,3 +60,23 @@
 .alert {
   border-radius: 10px;
 }
+
+/* Compact footer */
+.footer {
+  --ifm-footer-padding-vertical: 1.25rem;
+  font-size: 0.85rem;
+}
+
+.footer__title {
+  font-size: 0.9rem;
+  margin-bottom: 0.25rem;
+}
+
+.footer__link-item {
+  line-height: 1.7;
+}
+
+.footer__copyright {
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
