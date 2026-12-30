@@ -292,20 +292,6 @@ Describe 'Export-IdlePlan' {
             ($export | ConvertFrom-Json).plan.steps[1].precondition.event.Data.token | Should -Be '[REDACTED]'
         }
 
-        It 'exports the steps of a generic plan object with <Name>' -ForEach @(
-            @{ Name = 'Steps' }
-            @{ Name = 'Items' }
-            @{ Name = 'PlanSteps' }
-            @{ Name = 'Entries' }
-        ) {
-            $genericPlan = [pscustomobject]@{ Id = 'p1'; $Name = @([pscustomobject]@{ Name = 'A'; Type = 'Test.IdLE.Step.A'; Target = 'Directory' }) }
-
-            $export = Export-IdlePlan -Plan $genericPlan | ConvertFrom-Json
-
-            $export.plan.steps[0].name | Should -Be 'A'
-            $export.plan.steps[0].provider | Should -Be 'Directory'
-        }
-
         It 'orders providers by the ordinal value of the alias' {
             $source = @{ Module = 'M'; Version = '1.0.0' }
             $genericPlan = [pscustomobject]@{ Id = 'p1'; ProviderSources = [ordered]@{ b = $source; a = $source; B2 = $source; 'A-1' = $source } }

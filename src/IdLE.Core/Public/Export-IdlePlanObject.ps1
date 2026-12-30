@@ -13,7 +13,7 @@ when writing a file.
 This cmdlet is part of IdLE.Core and must remain host-agnostic.
 
 .PARAMETER Plan
-The LifecyclePlan object to export. Accepts pipeline input.
+Plan of New-IdlePlanObject. Accepts pipeline input.
 
 .PARAMETER Path
 Optional file path to write the JSON artifact to. A relative path starts at the current location.
@@ -69,7 +69,6 @@ function Export-IdlePlanObject {
 
     process {
         # Map internal plan object into a stable export DTO (pure data).
-        # NOTE: ConvertTo-IdlePlanExportObject is implemented as a private function in IdLE.Core.
         $exportObject = ConvertTo-IdlePlanExportObject -Plan $Plan
 
         # Pretty-printed JSON by default (no -Compress).
