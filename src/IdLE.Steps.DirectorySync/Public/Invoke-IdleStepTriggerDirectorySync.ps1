@@ -92,6 +92,8 @@ function Invoke-IdleStepTriggerDirectorySync {
                 ComputerName = $computerName
             })
 
+        # The provider can wait until the cycle has started. This time counts for TimeoutSeconds.
+        $startTime = [datetime]::UtcNow
         $startResult = $Provider.Invoke('StartSyncCycle', @($policyType, $computerName))
 
         $changed = $false
@@ -106,7 +108,6 @@ function Invoke-IdleStepTriggerDirectorySync {
                     PollIntervalSeconds = $pollIntervalSeconds
                 })
 
-            $startTime = [datetime]::UtcNow
             $attempt = 0
 
             while ($true) {
