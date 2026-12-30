@@ -17,9 +17,6 @@ function ConvertTo-IdleCapabilityList {
         [switch] $Unique,
 
         [Parameter()]
-        [switch] $Sort,
-
-        [Parameter()]
         [AllowEmptyString()]
         [string] $ErrorPrefix = 'Capability'
     )
@@ -60,10 +57,6 @@ function ConvertTo-IdleCapabilityList {
 
     if ($Unique) {
         $items = @($items | Sort-Object -Unique)
-    }
-
-    if ($Sort) {
-        $items = @($items | Sort-Object)
     }
 
     return @($items)

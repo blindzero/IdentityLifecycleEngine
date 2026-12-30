@@ -180,7 +180,7 @@ function ConvertTo-IdleWorkflowSteps {
             With                 = $with
             DeferredWith         = $deferredWith
             StateSchema          = $stateSchema
-            RequiresCapabilities = ConvertTo-IdleRequiredCapabilities -Value $metadata['RequiredCapabilities'] -StepName $stepName
+            RequiresCapabilities = ConvertTo-IdleCapabilityList -Capabilities $metadata['RequiredCapabilities'] -Normalize -Unique
             Status               = $status
             RetryProfile         = Get-IdlePropertyValue -Object $s -Name 'RetryProfile'
         }
