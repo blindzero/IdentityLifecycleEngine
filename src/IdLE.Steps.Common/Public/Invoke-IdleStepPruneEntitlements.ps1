@@ -8,7 +8,8 @@ function Invoke-IdleStepPruneEntitlements {
     too, use `IdLE.Step.PruneEntitlementsEnsureKeep`.
 
     Without `Keep` and `KeepPattern`, the step removes all entitlements of this kind. If one cannot be removed, the step writes
-    a warning event and continues.
+    a warning event and continues. After a transient error, for example throttling, IdLE repeats the step. If the error does
+    not disappear, the step fails.
 
     .PARAMETER With
     Keys of With in the workflow:

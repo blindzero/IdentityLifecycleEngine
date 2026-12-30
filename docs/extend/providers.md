@@ -127,7 +127,7 @@ An entitlement is identified by `Kind` (e.g. `Group`, `AdministrativeUnit`) and 
 | `GrantEntitlement(IdentityKey, Entitlement[, AuthSession])` | Idempotent; returns a result with `Changed`, `IdentityKey`, `Entitlement`. |
 | `RevokeEntitlement(IdentityKey, Entitlement[, AuthSession])` | Idempotent; same result shape. |
 | `ResolveEntitlement(Entitlement[, AuthSession])` (optional) | Returns the entitlement with its canonical `Id`, e.g. a group DN for a sAMAccountName. The entitlement steps compare it with the output of `ListEntitlements`. Throws if the entitlement does not exist. The Kind comes from `Entitlement.Kind`. |
-| `BulkGrantEntitlements` / `BulkRevokeEntitlements(IdentityKey, Entitlements[, AuthSession])` (optional) | Per-item results with `Changed`, `Error`, `Entitlement`. `BulkGrantEntitlements` can add `IsTransient = $true` to an error, so that IdLE [repeats](../use/workflows/retry.md) the step. |
+| `BulkGrantEntitlements` / `BulkRevokeEntitlements(IdentityKey, Entitlements[, AuthSession])` (optional) | Per-item results with `Changed`, `Error`, `Entitlement`. Add `IsTransient = $true` to a transient error, so that IdLE [repeats](../use/workflows/retry.md) the step. Without it, the prune steps skip an entitlement that could not be removed. |
 
 **Kinds:** a provider supports a fixed set of Kinds and **rejects every other Kind** (including misspellings) with an
 error before changing anything, in `ListEntitlements(Kind)` as well as in Grant, Revoke, Resolve and the bulk methods.

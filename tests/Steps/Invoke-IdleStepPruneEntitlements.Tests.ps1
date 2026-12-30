@@ -260,6 +260,82 @@ Describe 'Invoke-IdleStepPruneEntitlements (built-in step)' {
         }
     }
 
+    # Before, every error counted as "not removable": the step was completed, and the account kept the entitlement.
+    Context 'Behavior: transient error during removal (regression)' {
+        BeforeEach {
+            # The first BusyCalls calls for G-HR fail with a transient error.
+            $script:Provider | Add-Member -NotePropertyName BusyCalls -NotePropertyValue 0
+            $script:Provider | Add-Member -MemberType ScriptMethod -Name RevokeEntitlementOriginal -Value $script:Provider.PSObject.Methods['RevokeEntitlement'].Script
+            $script:Provider | Add-Member -MemberType ScriptMethod -Name RevokeEntitlement -Force -Value {
+                param($IdentityKey, $Entitlement)
+                if ($Entitlement.Id -like 'CN=G-HR,*' -and $this.BusyCalls-- -gt 0) {
+                    $exception = [System.Exception]::new('Too many requests')
+                    $exception.Data['Idle.IsTransient'] = $true
+                    throw $exception
+                }
+                $this.RevokeEntitlementOriginal($IdentityKey, $Entitlement)
+            }
+            $script:AddBulkMethod = {
+                $script:Provider | Add-Member -MemberType ScriptMethod -Name BulkRevokeEntitlements -Value {
+                    param($IdentityKey, $Entitlements)
+                    foreach ($entitlement in $Entitlements) {
+                        $failed = $entitlement.Id -like 'CN=G-HR,*' -and $this.BusyCalls-- -gt 0
+                        if (-not $failed) { $null = $this.RevokeEntitlementOriginal($IdentityKey, $entitlement) }
+                        [pscustomobject]@{ Changed = -not $failed; Error = $(if ($failed) { 'Too many requests' }); IsTransient = $failed; Entitlement = $entitlement }
+                    }
+                }
+            }
+            $script:WorkflowPath = New-IdleTestWorkflowFile -BasePath $TestDrive -FileName 'prune.psd1' -Content @'
+@{
+    Name           = 'Leaver'
+    LifecycleEvent = 'Leaver'
+    Steps          = @(
+        @{ Name = 'Prune'; Type = 'IdLE.Step.PruneEntitlements'; With = @{ IdentityKey = 'user1'; Kind = 'Group'; Keep = @(@{ Id = 'CN=LEAVER-RETAIN,DC=contoso,DC=com' }) } }
+    )
+}
+'@
+            $script:Execute = {
+                $plan = New-IdlePlan -WorkflowPath $script:WorkflowPath -Request (New-IdleTestRequest -LifecycleEvent 'Leaver') -Providers @{ Identity = $script:Provider }
+                Invoke-IdlePlan -Plan $plan -ExecutionOptions @{ RetryProfiles = @{ Fast = @{ MaxAttempts = 3; InitialDelayMilliseconds = 0 } }; DefaultRetryProfile = 'Fast' }
+            }
+        }
+
+        It 'removes the entitlement with the next attempt (bulk method: <Bulk>)' -ForEach @(@{ Bulk = $false }, @{ Bulk = $true }) {
+            if ($Bulk) { & $script:AddBulkMethod }
+            $script:Provider.BusyCalls = 1
+
+            $result = & $script:Execute
+
+            $result.Status | Should -Be 'Completed'
+            $result.Steps[0].Attempts | Should -Be 2
+            $result.Steps[0].Data.Skipped | Should -BeNullOrEmpty
+            @($script:Provider.ListEntitlements('user1')).Id | Should -Be @('CN=LEAVER-RETAIN,DC=contoso,DC=com')
+        }
+
+        It 'fails if the error does not disappear, and removes all others (bulk method: <Bulk>)' -ForEach @(@{ Bulk = $false }, @{ Bulk = $true }) {
+            if ($Bulk) { & $script:AddBulkMethod }
+            $script:Provider.BusyCalls = 100
+
+            $result = & $script:Execute
+
+            $result.Status | Should -Be 'Failed'
+            $result.Steps[0].Attempts | Should -Be 3
+            $result.Steps[0].Error | Should -BeLike "*1 entitlement(s) could not be removed from 'user1': 'CN=G-HR,DC=contoso,DC=com' (*Too many requests*"
+            @($script:Provider.ListEntitlements('user1')).Id | Should -Be @('CN=G-HR,DC=contoso,DC=com', 'CN=LEAVER-RETAIN,DC=contoso,DC=com')
+            @($result.Events | Where-Object Type -EQ 'IdLE.Step.PruneEntitlements.EntitlementSkipped').Count | Should -Be 0
+        }
+
+        It 'adds the entitlements of Keep before it fails (IdLE.Step.PruneEntitlementsEnsureKeep)' {
+            $script:Provider.BusyCalls = 100
+            $script:StepTemplate.Type = 'IdLE.Step.PruneEntitlementsEnsureKeep'
+            $script:StepTemplate.With.Keep = @(@{ Id = 'CN=NEW-RETAIN,DC=contoso,DC=com' })
+
+            { Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate } | Should -Throw "*could not be removed from 'user1'*"
+
+            @($script:Provider.ListEntitlements('user1')).Id | Should -Be @('CN=G-HR,DC=contoso,DC=com', 'CN=NEW-RETAIN,DC=contoso,DC=com')
+        }
+    }
+
     Context 'Behavior: Kind filtering' {
         It 'only prunes entitlements matching the specified Kind' {
             # Grant an entitlement of a different kind
@@ -620,6 +696,15 @@ Describe 'Invoke-IdleStepPruneEntitlementsEnsureKeep (built-in step)' {
 
             $remaining = $script:Provider.ListEntitlements('user1')
             ($remaining | Select-Object -ExpandProperty Id) | Should -Contain 'CN=LEAVER-NEW,DC=contoso,DC=com'
+        }
+
+        It 'grants the Keep items if the account has no entitlement of this kind' {
+            $null = $script:Provider.EnsureAttribute('user2', 'Seed', 'Value')
+            $script:StepTemplate.With.IdentityKey = 'user2'
+
+            (Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate).Changed | Should -BeTrue
+
+            @($script:Provider.ListEntitlements('user2')).Id | Should -Be @('CN=LEAVER-RETAIN,DC=contoso,DC=com')
         }
 
         It 'is idempotent when keep set is already the only entitlements' {

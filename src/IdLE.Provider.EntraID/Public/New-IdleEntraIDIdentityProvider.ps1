@@ -1033,6 +1033,7 @@ function New-IdleEntraIDIdentityProvider {
                         IdentityKey = $IdentityKey
                         Changed     = $false
                         Error       = $_.Exception.Message
+                        IsTransient = Test-IdleEntraIDTransientException -Exception $_.Exception
                         Entitlement = $normalized
                     }
                 }
@@ -1058,6 +1059,7 @@ function New-IdleEntraIDIdentityProvider {
                     IdentityKey = $IdentityKey
                     Changed     = $br.Changed
                     Error       = $br.Error
+                    IsTransient = $br.PSObject.Properties.Name -contains 'IsTransient' -and $br.IsTransient -eq $true
                     Entitlement = $op.Entitlement
                 }
             }
