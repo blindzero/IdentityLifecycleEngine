@@ -38,7 +38,8 @@ tags, see [Versions and compatibility](./compatibility.md).
    continue immediately: the website already shows the new version.
 
 4. Optional: test the package without a tag. Start **Actions → Release → Run workflow** for `main`. As the tag name, use
-   the new version with a label, for example `v1.2.0-dryrun`. Leave `publish_release` and `publish_psgallery` on **false**. The files of the release are in the artifacts of the run.
+   the new version with a label, for example `v1.2.0-dryrun`. Leave `publish_release` and `publish_psgallery` on
+   **false**. The files of the release are in the artifacts of the run.
 
 5. Create the tag on the newest commit of `main` and push it:
 
