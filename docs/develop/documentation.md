@@ -264,7 +264,7 @@ A new page also needs an entry in `website/sidebars.js`. The overview page of a 
 ## Documentation versions
 
 The website shows the documentation of the latest release under `/docs` and the documentation of `main` under `/docs/next`.
-There is one snapshot per minor version. Until the first snapshot exists, `/docs` shows `main`.
+There is one snapshot per minor version.
 
 - `tools/New-IdleDocsVersion.ps1` creates the snapshot during a [release](./releases.md).
 - Pre-releases and patch versions have no snapshot of their own.
