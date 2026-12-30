@@ -564,7 +564,7 @@ function New-IdleADIdentityProvider {
                 throw "AD Provider: 'OtherAttributes' must be a hashtable. Received type: $($Value.GetType().FullName)"
             }
             if ($null -ne $Value -and $Value -is [hashtable]) {
-                foreach ($ldapAttr in $Value.Keys) {
+                foreach ($ldapAttr in $Value.PSBase.Keys) {
                     $ldapValue = $Value[$ldapAttr]
                     $currentLdapValue = $null
                     if ($user.PSObject.Properties.Name -contains $ldapAttr) {

@@ -57,7 +57,7 @@ function Test-IdleADAttributeContract {
             }
         }
 
-        $requestedKeys = @($Attributes.Keys)
+        $requestedKeys = @($Attributes.PSBase.Keys)
         $supportedKeys = @($contract.Keys)
         $unsupportedKeys = @($requestedKeys | Where-Object { $_ -notin $supportedKeys })
 
