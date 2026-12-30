@@ -109,7 +109,7 @@ function Assert-IdleExecutionOptions {
         }
 
         if ($null -ne $retryProfiles) {
-            foreach ($profileKey in $retryProfiles.Keys) {
+            foreach ($profileKey in $retryProfiles.PSBase.Keys) {
                 # Profile key must match pattern: ^[A-Za-z0-9_.-]{1,64}$
                 if ([string]$profileKey -notmatch '^[A-Za-z0-9_.-]{1,64}$') {
                     throw [System.ArgumentException]::new(

@@ -100,7 +100,7 @@ function Test-IdleConditionSchema {
         }
 
         # Unknown keys are errors.
-        foreach ($k in @($Node.Keys)) {
+        foreach ($k in @($Node.PSBase.Keys)) {
             if ($allowedKeys -notcontains [string]$k) {
                 Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}' in condition node." -f $NodePath, [string]$k)
             }
@@ -155,7 +155,7 @@ function Test-IdleConditionSchema {
                     return , $nodeErrors
                 }
 
-                foreach ($k in @($opVal.Keys)) {
+                foreach ($k in @($opVal.PSBase.Keys)) {
                     if (@('Path', 'Value') -notcontains [string]$k) {
                         Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}'. Allowed: Path, Value." -f $opPath, [string]$k)
                     }
@@ -178,7 +178,7 @@ function Test-IdleConditionSchema {
                     return , $nodeErrors
                 }
 
-                foreach ($k in @($opVal.Keys)) {
+                foreach ($k in @($opVal.PSBase.Keys)) {
                     if (@('Path', 'Value') -notcontains [string]$k) {
                         Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}'. Allowed: Path, Value." -f $opPath, [string]$k)
                     }
@@ -211,7 +211,7 @@ function Test-IdleConditionSchema {
                     return , $nodeErrors
                 }
 
-                foreach ($k in @($opVal.Keys)) {
+                foreach ($k in @($opVal.PSBase.Keys)) {
                     if (@('Path') -notcontains [string]$k) {
                         Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}'. Allowed: Path." -f $opPath, [string]$k)
                     }
@@ -232,7 +232,7 @@ function Test-IdleConditionSchema {
                     return , $nodeErrors
                 }
 
-                foreach ($k in @($opVal.Keys)) {
+                foreach ($k in @($opVal.PSBase.Keys)) {
                     if (@('Path', 'Values') -notcontains [string]$k) {
                         Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}'. Allowed: Path, Values." -f $opPath, [string]$k)
                     }
@@ -269,7 +269,7 @@ function Test-IdleConditionSchema {
                     return , $nodeErrors
                 }
 
-                foreach ($k in @($opVal.Keys)) {
+                foreach ($k in @($opVal.PSBase.Keys)) {
                     if (@('Path', 'Value') -notcontains [string]$k) {
                         Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}'. Allowed: Path, Value." -f $opPath, [string]$k)
                     }
@@ -294,7 +294,7 @@ function Test-IdleConditionSchema {
                     return , $nodeErrors
                 }
 
-                foreach ($k in @($opVal.Keys)) {
+                foreach ($k in @($opVal.PSBase.Keys)) {
                     if (@('Path', 'Value') -notcontains [string]$k) {
                         Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}'. Allowed: Path, Value." -f $opPath, [string]$k)
                     }
@@ -319,7 +319,7 @@ function Test-IdleConditionSchema {
                     return , $nodeErrors
                 }
 
-                foreach ($k in @($opVal.Keys)) {
+                foreach ($k in @($opVal.PSBase.Keys)) {
                     if (@('Path', 'Pattern') -notcontains [string]$k) {
                         Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}'. Allowed: Path, Pattern." -f $opPath, [string]$k)
                     }
@@ -344,7 +344,7 @@ function Test-IdleConditionSchema {
                     return , $nodeErrors
                 }
 
-                foreach ($k in @($opVal.Keys)) {
+                foreach ($k in @($opVal.PSBase.Keys)) {
                     if (@('Path', 'Pattern') -notcontains [string]$k) {
                         Add-IdleConditionError -List $nodeErrors -Message ("{0}: Unknown key '{1}'. Allowed: Path, Pattern." -f $opPath, [string]$k)
                     }

@@ -24,7 +24,7 @@ function Assert-IdleNoScriptBlockInAuthSessionOptions {
     }
 
     if ($InputObject -is [System.Collections.IDictionary]) {
-        foreach ($key in $InputObject.Keys) {
+        foreach ($key in $InputObject.PSBase.Keys) {
             Assert-IdleNoScriptBlockInAuthSessionOptions -InputObject $InputObject[$key] -Path "$Path.$key"
         }
         return
