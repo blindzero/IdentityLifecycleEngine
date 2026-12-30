@@ -48,7 +48,14 @@ IdLE reads the confirmation from the request. Your host must know it, for exampl
    $request = New-IdleRequest -LifecycleEvent 'Leaver' -IdentityKeys $keys -Context @{ Byod = @{ WipeConfirmed = $false } }
    $plan = New-IdlePlan -WorkflowPath './leaver.psd1' -Request $request -Providers $providers
    $result = Invoke-IdlePlan -Plan $plan
+   $result.Status
    ```
+
+   ```text
+   Blocked
+   ```
+
+   The account is not disabled, and no later step ran.
 
 3. Read the task from the events:
 
@@ -67,18 +74,17 @@ IdLE reads the confirmation from the request. Your host must know it, for exampl
    ```powershell
    $request = New-IdleRequest -LifecycleEvent 'Leaver' -IdentityKeys $keys -Context @{ Byod = @{ WipeConfirmed = $true } }
    $plan = New-IdlePlan -WorkflowPath './leaver.psd1' -Request $request -Providers $providers
-   $confirmedResult = Invoke-IdlePlan -Plan $plan
+   $result = Invoke-IdlePlan -Plan $plan
    ```
 
 ## Result
 
 ```powershell
-$result.Status, $confirmedResult.Status
+$result.Status
 ```
 
 ```text
-Blocked
 Completed
 ```
 
-The first run has the status `Blocked`, and no later step ran. The second run has the status `Completed`.
+The second run disabled the account.

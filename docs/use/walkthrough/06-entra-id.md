@@ -11,9 +11,7 @@ You put everything into one script and connect it to Entra ID. You do not need p
 ## Before you start
 
 - You need a test tenant with an account and a security group.
-- You need an [app registration](https://learn.microsoft.com/graph/auth-v2-service) with a client secret in this tenant.
-- The app needs these application permissions for Microsoft Graph, with the consent of an administrator:
-  `User.ReadWrite.All`, `Group.Read.All` and `GroupMember.ReadWrite.All`.
+- You need a user with the Entra role *User Administrator*.
 
 ## Instructions
 
@@ -77,24 +75,8 @@ Only `$providers` and the group are different. The steps are the same as with th
 
 ### 3. Get an access token
 
-The app signs in, not you. Enter the client ID as the user name and the client secret as the password. Replace the tenant
-with the ID or the domain of your test tenant.
-
-```powershell
-$tenant = 'example.onmicrosoft.com'
-$app = Get-Credential -Message 'Client ID and client secret'
-
-$response = Invoke-RestMethod -Method Post -Uri "https://login.microsoftonline.com/$tenant/oauth2/v2.0/token" -Body @{
-  grant_type    = 'client_credentials'
-  client_id     = $app.UserName
-  client_secret = $app.GetNetworkCredential().Password
-  # All permissions that the app has for Microsoft Graph
-  scope         = 'https://graph.microsoft.com/.default'
-}
-$token = ConvertTo-SecureString -String $response.access_token -AsPlainText
-```
-
-The token is valid for about one hour.
+Follow [Option 1](../how-to/get-an-access-token-for-entra-id.md#option-1-sign-in-with-your-account) of the how-to, and sign in
+with the user from [Before you start](#before-you-start). Then the access token is in `$token`.
 
 ### 4. Run it for the test account
 

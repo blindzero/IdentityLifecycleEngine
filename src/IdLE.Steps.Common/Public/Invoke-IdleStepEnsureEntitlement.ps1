@@ -7,14 +7,12 @@ function Invoke-IdleStepEnsureEntitlement {
     If the account already has the right state, the step changes nothing. To remove all entitlements except a list, use
     `IdLE.Step.PruneEntitlements`.
 
-    With Active Directory and Entra ID, the step fails if the group does not exist, also with `Absent`.
-
     .PARAMETER With
     Keys of With in the workflow:
     - IdentityKey: Account, for example a UPN. The supported forms depend on the provider.
     - Entitlement: The entitlement.
     - Entitlement.Kind: Kind of the entitlement, for example `Group`. The provider page lists the supported kinds.
-    - Entitlement.Id: Identifier, for example the distinguished name or the object ID of a group. The provider page lists all forms.
+    - Entitlement.Id: Identifier of the entitlement, for example of a group. The provider page lists the supported forms.
     - Entitlement.DisplayName: Name for readers of the workflow. IdLE does not use it.
     - State: `Present` adds the entitlement, `Absent` removes it.
 
@@ -26,8 +24,8 @@ function Invoke-IdleStepEnsureEntitlement {
       Name = 'Add sales group'
       Type = 'IdLE.Step.EnsureEntitlement'
       With = @{
-        IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
-        Entitlement = @{ Kind = 'Group'; Id = 'CN=Sales,OU=Groups,DC=contoso,DC=com' }
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
+        Entitlement = @{ Kind = 'Group'; Id = 'CN=Sales,OU=Groups,DC=example,DC=com' }
         State       = 'Present'
       }
     }

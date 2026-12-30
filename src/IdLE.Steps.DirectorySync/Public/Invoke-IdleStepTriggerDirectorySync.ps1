@@ -9,8 +9,8 @@ function Invoke-IdleStepTriggerDirectorySync {
 
     .PARAMETER With
     Keys of With in the workflow:
-    - ComputerName: Server that runs the synchronization. Entra Connect needs it.
-    - PolicyType: Type of the synchronization. For Entra Connect, `Delta` or `Initial`, required.
+    - ComputerName: Server that runs the synchronization. The provider page says if it is required.
+    - PolicyType: Type of the synchronization, for example `Delta`. The provider page lists the types and says if the key is required.
     - Wait: `$true`: the step ends when the synchronization ends.
     - TimeoutSeconds: Maximum time to wait, in seconds. Greater than 0.
     - PollIntervalSeconds: Time between two checks, in seconds. Greater than 0.
@@ -29,7 +29,7 @@ function Invoke-IdleStepTriggerDirectorySync {
       Name = 'Synchronize to Entra ID'
       Type = 'IdLE.Step.TriggerDirectorySync'
       With = @{
-        ComputerName = 'sync01.contoso.com'
+        ComputerName = 'sync01.example.com'
         PolicyType   = 'Delta'
         Wait         = $true
       }

@@ -29,11 +29,14 @@ The types follow [Diátaxis](https://diataxis.fr/). The front matter field `doc_
 | `how-to` | "How do I do X?" | Goal, Before you start (optional), Instructions, Result (with a check), See also (optional) | Background, complete lists of options |
 | `reference` | "What exactly is Y?" | Summary, table or schema, Example, See also (optional) | Advice, reasons |
 | `explanation` | "Why is it like this?", "How does it fit together?" | Free, one topic | Steps, option tables |
-| `navigation` | "Where do I go?" | List of links with one line each | Own content |
+| `navigation` | "Where do I go?" | Short introduction (optional), list of links with one or two sentences each | Own content |
 
 - The title of a how-to names a task: "Skip a step for protected accounts", not "Conditions".
 - The section is called "Instructions", because a step is a part of a workflow in IdLE.
 - Tutorials and how-tos have no other sections. A tutorial can explain a command in one sentence and link to the rest.
+- A how-to can have several ways to the same result. Each way has its own heading in "Instructions": `### Option 1: <way>`,
+  `### Option 2: <way>`. A tutorial has only one way.
+- If a how-to uses a file such as `joiner.psd1`, it shows the file or links to the page that contains it.
 - Links to related pages are in the section "See also" at the end. A reference page links to its how-tos there.
 - A new how-to for users is in `docs/use/how-to/`. In the sidebar, how-tos are in the group "How-to guides".
 - Split, move or delete a page that fits no type. Explanation is not the place for everything else.
@@ -208,6 +211,9 @@ It also checks:
 
 Rules for examples:
 
+- An example shows only what its subject needs. Leave out `Provider` and `AuthSessionName` if the default is correct.
+- Accounts and domains use `example.com`. The prefix for your own names is `Contoso`.
+- The broker has its own variable: `$broker = New-IdleAuthSession ...`.
 - A comment says why a line is there or what a value means. Do not comment every line.
 - Show the output if it is always the same: in tutorials after each command, in how-tos in the section `Result`. In a
   reference, show it only if the output is the subject.
@@ -253,7 +259,7 @@ The cmdlet reference needs the module `platyPS`. The generator installs it with 
 that is pinned in `.github/workflows/ci.yml`, because another version can format the pages differently. To upgrade it,
 change the pin and commit the regenerated pages in the same pull request.
 
-A new page also needs an entry in `website/sidebars.js`.
+A new page also needs an entry in `website/sidebars.js`. The overview page of a category is the `link` of the category.
 
 ## Documentation versions
 

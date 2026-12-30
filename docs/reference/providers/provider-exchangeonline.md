@@ -26,17 +26,19 @@ The auth session is an object with these properties:
 | Property | Notes |
 | --- | --- |
 | `AccessToken` | Token for `https://outlook.office365.com/.default`. It contains `Exchange.Manage` in `scp` (delegated), or `Exchange.ManageAsApp` in `roles` (application). The method `GetAccessToken()` is also possible. |
-| `Organization` | For an application, for example `contoso.onmicrosoft.com` |
-| `UserPrincipalName` | For a user, for example `admin@contoso.com` |
+| `Organization` | For an application, for example `example.onmicrosoft.com` |
+| `UserPrincipalName` | For a user, for example `admin@example.com` |
 
 `AccessToken` and one of the other two are required.
 
 ```powershell
-$session = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
+$session = [pscustomobject]@{ AccessToken = $token; Organization = 'example.onmicrosoft.com' }
+
+$broker = New-IdleAuthSession -DefaultAuthSession $session -AuthSessionType 'OAuth'
 
 $providers = @{
   ExchangeOnline    = New-IdleExchangeOnlineProvider
-  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $session -AuthSessionType 'OAuth'
+  AuthSessionBroker = $broker
 }
 ```
 
@@ -49,7 +51,7 @@ With the session type `HostProcess`, the provider uses the connection that the h
 
 | Case | Command |
 | --- | --- |
-| Interactive, with a browser | `Connect-ExchangeOnline -UserPrincipalName admin@contoso.com` |
+| Interactive, with a browser | `Connect-ExchangeOnline -UserPrincipalName admin@example.com` |
 | Interactive, without a browser on this computer | `Connect-ExchangeOnline -Device` |
 | Unattended, certificate in the certificate store (only on Windows) | `Connect-ExchangeOnline -CertificateThumbprint '<thumbprint>' -AppId '<app-id>' -Organization '<tenant>.onmicrosoft.com'` |
 | Unattended, certificate file | `Connect-ExchangeOnline -CertificateFilePath '<file>.pfx' -CertificatePassword $password -AppId '<app-id>' -Organization '<tenant>.onmicrosoft.com'` |
@@ -100,10 +102,10 @@ None.
   Name = 'Set permissions of the shared mailbox'
   Type = 'IdLE.Step.Mailbox.EnsurePermissions'
   With = @{
-    IdentityKey = 'shared@contoso.com'
+    IdentityKey = 'shared@example.com'
     Permissions = @(
-      @{ AssignedUser = 'user1@contoso.com'; Right = 'FullAccess'; Ensure = 'Present' }
-      @{ AssignedUser = 'leaver@contoso.com'; Right = 'FullAccess'; Ensure = 'Absent' }
+      @{ AssignedUser = 'user1@example.com'; Right = 'FullAccess'; Ensure = 'Present' }
+      @{ AssignedUser = 'leaver@example.com'; Right = 'FullAccess'; Ensure = 'Absent' }
     )
   }
 }

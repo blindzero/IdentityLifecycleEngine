@@ -10,6 +10,8 @@ A run starts only if its plan is equal to a plan that somebody has approved.
 
 ## Before you start
 
+- This guide continues [Export a plan for review](../plan-export.md). It uses the same workflow `joiner.psd1`, the same
+  `$request` and the same `$providers`.
 - IdLE cannot execute an exported plan. So the run builds a new plan and compares its export with the approved one.
 - The export contains the alias of a provider, but not its tenant or domain. So the run also compares the environment.
 - `DeepEquals` in instruction 4 needs PowerShell 7.4 or later.

@@ -336,6 +336,29 @@ function Get-IdleCommandModuleName {
     return 'Unknown'
 }
 
+function Get-IdleSupportingProvider {
+    <#
+    .SYNOPSIS
+    Returns links to the pages of the built-in providers that have all capabilities of a step type.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [string[]] $Capability
+    )
+
+    if ($Capability.Count -eq 0) { return }
+
+    foreach ($entry in $script:ProviderPages) {
+        # A capability can depend on an option, for example -AllowDelete.
+        $missing = @($Capability | Where-Object { $_ -notin $entry.Capabilities })
+        if ($missing.Count -eq 0) {
+            "[$($entry.Name)](../providers/$($entry.Page))"
+        }
+    }
+}
+
 function New-IdleStepDocModel {
     [CmdletBinding()]
     param(
@@ -419,6 +442,7 @@ function New-IdleStepDocModel {
         ProviderAlias        = if ($metadata.ContainsKey('Provider')) { [string]$metadata['Provider']['DefaultAlias'] } else { '' }
         SessionNameFromAlias = $metadata.ContainsKey('Provider') -and $metadata['Provider']['AuthSessionNameFromAlias'] -eq $true
         RequiredCapabilities = @($metadata['RequiredCapabilities'])
+        SupportedBy          = @(Get-IdleSupportingProvider -Capability @($metadata['RequiredCapabilities'] | Where-Object { $_ }))
         WithRows             = $withRows
         StateRows            = $stateRows
         DataRows             = $dataRows
@@ -463,6 +487,9 @@ function New-IdleStepDetailPageContent {
         $capabilities = @($Model.RequiredCapabilities | ForEach-Object { "``$_``" }) -join ', '
         & $add "| Required [capabilities](../capabilities.md) | $capabilities |"
     }
+    if ($Model.SupportedBy.Count -gt 0) {
+        & $add "| Supported by | $($Model.SupportedBy -join ', ') |"
+    }
 
     & $add @('', '## Keys in With', '', '| Key | Type | Required | Default | Description |', '| --- | --- | --- | --- | --- |')
     foreach ($row in $Model.WithRows) {
@@ -487,6 +514,10 @@ function New-IdleStepDetailPageContent {
     if ($Model.DataRows.Count -gt 0) {
         & $add @('', '## Data in the result', '', 'They are in `Data` of the step in the result of `Invoke-IdlePlan`.', '', '| Key | Description |', '| --- | --- |')
         foreach ($row in $Model.DataRows) { & $add "| ``$($row.Name)`` | $($row.Description) |" }
+
+        # The name of the step in the first example.
+        $stepName = [regex]::Match($Model.Examples[0].Code, "(?m)^\s*Name\s*=\s*'([^']+)'").Groups[1].Value
+        & $add @('', 'Read them for the step in the example:', '', '```powershell', "(`$result.Steps | Where-Object Name -eq '$stepName').Data", '```')
     }
 
     & $add @('', '## Example')
@@ -507,7 +538,10 @@ function New-IdleStepsIndexPageContent {
     )
 
     $lines = [System.Collections.Generic.List[string]]::new()
-    foreach ($line in '---', "# $script:GeneratorMarker", 'title: Steps', 'sidebar_label: Steps', 'doc_type: navigation', 'custom_edit_url: null', '---', '', '| Step type | Description |', '| --- | --- |') {
+    foreach ($line in '---', "# $script:GeneratorMarker", 'title: Steps', 'sidebar_label: Steps', 'doc_type: navigation', 'custom_edit_url: null', '---', '',
+        'IdLE contains these built-in step types. A step type describes one change and works with every provider that supports it.', '',
+        'Details can depend on the provider, for example the names of attributes or the form of `IdentityKey`. They are on the page of the', '[provider](./providers.md).', '',
+        '| Step type | Description |', '| --- | --- |') {
         $lines.Add($line)
     }
 
@@ -646,6 +680,17 @@ foreach ($m in $StepModules) {
     catch {
         throw "Step module '$m' could not be imported. Tried repo paths: '$candidatePsd1', '$candidatePsm1'."
     }
+}
+
+# Built-in providers and their capabilities, with all options that add one.
+$script:ProviderPages = @(
+    @{ Name = 'Active Directory'; Page = 'provider-ad.md'; Provider = New-IdleADIdentityProvider -AllowDelete -WarningAction SilentlyContinue }
+    @{ Name = 'Entra ID'; Page = 'provider-entraID.md'; Provider = New-IdleEntraIDIdentityProvider -AllowDelete -WarningAction SilentlyContinue }
+    @{ Name = 'Exchange Online'; Page = 'provider-exchangeonline.md'; Provider = New-IdleExchangeOnlineProvider -WarningAction SilentlyContinue }
+    @{ Name = 'Entra Connect'; Page = 'provider-directorysync-entraconnect.md'; Provider = New-IdleEntraConnectDirectorySyncProvider -WarningAction SilentlyContinue }
+    @{ Name = 'Mock'; Page = 'provider-mock.md'; Provider = New-IdleMockIdentityProvider }
+) | ForEach-Object {
+    [pscustomobject]@{ Name = $_.Name; Page = $_.Page; Capabilities = @($_.Provider.GetCapabilities()) }
 }
 
 # Discover step commands from the configured step modules.

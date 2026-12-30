@@ -20,15 +20,17 @@ The module `IdLE` is installed, and you can use its commands.
 
 Install IdLE in one of two ways. Do not import both versions in the same session.
 
-### Install the package
+### Option 1: Install from the PowerShell Gallery
 
 Use this way to run IdLE.
 
-1. Install the module from the PowerShell Gallery:
+1. Install the module:
 
    ```powershell
    Install-Module -Name IdLE -Scope CurrentUser
    ```
+
+   If the command reports that a command is already available, an older version is installed. Uninstall it first, see below.
 
 2. Import it:
 
@@ -36,10 +38,20 @@ Use this way to run IdLE.
    Import-Module -Name IdLE
    ```
 
-If `Install-Module` reports that a command is already available, an older version is installed.
-[Uninstall it](#uninstall) first.
+**Update:** run this command and start a new session.
 
-### Use the source code
+```powershell
+Update-Module -Name IdLE
+```
+
+**Uninstall:** this command removes all versions. It also removes the separate packages of version 0.9 or earlier, such as
+`IdLE.Core` or `IdLE.Provider.AD`.
+
+```powershell
+Get-InstalledModule -Name 'IdLE*' | Uninstall-Module -AllVersions
+```
+
+### Option 2: Install from source code
 
 Use this way to test a version that is not released, or to work on IdLE. You need Git.
 
@@ -49,30 +61,19 @@ Use this way to test a version that is not released, or to work on IdLE. You nee
    git clone https://github.com/blindzero/IdentityLifecycleEngine.git
    ```
 
-2. Import the module from the folder `src`. It needs no build:
+2. Import the module from the folder `src`. It needs no build. Repeat this in each new session.
 
    ```powershell
    Import-Module -Name './IdentityLifecycleEngine/src/IdLE/IdLE.psd1'
    ```
 
-3. Repeat the import in each new session. To get a newer version, run `git pull` in the folder first.
-
-### Update
+**Update:** get the changes and start a new session.
 
 ```powershell
-Update-Module -Name IdLE
+git -C ./IdentityLifecycleEngine pull
 ```
 
-Then start a new session.
-
-### Uninstall
-
-This command removes all versions. It also removes the separate packages of version 0.9 or earlier, such as `IdLE.Core` or
-`IdLE.Provider.AD`:
-
-```powershell
-Get-InstalledModule -Name 'IdLE*' | Uninstall-Module -AllVersions
-```
+**Uninstall:** delete the folder `IdentityLifecycleEngine`.
 
 ## Result
 

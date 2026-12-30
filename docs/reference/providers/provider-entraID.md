@@ -43,12 +43,16 @@ The auth session is an access token for Microsoft Graph in one of these forms:
 - Object with the property `AccessToken` or the method `GetAccessToken()`
 - `PSCredential` with the token as password
 
+To get a token, see [Get an access token for Entra ID](../../use/how-to/get-an-access-token-for-entra-id.md).
+
 The provider cannot use the account of the host process.
 
 ```powershell
+$broker = New-IdleAuthSession -DefaultAuthSession $accessToken -AuthSessionType 'OAuth'
+
 $providers = @{
   Identity          = New-IdleEntraIDIdentityProvider
-  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $accessToken -AuthSessionType 'OAuth'
+  AuthSessionBroker = $broker
 }
 ```
 
@@ -68,6 +72,7 @@ $providers = @{
 - `IdentityKey` is the object ID, the UPN or the mail address.
 - The entitlement kinds are `Group` and `AdministrativeUnit`. `Id` is the object ID or the display name. If more than one
   object has this name, the step fails.
+- `IdLE.Step.EnsureEntitlement` fails if the group or the administrative unit does not exist, also with `State = 'Absent'`.
 - The provider reads only direct memberships.
 
 ## Attributes

@@ -76,6 +76,8 @@ IdLE did not run the step for the sales group.
 
 ### 4. Repeat the run for sales
 
+Use the same `$providers` as before. The mock provider keeps the accounts only as long as this object exists.
+
 ```powershell
 $repeatPlan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $salesRequest -Providers $providers
 $repeatResult = Invoke-IdlePlan -Plan $repeatPlan
@@ -99,5 +101,5 @@ So you can repeat a run, for example after an error.
 
 The next two pages are independent. Use the one for the system that you have:
 
-- [5. Active Directory](./05-active-directory.md)
-- [6. Entra ID](./06-entra-id.md)
+- [5. Active Directory](./05-active-directory.md): connect the workflow to a test domain
+- [6. Entra ID](./06-entra-id.md): connect the workflow to a test tenant

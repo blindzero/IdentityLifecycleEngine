@@ -87,7 +87,7 @@ function New-IdleAuthSessionBroker {
 
     .EXAMPLE
     # Mixed-type broker for AD (Credential) + EXO (OAuth) - typed descriptors
-    $exoSession = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
+    $exoSession = [pscustomobject]@{ AccessToken = $token; Organization = 'example.onmicrosoft.com' }
     $authSessionBroker = New-IdleAuthSessionBroker -SessionMap @{
         @{ AuthSessionName = 'AD' } = @{ AuthSessionType = 'Credential'; Credential = $adCred }
         @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $exoSession }

@@ -6,6 +6,11 @@ doc_type: navigation
 custom_edit_url: null
 ---
 
+IdLE contains these built-in step types. A step type describes one change and works with every provider that supports it.
+
+Details can depend on the provider, for example the names of attributes or the form of `IdentityKey`. They are on the page of the
+[provider](./providers.md).
+
 | Step type | Description |
 | --- | --- |
 | [IdLE.Step.CreateIdentity](steps/step-create-identity.md) | Creates an account. |

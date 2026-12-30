@@ -9,7 +9,7 @@ function Invoke-IdleStepMoveIdentity {
     .PARAMETER With
     Keys of With in the workflow:
     - IdentityKey: Account, for example a UPN. The supported forms depend on the provider.
-    - TargetContainer: The new container. For Active Directory, the distinguished name of the OU.
+    - TargetContainer: The new container, for example an OU. The provider page describes the form.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
@@ -19,8 +19,8 @@ function Invoke-IdleStepMoveIdentity {
       Name = 'Move to the OU for leavers'
       Type = 'IdLE.Step.MoveIdentity'
       With = @{
-        IdentityKey     = '{{Request.IdentityKeys.SamAccountName}}'
-        TargetContainer = 'OU=Leavers,DC=contoso,DC=com'
+        IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
+        TargetContainer = 'OU=Leavers,DC=example,DC=com'
       }
     }
 

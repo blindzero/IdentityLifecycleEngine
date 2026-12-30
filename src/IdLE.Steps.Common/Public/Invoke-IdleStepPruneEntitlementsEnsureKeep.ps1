@@ -8,7 +8,7 @@ function Invoke-IdleStepPruneEntitlementsEnsureKeep {
     `IdLE.Step.PruneEntitlements`. Patterns are not possible, because IdLE cannot add a pattern.
 
     Without `Keep`, the step removes all entitlements of this kind. If one cannot be removed, the step writes a warning event
-    and continues. The primary group in Active Directory always stays.
+    and continues.
 
     If an entitlement in `Keep` cannot be added, the step fails after it has tried all others. The other entitlements are
     already removed then.
@@ -36,10 +36,10 @@ function Invoke-IdleStepPruneEntitlementsEnsureKeep {
       Name = 'Keep only the group for leavers'
       Type = 'IdLE.Step.PruneEntitlementsEnsureKeep'
       With = @{
-        IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
         Kind        = 'Group'
         Keep        = @(
-          @{ Id = 'CN=Leavers,OU=Groups,DC=contoso,DC=com' }
+          @{ Id = 'CN=Leavers,OU=Groups,DC=example,DC=com' }
         )
       }
     }

@@ -11,6 +11,8 @@ plan.
 
 ## Before you start
 
+- You need a workflow. This guide uses `joiner.psd1` from the
+  [walkthrough](./walkthrough/01-workflow-definition.md#1-write-the-file).
 - IdLE cannot execute or import an exported plan. If only a reviewed plan may run, see
   [Run only an approved plan](./how-to/run-only-an-approved-plan.md).
 - Secrets are replaced with `[REDACTED]`. All other request values are in the file, also personal data.
@@ -65,4 +67,4 @@ templates, because they are only known during the execution.
 ## See also
 
 - [Run only an approved plan](./how-to/run-only-an-approved-plan.md)
-- [Plan export specification](../reference/specs/plan-export.md): all fields of the file
+- [Plan export format](../reference/plan-export-format.md): all fields of the file

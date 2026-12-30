@@ -29,9 +29,9 @@ const sidebars = {
     {
       type: 'category',
       label: 'Use IdLE',
+      link: { type: 'doc', id: 'use/intro-use' },
       collapsed: false,
       items: [
-        'use/intro-use',
         'use/installation',
         'use/quickstart',
         {
@@ -64,15 +64,18 @@ const sidebars = {
         {
           type: 'category',
           label: 'How-to guides',
+          link: { type: 'doc', id: 'use/how-to/overview' },
           collapsed: true,
           items: [
             'use/how-to/skip-step-for-protected-accounts',
-            'use/how-to/use-the-account-of-the-host-process',
-            'use/how-to/find-the-path-of-a-value',
             'use/how-to/stop-until-manual-task-is-done',
-            'use/how-to/read-the-password-of-a-new-account',
+            'use/how-to/find-the-path-of-a-value',
+            'use/how-to/set-an-automatic-reply-from-a-file',
+            'use/how-to/use-the-account-of-the-host-process',
+            'use/how-to/get-an-access-token-for-entra-id',
             'use/plan-export',
             'use/how-to/run-only-an-approved-plan',
+            'use/how-to/read-the-password-of-a-new-account',
           ],
         },
       ],
@@ -82,13 +85,13 @@ const sidebars = {
     {
       type: 'category',
       label: 'Reference',
+      link: { type: 'doc', id: 'reference/intro-reference' },
       collapsed: true,
       items: [
-        'reference/intro-reference',
-        'reference/cmdlets',
         {
           type: 'category',
-          label: 'Cmdlet Reference',
+          label: 'Cmdlets',
+          link: { type: 'doc', id: 'reference/cmdlets' },
           collapsed: true,
           items: [
             'reference/cmdlets/Export-IdlePlan',
@@ -104,10 +107,10 @@ const sidebars = {
             'reference/cmdlets/New-IdleMockIdentityProvider',
           ],
         },
-        'reference/steps',
         {
           type: 'category',
-          label: 'Step Reference',
+          label: 'Steps',
+          link: { type: 'doc', id: 'reference/steps' },
           collapsed: true,
           items: [
             'reference/steps/step-create-identity',
@@ -128,10 +131,10 @@ const sidebars = {
             'reference/steps/step-mailbox-ensure-permissions',
           ]
         },
-        'reference/providers',
         {
           type: 'category',
-          label: 'Provider Reference',
+          label: 'Providers',
+          link: { type: 'doc', id: 'reference/providers' },
           collapsed: true,
           items: [
             'reference/providers/provider-ad',
@@ -142,14 +145,7 @@ const sidebars = {
           ],
         },
         'reference/capabilities',
-        {
-          type: 'category',
-          label: 'Specs',
-          collapsed: true,
-          items: [
-            'reference/specs/plan-export',
-          ],
-        },
+        'reference/plan-export-format',
       ],
     },
   ],

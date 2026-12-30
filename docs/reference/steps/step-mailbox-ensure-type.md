@@ -17,6 +17,7 @@ If the mailbox already has the type, the step changes nothing.
 | Module | `IdLE.Steps.Mailbox` |
 | Default [provider alias](../../use/providers.md) | `ExchangeOnline` |
 | Required [capabilities](../capabilities.md) | `IdLE.Mailbox.Info.Read`, `IdLE.Mailbox.Type.Ensure` |
+| Supported by | [Exchange Online](../providers/provider-exchangeonline.md) |
 
 ## Keys in With
 

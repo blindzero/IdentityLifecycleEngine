@@ -189,14 +189,13 @@ Describe 'docs/use/how-to/stop-until-manual-task-is-done.md' {
         Push-Location -Path $TestDrive
         try {
             Set-Content -Path './leaver.psd1' -Value $workflow
-            . ([scriptblock]::Create($firstRun))
+            $firstStatus = . ([scriptblock]::Create($firstRun))
             $manualTask = . ([scriptblock]::Create($readEvent))
             . ([scriptblock]::Create($secondRun))
-            $status = . ([scriptblock]::Create($check))
+            $secondStatus = . ([scriptblock]::Create($check))
 
-            $eventOutput, $statusOutput = Get-DocumentationOutput -Page 'docs/use/how-to/stop-until-manual-task-is-done.md'
-            ConvertTo-ComparableText -InputObject $manualTask | Should -BeExactly $eventOutput
-            ConvertTo-ComparableText -InputObject $status | Should -BeExactly $statusOutput
+            $actual = $firstStatus, $manualTask, $secondStatus | ForEach-Object { ConvertTo-ComparableText -InputObject $_ }
+            $actual | Should -BeExactly @(Get-DocumentationOutput -Page 'docs/use/how-to/stop-until-manual-task-is-done.md')
         }
         finally {
             Pop-Location
@@ -349,14 +348,20 @@ Describe 'docs/use/how-to/read-the-password-of-a-new-account.md' {
             Identity          = New-IdleEntraIDIdentityProvider -Adapter $adapter
             AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession 'token' -AuthSessionType 'OAuth'
         }
-        $request = New-IdleRequest -LifecycleEvent 'Joiner'
-        $workflow = New-IdleTestWorkflowFile -FileName 'joiner.psd1' -Content "@{ Name = 'Joiner'; LifecycleEvent = 'Joiner'; Steps = @(
-            @{ Name = 'Create'; Type = 'IdLE.Step.CreateIdentity'; With = @{ IdentityKey = 'mpower@contoso.com'; Attributes = @{} } }) }"
+        # Used by the examples, which run in this scope.
+        $null = $providers
+        $workflow, $run, $decrypt, $convert = Get-DocumentationExample -Page 'docs/use/how-to/read-the-password-of-a-new-account.md'
 
-        $run, $decrypt, $convert = Get-DocumentationExample -Page 'docs/use/how-to/read-the-password-of-a-new-account.md'
-        . ([scriptblock]::Create($run.Replace("'./joiner.psd1'", "'$workflow'")))
-        . ([scriptblock]::Create($decrypt))
-        . ([scriptblock]::Create($convert))
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './create-account.psd1' -Value $workflow
+            . ([scriptblock]::Create($run))
+            . ([scriptblock]::Create($decrypt))
+            . ([scriptblock]::Create($convert))
+        }
+        finally {
+            Pop-Location
+        }
 
         $plainText | Should -Not -BeNullOrEmpty
         $plainText | Should -Be $adapter.Password
@@ -501,6 +506,91 @@ Describe 'docs/use/walkthrough/06-entra-id.md' {
     }
 }
 
+Describe 'docs/use/how-to/set-an-automatic-reply-from-a-file.md' {
+    It 'puts the text of the file with the inserted name into the plan' {
+        $page = 'docs/use/how-to/set-an-automatic-reply-from-a-file.md'
+        $workflow, $createRequest, $createPlan, $check = Get-DocumentationExample -Page $page
+        $text = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath $page) -Raw) -replace "`r`n", "`n"
+        $html = [regex]::Match($text, '(?ms)^   ```html\n(.*?)^   ```').Groups[1].Value -replace '(?m)^   ', ''
+        $providers = @{ ExchangeOnline = New-IdleExchangeOnlineProvider -WarningAction SilentlyContinue }
+        $null = $providers
+
+        Push-Location -Path $TestDrive
+        try {
+            Set-Content -Path './reply.html' -Value $html -NoNewline
+            Set-Content -Path './leaver.psd1' -Value $workflow
+            . ([scriptblock]::Create($createRequest))
+            . ([scriptblock]::Create($createPlan))
+            $actual = . ([scriptblock]::Create($check))
+        }
+        finally {
+            Pop-Location
+        }
+
+        ConvertTo-ComparableText -InputObject $actual | Should -BeExactly (Get-DocumentationOutput -Page $page)
+    }
+
+    It 'IdLE does not replace a template in a text from the request' {
+        $workflow = New-IdleTestWorkflowFile -FileName 'reply.psd1' -Content "@{ Name = 'Reply'; LifecycleEvent = 'Leaver'; Steps = @(
+            @{ Name = 'Reply'; Type = 'IdLE.Step.EmitEvent'; With = @{ Message = '{{Request.Intent.Text}}' } }) }"
+        $request = New-IdleRequest -LifecycleEvent 'Leaver' -Intent @{ Name = 'Anna'; Text = 'Ask {{Request.Intent.Name}}' }
+
+        (New-IdlePlan -WorkflowPath $workflow -Request $request).Steps[0].With.Message | Should -BeExactly 'Ask {{Request.Intent.Name}}'
+    }
+}
+
+Describe 'docs/use/how-to/get-an-access-token-for-entra-id.md' {
+    BeforeAll {
+        # The commands of Microsoft are replaced: they need a tenant.
+        function Invoke-MgGraphRequest { param($Method, $Uri, $OutputType) }
+        $script:Examples = @(Get-DocumentationExample -Page 'docs/use/how-to/get-an-access-token-for-entra-id.md')
+        $script:CreateBroker = $script:Examples[-1]
+    }
+
+    It 'option 1 reads the token from the header, and the broker returns it' {
+        Mock -CommandName 'Invoke-MgGraphRequest' -MockWith {
+            $response = [System.Net.Http.HttpResponseMessage]::new()
+            $response.RequestMessage = [System.Net.Http.HttpRequestMessage]::new()
+            $response.RequestMessage.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', 'user-token')
+            $response
+        }
+
+        . ([scriptblock]::Create(($script:Examples | Where-Object { $_ -match 'Invoke-MgGraphRequest' })))
+        . ([scriptblock]::Create($script:CreateBroker))
+
+        $broker.AcquireAuthSession('', $null).GetNetworkCredential().Password | Should -Be 'user-token'
+    }
+
+    It 'option 2 requests the token with the secret of the app' {
+        Mock -CommandName 'Get-Credential' -MockWith {
+            $secret = [securestring]::new()
+            $secret.AppendChar('x')
+            [pscredential]::new('client', $secret)
+        }
+        Mock -CommandName 'Invoke-RestMethod' -MockWith { [pscustomobject]@{ access_token = "$($Body.client_id)-$($Body.client_secret)-$($Body.grant_type)" } }
+
+        . ([scriptblock]::Create(($script:Examples | Where-Object { $_ -match 'oauth2' })))
+        . ([scriptblock]::Create($script:CreateBroker))
+
+        $broker.AcquireAuthSession('', $null).GetNetworkCredential().Password | Should -Be 'client-x-client_credentials'
+    }
+}
+
+Describe 'docs/reference/providers/provider-ad.md' {
+    It 'lists all attributes of EnsureAttributes with their LDAP names' {
+        $text = Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath 'docs/reference/providers/provider-ad.md') -Raw
+        $documented = @([regex]::Matches($text, '(?m)^\| `(\w+)` \| `(\w+)` \|') | ForEach-Object { "$($_.Groups[1].Value) = $($_.Groups[2].Value)" })
+
+        $expected = InModuleScope 'IdLE.Provider.AD' {
+            foreach ($name in (Get-IdleADAttributeContract -Operation 'EnsureAttributes').Keys | Where-Object { $_ -ne 'OtherAttributes' }) {
+                "$name = $(Get-IdleADAttributeLDAPField -AttributeName $name)"
+            }
+        }
+
+        $documented | Sort-Object | Should -BeExactly ($expected | Sort-Object)
+    }
+}
+
 Describe 'docs/use/installation.md' {
     It 'shows all commands of the module' {
         # The test helpers load some modules of the package a second time, so this needs a clean session.
@@ -511,13 +601,13 @@ Describe 'docs/use/installation.md' {
     }
 }
 
-Describe 'docs/reference/specs/plan-export.md' {
+Describe 'docs/reference/plan-export-format.md' {
     It 'shows exactly the output of Export-IdlePlan' {
-        $page = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath 'docs/reference/specs/plan-export.md') -Raw) -replace "`r`n", "`n"
+        $page = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath 'docs/reference/plan-export-format.md') -Raw) -replace "`r`n", "`n"
         $example = [regex]::Match($page, '(?s)```json\n(.*?)\n```').Groups[1].Value
         $request = New-IdleRequest -LifecycleEvent 'Leaver' -CorrelationId '123e4567-e89b-12d3-a456-426614174000' -Actor 'HR system' -IdentityKeys @{
             SamAccountName = 'mpower'
-        } -Intent @{ UserPrincipalName = 'max.power@contoso.com' }
+        } -Intent @{ UserPrincipalName = 'max.power@example.com' }
         $workflow = New-IdleTestWorkflowFile -FileName 'export.psd1' -Content @'
 @{
   Name           = 'Leaver'

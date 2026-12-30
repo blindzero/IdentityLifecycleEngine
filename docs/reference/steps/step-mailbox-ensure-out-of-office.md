@@ -12,11 +12,14 @@ Sets or disables the automatic reply of a mailbox.
 
 If the mailbox already has these settings, the step changes nothing.
 
+The texts can be HTML, but the step cannot read them from a file. The host can read a file and put the text into the request.
+
 | Property | Value |
 | --- | --- |
 | Module | `IdLE.Steps.Mailbox` |
 | Default [provider alias](../../use/providers.md) | `ExchangeOnline` |
 | Required [capabilities](../capabilities.md) | `IdLE.Mailbox.Info.Read`, `IdLE.Mailbox.OutOfOffice.Ensure` |
+| Supported by | [Exchange Online](../providers/provider-exchangeonline.md) |
 
 ## Keys in With
 
@@ -62,7 +65,7 @@ If the mailbox already has these settings, the step changes nothing.
   Name = 'Schedule automatic reply'
   Type = 'IdLE.Step.Mailbox.EnsureOutOfOffice'
   With = @{
-    IdentityKey = 'user@contoso.com'
+    IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
     Config      = @{
       Mode            = 'Scheduled'
       Start           = '2026-02-01T00:00:00Z'

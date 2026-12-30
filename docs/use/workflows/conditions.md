@@ -213,5 +213,5 @@ evaluate `NotLike`, so the missing path causes no error.
 ## See also
 
 - [Skip a step for protected accounts](../how-to/skip-step-for-protected-accounts.md)
-- [Find the path of a value](../how-to/find-the-path-of-a-value.md)
+- [Find the path of a context resolver value](../how-to/find-the-path-of-a-value.md)
 - [Preconditions](./preconditions.md): evaluate a condition right before the step

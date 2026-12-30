@@ -197,6 +197,7 @@ const config = {
       {
         redirects: [
           { from: ['/docs'], to: '/docs/about/intro' },
+          { from: ['/docs/reference/specs/plan-export'], to: '/docs/reference/plan-export-format' },
           { from: ['/docs/extend/intro-extend'], to: '/docs/extend/extensibility' },
           { from: ['/docs/use/walkthrough/05-providers-authentication'], to: '/docs/use/walkthrough/05-active-directory' },
         ],

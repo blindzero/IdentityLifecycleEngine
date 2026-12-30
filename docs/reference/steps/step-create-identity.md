@@ -13,13 +13,14 @@ Creates an account.
 If the account already exists, the step changes nothing, also not its attributes. To set attributes of an existing account,
 use `IdLE.Step.EnsureAttributes`.
 
-If the attributes contain no password, some providers generate one. The result then contains it.
+If the attributes contain no password, the provider can generate one. The result then contains it.
 
 | Property | Value |
 | --- | --- |
 | Module | `IdLE.Steps.Common` |
 | Default [provider alias](../../use/providers.md) | `Identity` |
 | Required [capabilities](../capabilities.md) | `IdLE.Identity.Create` |
+| Supported by | [Active Directory](../providers/provider-ad.md), [Entra ID](../providers/provider-entraID.md) |
 
 ## Keys in With
 
@@ -40,8 +41,14 @@ They are in `Data` of the step in the result of `Invoke-IdlePlan`.
 | `PasswordGenerated` | `$true` if the provider generated a password. Without a generated password, there is no `Data`. |
 | `GeneratedAccountPasswordProtected` | The generated password from `ConvertFrom-SecureString`. IdLE does not redact it, so do not write the result to a log. |
 | `GeneratedAccountPasswordPlainText` | The generated password as text, only with the attribute `AllowPlainTextPasswordOutput = $true`. |
-| `PasswordGenerationPolicyUsed` | Password policy, only Active Directory. |
-| `PasswordGenerationMethod` | How the password was generated, only Entra ID. |
+| `PasswordGenerationPolicyUsed` | Password policy that the provider used. Not all providers return it. |
+| `PasswordGenerationMethod` | How the password was generated. Not all providers return it. |
+
+Read them for the step in the example:
+
+```powershell
+($result.Steps | Where-Object Name -eq 'Create account').Data
+```
 
 ## Example
 
@@ -50,7 +57,7 @@ They are in `Data` of the step in the result of `Invoke-IdlePlan`.
   Name = 'Create account'
   Type = 'IdLE.Step.CreateIdentity'
   With = @{
-    IdentityKey = '{{Request.Intent.UserPrincipalName}}'
+    IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
     Attributes  = @{
       SamAccountName = '{{Request.Intent.SamAccountName}}'
       GivenName      = '{{Request.Intent.GivenName}}'

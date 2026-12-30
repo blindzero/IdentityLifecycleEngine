@@ -21,8 +21,7 @@ function Invoke-IdleStepRevokeIdentitySessions {
       Name = 'Revoke sessions'
       Type = 'IdLE.Step.RevokeIdentitySessions'
       With = @{
-        IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
-        AuthSessionName = 'MicrosoftGraph'
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
       }
     }
 

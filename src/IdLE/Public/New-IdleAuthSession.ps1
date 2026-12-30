@@ -37,7 +37,7 @@ function New-IdleAuthSession {
 
     .EXAMPLE
     # Different types of sessions. Exchange Online also needs the organization or the user of the token.
-    $exoSession = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
+    $exoSession = [pscustomobject]@{ AccessToken = $token; Organization = 'example.onmicrosoft.com' }
     $authSessionBroker = New-IdleAuthSession -SessionMap @{
         @{ AuthSessionName = 'AD' } = @{ AuthSessionType = 'Credential'; Credential = $adCred }
         @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $exoSession }

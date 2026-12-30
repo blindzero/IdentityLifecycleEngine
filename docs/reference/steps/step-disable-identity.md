@@ -17,6 +17,7 @@ If the account is already disabled, the step changes nothing.
 | Module | `IdLE.Steps.Common` |
 | Default [provider alias](../../use/providers.md) | `Identity` |
 | Required [capabilities](../capabilities.md) | `IdLE.Identity.Disable` |
+| Supported by | [Active Directory](../providers/provider-ad.md), [Entra ID](../providers/provider-entraID.md), [Mock](../providers/provider-mock.md) |
 
 ## Keys in With
 
