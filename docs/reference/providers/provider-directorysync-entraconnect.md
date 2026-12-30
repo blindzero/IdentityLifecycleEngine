@@ -51,6 +51,9 @@ Keys of `With`:
 
 The provider checks `ComputerName` and `PolicyType` during execution. Planning does not report it if one is missing.
 
+The step always waits until the synchronization has started, also without `Wait`. This normally takes some seconds. If it does
+not start within 60 seconds, the step fails.
+
 ## Data for context resolvers
 
 None.
@@ -65,6 +68,8 @@ None.
 | --- | --- |
 | `Failed to establish PSRemoting session` | The server cannot be reached with PowerShell remoting, or the credential is wrong |
 | `Missing privileges or elevation` | The account does not have the rights on the server |
+| `was triggered, but was not in progress within 60 seconds` | The server accepted the command, but did not start the synchronization. Check the scheduler with `Get-ADSyncScheduler`. |
+| `did not return if a sync cycle is in progress` | `Get-ADSyncScheduler` on the server returned no usable answer |
 | `AuthSession must be a [PSCredential]` | The broker returns another type |
 
 ## Example
