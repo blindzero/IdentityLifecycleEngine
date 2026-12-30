@@ -200,6 +200,22 @@ Describe 'Copy-IdleRedactedObject - deterministic redaction utility' {
                 $copy.otherField | Should -Be 'visible'
             }
 
+
+            It 'redacts properties of a value type of the host, even if it can be formatted' {
+                if (-not ('IdleTestConnection' -as [type])) {
+                    Add-Type -TypeDefinition 'public struct IdleTestConnection : System.IFormattable { public string Server { get; set; } public string Token { get; set; } public string ToString(string format, System.IFormatProvider provider) { return Server; } }'
+                }
+                $connection = [IdleTestConnection]::new()
+                $connection.Server = 'srv1'
+                $connection.Token = 'abc123'
+
+                $copy = Copy-IdleRedactedObject -Value @{ connection = $connection; duration = [timespan]::FromHours(2) }
+
+                $copy.connection.Server | Should -Be 'srv1'
+                $copy.connection.Token | Should -Be '[REDACTED]'
+                $copy.duration | Should -Be ([timespan]::FromHours(2))
+            }
+
             It 'redacts GeneratedAccountPasswordProtected key' {
                 $input = @{
                     userName = 'testuser'
