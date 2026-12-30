@@ -339,7 +339,7 @@ Describe 'Invoke-IdlePlan - ExecutionOptions' {
                 StepMetadata = New-IdleTestStepMetadata -StepTypes @('Test.IdLE.Step.Basic')
             }
 
-            $opts = @{ RetryProfiles = @{ Default = @{ MaxAttempts = 3 } } }
+            $opts = @{ RetryProfiles = @{ Standard = @{ MaxAttempts = 3 }; Aggressive = @{ MaxAttempts = 5 } } }
 
             $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
             $result = Invoke-IdlePlan -Plan $plan -Providers $providers -ExecutionOptions $opts
@@ -347,6 +347,7 @@ Describe 'Invoke-IdlePlan - ExecutionOptions' {
             $result.Status | Should -Be 'Failed'
             $result.Steps[0].Status | Should -Be 'Failed'
             $result.Steps[0].Error | Should -Match 'unknown RetryProfile.*Unknown'
+            $result.Steps[0].Error | Should -Match 'Available profiles: Aggressive, Standard(\W|$)'
         }
 
         It 'supports MaxAttempts = 0 (no retry)' {

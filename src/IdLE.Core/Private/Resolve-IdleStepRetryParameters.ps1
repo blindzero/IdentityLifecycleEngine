@@ -99,9 +99,10 @@ function Resolve-IdleStepRetryParameters {
     if (-not $retryProfiles.Contains($profileKey)) {
         # Fail-fast: Unknown RetryProfile key
         $stepName = [string](Get-StepPropertyValue -Step $Step -PropertyName 'Name')
+        $availableProfiles = @($retryProfiles.PSBase.Keys | Sort-Object) -join ', '
 
         throw [System.ArgumentException]::new(
-            "Step '$stepName' references unknown RetryProfile '$profileKey'. Available profiles: $([string]::Join(', ', $retryProfiles.Keys))",
+            "Step '$stepName' references unknown RetryProfile '$profileKey'. Available profiles: $availableProfiles",
             'ExecutionOptions'
         )
     }

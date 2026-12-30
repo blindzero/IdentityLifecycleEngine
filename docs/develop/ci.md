@@ -62,8 +62,7 @@ In a pull request it can also commit changes to the branch. This works only for 
 
 ## Release workflow
 
-The workflow `.github/workflows/release.yml` starts for tags that begin with `v`, or by hand. For a tag, it checks before the
-release on GitHub:
+The workflow `.github/workflows/release.yml` starts for tags that begin with `v`, or by hand. For a tag, it first checks:
 
 | Check | Correction |
 | --- | --- |
@@ -71,8 +70,15 @@ release on GitHub:
 | `ci.yml` is green for this commit | Pull request |
 | All modules have the version of the tag | Pull request with `tools/Set-IdleModuleVersion.ps1` |
 
-After the release on GitHub, the job `psgallery_local_test` publishes the package to a local repository, installs it and
-imports it. If this fails, nothing is published in the PowerShell Gallery, but the release on GitHub already exists.
+Then the jobs run in this order:
+
+1. `release` builds the ZIP file.
+2. `psgallery_local_test` builds the package for the PowerShell Gallery, publishes it to a local repository, installs it and
+   imports it.
+3. `github_release` creates the release on GitHub with the ZIP file. In a run by hand, only with `publish_release`.
+4. `psgallery` publishes a stable version in the PowerShell Gallery.
+
+If a job fails, the jobs after it do not run. Nothing is published before the test passes.
 
 - `tools/New-IdleReleaseArtifact.ps1` builds the ZIP file for GitHub. With `-ListOnly` it shows only the list of files.
 - `tools/New-IdleModulePackage.ps1` builds the package for the PowerShell Gallery. It copies the modules from the list
