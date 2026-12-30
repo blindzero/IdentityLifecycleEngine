@@ -83,8 +83,7 @@ Describe 'New-IdlePlan - required provider capabilities' {
                 throw 'Expected an exception but none was thrown.'
             }
             catch {
-                $_.Exception.Message | Should -Match 'MissingCapabilities'
-                $_.Exception.Message | Should -Match 'IdLE\.Entitlement'
+                $_.Exception.Message | Should -BeLike "*provider 'Identity' was not supplied*IdLE.Entitlement*Supplied providers: <none>*"
             }
 
             $provider = [pscustomobject]@{ Name = 'EntProvider' }
@@ -115,9 +114,7 @@ Describe 'New-IdlePlan - required provider capabilities' {
                 throw 'Expected an exception but none was thrown.'
             }
             catch {
-                $_.Exception.Message | Should -Match 'MissingCapabilities'
-                $_.Exception.Message | Should -Match 'IdLE\.Identity\.Disable'
-                $_.Exception.Message | Should -Match 'AffectedSteps: Disable identity'
+                $_.Exception.Message | Should -BeLike "*Step 'Disable identity': provider 'Identity' was not supplied (required: IdLE.Identity.Disable)*"
             }
         }
     }
@@ -180,12 +177,17 @@ Describe 'New-IdlePlan - required provider capabilities' {
 
             It 'reports a missing capability' {
                 Get-PlanError -Step $script:NotApplicable.Replace('{0}', 'Directory') -Providers @{ Directory = $script:Empty } |
-                    Should -BeLike '*MissingCapabilities: IdLE.Identity.Disable*'
+                    Should -BeLike "*provider 'Directory' does not support IdLE.Identity.Disable*"
             }
 
             It 'accepts a supplied provider, and an alias from a template' {
                 Get-PlanError -Step $script:NotApplicable.Replace('{0}', 'Directory') -Providers @{ Directory = $script:Full } | Should -BeNullOrEmpty
                 Get-PlanError -Step $script:NotApplicable.Replace('{0}', '{{Request.Intent.Missing}}') -Providers @{ Directory = $script:Full } | Should -BeNullOrEmpty
+            }
+
+            It 'reports a missing capability of all providers, if the alias comes from a template' {
+                Get-PlanError -Step $script:NotApplicable.Replace('{0}', '{{Request.Intent.Missing}}') -Providers @{ Directory = $script:Empty } |
+                    Should -BeLike "*'Disable': no supplied provider supports IdLE.Identity.Disable*"
             }
         }
 
