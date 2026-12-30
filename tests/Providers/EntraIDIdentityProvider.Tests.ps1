@@ -272,7 +272,7 @@ Describe 'EntraID identity provider - Contract tests' {
     }
 
     Context 'Contracts' {
-        Invoke-IdleIdentityProviderContractTests -NewProvider {
+        Invoke-IdleIdentityProviderContractTests -NewIdentityKey { [guid]::NewGuid().ToString() } -AuthSession 'token' -NewProvider {
             New-IdleEntraIDIdentityProvider -Adapter $script:MockAdapter
         }
 
@@ -550,12 +550,11 @@ Describe 'EntraID identity provider - AuthSession handling' {
             $script:TestAdapter.LastTokenUsed | Should -Be 'method-token'
         }
 
-        It 'Allows null AuthSession (for testing)' {
+        It 'Throws without an auth session and sends no request (regression)' {
             $provider = New-IdleEntraIDIdentityProvider -Adapter $script:TestAdapter
 
-            $userId = [guid]::NewGuid().ToString()
-            # Should not throw - will use test token
-            $provider.GetIdentity($userId, $null) | Should -Not -BeNullOrEmpty
+            { $provider.GetIdentity([guid]::NewGuid().ToString(), $null) } | Should -Throw '*needs an auth session*'
+            $script:TestAdapter.LastTokenUsed | Should -BeNullOrEmpty
         }
 
         It 'Throws when AuthSession format is unrecognized' {
@@ -634,6 +633,15 @@ Describe 'EntraID identity provider - Identity resolution' {
 
             $result = $provider.GetIdentity($upn, 'mock-token')
             $result.IdentityKey | Should -Be $upn  # Returns original key format
+        }
+
+        It 'Does not take a part of a UPN as objectId (regression)' {
+            $provider = New-IdleEntraIDIdentityProvider -Adapter $script:TestAdapter
+            $script:TestAdapter.Store['id:01234567-89ab-cdef-0123-456789abcdef'] = @{ id = 'other'; accountEnabled = $true; displayName = 'Other account' }
+            $upn = 'sync_0123456789abcdef0123456789abcdef@test.local'
+            $script:TestAdapter.Store["upn:$upn"] = @{ id = 'right'; accountEnabled = $true; displayName = 'Right account' }
+
+            $provider.GetIdentity($upn, 'mock-token').Attributes.DisplayName | Should -Be 'Right account'
         }
 
         It 'Falls back to mail when UPN lookup fails' {
@@ -954,14 +962,14 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'GrantEntitlement returns stable result shape with Kind=Group' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
             $entitlement = [pscustomobject]@{
                 Kind = 'Group'
                 Id   = [guid]::NewGuid().ToString()
             }
 
-            $result = $script:EntProvider.GrantEntitlement($userId, $entitlement)
+            $result = $script:EntProvider.GrantEntitlement($userId, $entitlement, 'token')
 
             $result | Should -Not -BeNullOrEmpty
             $result.PSObject.Properties.Name | Should -Contain 'Changed'
@@ -972,54 +980,54 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'GrantEntitlement is idempotent with Kind=Group' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
             $entitlement = [pscustomobject]@{
                 Kind = 'Group'
                 Id   = [guid]::NewGuid().ToString()
             }
 
-            $result1 = $script:EntProvider.GrantEntitlement($userId, $entitlement)
+            $result1 = $script:EntProvider.GrantEntitlement($userId, $entitlement, 'token')
             $result1.Changed | Should -Be $true
 
-            $result2 = $script:EntProvider.GrantEntitlement($userId, $entitlement)
+            $result2 = $script:EntProvider.GrantEntitlement($userId, $entitlement, 'token')
             $result2.Changed | Should -Be $false
         }
 
         It 'RevokeEntitlement is idempotent (after a grant) with Kind=Group' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
             $entitlement = [pscustomobject]@{
                 Kind = 'Group'
                 Id   = [guid]::NewGuid().ToString()
             }
 
-            [void]$script:EntProvider.GrantEntitlement($userId, $entitlement)
+            [void]$script:EntProvider.GrantEntitlement($userId, $entitlement, 'token')
 
-            $result1 = $script:EntProvider.RevokeEntitlement($userId, $entitlement)
+            $result1 = $script:EntProvider.RevokeEntitlement($userId, $entitlement, 'token')
             $result1.Changed | Should -Be $true
 
-            $result2 = $script:EntProvider.RevokeEntitlement($userId, $entitlement)
+            $result2 = $script:EntProvider.RevokeEntitlement($userId, $entitlement, 'token')
             $result2.Changed | Should -Be $false
         }
 
         It 'ListEntitlements reflects grant and revoke operations with Kind=Group' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
             $entitlement = [pscustomobject]@{
                 Kind = 'Group'
                 Id   = [guid]::NewGuid().ToString()
             }
 
-            $before = @($script:EntProvider.ListEntitlements($userId))
+            $before = @($script:EntProvider.ListEntitlements($userId, 'token'))
 
-            [void]$script:EntProvider.GrantEntitlement($userId, $entitlement)
-            $afterGrant = @($script:EntProvider.ListEntitlements($userId))
+            [void]$script:EntProvider.GrantEntitlement($userId, $entitlement, 'token')
+            $afterGrant = @($script:EntProvider.ListEntitlements($userId, 'token'))
 
-            [void]$script:EntProvider.RevokeEntitlement($userId, $entitlement)
-            $afterRevoke = @($script:EntProvider.ListEntitlements($userId))
+            [void]$script:EntProvider.RevokeEntitlement($userId, $entitlement, 'token')
+            $afterRevoke = @($script:EntProvider.ListEntitlements($userId, 'token'))
 
             @($afterGrant | Where-Object { $_.Kind -eq 'Group' -and $_.Id -eq $entitlement.Id }).Count | Should -Be 1
             @($afterRevoke | Where-Object { $_.Kind -eq 'Group' -and $_.Id -eq $entitlement.Id }).Count | Should -Be 0
@@ -1027,35 +1035,35 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'BulkRevokeEntitlements removes multiple groups and returns per-item Changed' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
             $g1 = [guid]::NewGuid().ToString()
             $g2 = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $g1 })
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $g2 })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $g1 }, 'token')
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $g2 }, 'token')
 
             $results = $script:EntProvider.BulkRevokeEntitlements($userId, @(
                 @{ Kind = 'Group'; Id = $g1 },
                 @{ Kind = 'Group'; Id = $g2 }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 2
             ($results | Where-Object { $_.Changed -eq $true }).Count | Should -Be 2
             @($results | Where-Object { $null -ne $_.Error }).Count | Should -Be 0
 
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Id -eq $g1 }).Count | Should -Be 0
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Id -eq $g2 }).Count | Should -Be 0
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Id -eq $g1 }).Count | Should -Be 0
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Id -eq $g2 }).Count | Should -Be 0
         }
 
         It 'BulkRevokeEntitlements is idempotent (not a member → Changed=$false)' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
             $g1 = [guid]::NewGuid().ToString()
 
             $results = $script:EntProvider.BulkRevokeEntitlements($userId, @(
                 @{ Kind = 'Group'; Id = $g1 }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 1
             $results[0].Changed | Should -Be $false
@@ -1064,7 +1072,7 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'BulkGrantEntitlements adds multiple groups and returns per-item Changed' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
             $g1 = [guid]::NewGuid().ToString()
             $g2 = [guid]::NewGuid().ToString()
@@ -1072,26 +1080,26 @@ Describe 'EntraID identity provider - Entitlement operations' {
             $results = $script:EntProvider.BulkGrantEntitlements($userId, @(
                 @{ Kind = 'Group'; Id = $g1 },
                 @{ Kind = 'Group'; Id = $g2 }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 2
             ($results | Where-Object { $_.Changed -eq $true }).Count | Should -Be 2
             @($results | Where-Object { $null -ne $_.Error }).Count | Should -Be 0
 
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Id -eq $g1 }).Count | Should -Be 1
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Id -eq $g2 }).Count | Should -Be 1
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Id -eq $g1 }).Count | Should -Be 1
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Id -eq $g2 }).Count | Should -Be 1
         }
 
         It 'BulkGrantEntitlements is idempotent (already a member → Changed=$false)' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
             $g1 = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $g1 })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $g1 }, 'token')
 
             $results = $script:EntProvider.BulkGrantEntitlements($userId, @(
                 @{ Kind = 'Group'; Id = $g1 }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 1
             $results[0].Changed | Should -Be $false
@@ -1109,10 +1117,11 @@ Describe 'EntraID identity provider - Entitlement operations' {
                 }
             }
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = $Kind; Id = 'EU Sales' })
-            @($script:EntProvider.ListEntitlements($userId)).Id | Should -Be @($objectId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = $Kind; Id = 'EU Sales' }, 'token')
+            @($script:EntProvider.ListEntitlements($userId, 'token')).Id | Should -Be @($objectId)
             $context = [pscustomobject]@{ PSTypeName = 'IdLE.ExecutionContext'; Plan = $null; Providers = @{ Identity = $script:EntProvider }; EventSink = New-IdleTestEventSink }
+            $context | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) 'token' }
             $step = [pscustomobject]@{
                 Name = 'Remove'
                 Type = 'IdLE.Step.EnsureEntitlement'
@@ -1121,35 +1130,35 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
             (Invoke-IdleTestStepHandler -Context $context -Step $step).Changed | Should -BeTrue
 
-            $script:EntProvider.ListEntitlements($userId) | Should -BeNullOrEmpty
+            $script:EntProvider.ListEntitlements($userId, 'token') | Should -BeNullOrEmpty
         }
 
         It 'BulkGrantEntitlements adds an AdministrativeUnit membership and returns Changed=$true' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
 
             $results = $script:EntProvider.BulkGrantEntitlements($userId, @(
                 @{ Kind = 'AdministrativeUnit'; Id = $auId }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 1
             $results[0].Changed | Should -Be $true
             $results[0].Error | Should -BeNullOrEmpty
             $results[0].Entitlement.Kind | Should -Be 'AdministrativeUnit'
 
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 1
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 1
         }
 
         It 'BulkGrantEntitlements is idempotent for AdministrativeUnit (already a member → Changed=$false)' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
             $results = $script:EntProvider.BulkGrantEntitlements($userId, @(
                 @{ Kind = 'AdministrativeUnit'; Id = $auId }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 1
             $results[0].Changed | Should -Be $false
@@ -1158,48 +1167,48 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'BulkGrantEntitlements handles mixed Group and AdministrativeUnit in a single call' {
             $userId  = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $groupId = [guid]::NewGuid().ToString()
             $auId    = [guid]::NewGuid().ToString()
 
             $results = $script:EntProvider.BulkGrantEntitlements($userId, @(
                 @{ Kind = 'Group';               Id = $groupId },
                 @{ Kind = 'AdministrativeUnit'; Id = $auId    }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 2
             ($results | Where-Object { $_.Changed -eq $true }).Count | Should -Be 2
 
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Kind -eq 'Group'               -and $_.Id -eq $groupId }).Count | Should -Be 1
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId    }).Count | Should -Be 1
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Kind -eq 'Group'               -and $_.Id -eq $groupId }).Count | Should -Be 1
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId    }).Count | Should -Be 1
         }
 
         It 'BulkRevokeEntitlements removes an AdministrativeUnit membership and returns Changed=$true' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
             $results = $script:EntProvider.BulkRevokeEntitlements($userId, @(
                 @{ Kind = 'AdministrativeUnit'; Id = $auId }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 1
             $results[0].Changed | Should -Be $true
             $results[0].Error | Should -BeNullOrEmpty
             $results[0].Entitlement.Kind | Should -Be 'AdministrativeUnit'
 
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 0
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 0
         }
 
         It 'BulkRevokeEntitlements is idempotent for AdministrativeUnit (not a member → Changed=$false)' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
 
             $results = $script:EntProvider.BulkRevokeEntitlements($userId, @(
                 @{ Kind = 'AdministrativeUnit'; Id = $auId }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 1
             $results[0].Changed | Should -Be $false
@@ -1208,30 +1217,30 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'BulkRevokeEntitlements handles mixed Group and AdministrativeUnit in a single call' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $groupId = [guid]::NewGuid().ToString()
             $auId    = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group';               Id = $groupId })
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId    })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group';               Id = $groupId }, 'token')
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId    }, 'token')
 
             $results = $script:EntProvider.BulkRevokeEntitlements($userId, @(
                 @{ Kind = 'Group';               Id = $groupId },
                 @{ Kind = 'AdministrativeUnit'; Id = $auId    }
-            ))
+            ), 'token')
 
             @($results).Count | Should -Be 2
             ($results | Where-Object { $_.Changed -eq $true }).Count | Should -Be 2
 
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Kind -eq 'Group' -and $_.Id -eq $groupId }).Count | Should -Be 0
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 0
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Kind -eq 'Group' -and $_.Id -eq $groupId }).Count | Should -Be 0
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 0
         }
 
         It 'GrantEntitlement returns stable result shape with Kind=AdministrativeUnit' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
 
-            $result = $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            $result = $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
             $result.Operation | Should -Be 'GrantEntitlement'
             $result.Changed | Should -Be $true
@@ -1241,11 +1250,11 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'GrantEntitlement is idempotent with Kind=AdministrativeUnit' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
 
-            $result1 = $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
-            $result2 = $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            $result1 = $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
+            $result2 = $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
             $result1.Changed | Should -Be $true
             $result2.Changed | Should -Be $false
@@ -1253,13 +1262,13 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'RevokeEntitlement is idempotent with Kind=AdministrativeUnit' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
 
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
-            $result1 = $script:EntProvider.RevokeEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
-            $result2 = $script:EntProvider.RevokeEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            $result1 = $script:EntProvider.RevokeEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
+            $result2 = $script:EntProvider.RevokeEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
             $result1.Changed | Should -Be $true
             $result2.Changed | Should -Be $false
@@ -1267,16 +1276,16 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'ListEntitlements reflects AdministrativeUnit grant and revoke' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
 
-            $before = @($script:EntProvider.ListEntitlements($userId))
+            $before = @($script:EntProvider.ListEntitlements($userId, 'token'))
 
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
-            $afterGrant = @($script:EntProvider.ListEntitlements($userId))
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
+            $afterGrant = @($script:EntProvider.ListEntitlements($userId, 'token'))
 
-            [void]$script:EntProvider.RevokeEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
-            $afterRevoke = @($script:EntProvider.ListEntitlements($userId))
+            [void]$script:EntProvider.RevokeEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
+            $afterRevoke = @($script:EntProvider.ListEntitlements($userId, 'token'))
 
             @($afterGrant | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 1
             @($afterRevoke | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 0
@@ -1284,14 +1293,14 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'ListEntitlements with Kind=Group only returns Group entitlements and does not call ListUserAdministrativeUnits' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $groupId = [guid]::NewGuid().ToString()
             $auId    = [guid]::NewGuid().ToString()
 
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $groupId })
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $groupId }, 'token')
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
-            $entitlements = @($script:EntProvider.ListEntitlements($userId, $null, 'Group'))
+            $entitlements = @($script:EntProvider.ListEntitlements($userId, 'token', 'Group'))
 
             @($entitlements | Where-Object { $_.Kind -eq 'Group' -and $_.Id -eq $groupId }).Count | Should -Be 1
             @($entitlements | Where-Object { $_.Kind -eq 'AdministrativeUnit' }).Count | Should -Be 0
@@ -1299,14 +1308,14 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'ListEntitlements with Kind=AdministrativeUnit only returns AU entitlements and does not call ListUserGroups' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $groupId = [guid]::NewGuid().ToString()
             $auId    = [guid]::NewGuid().ToString()
 
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $groupId })
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $groupId }, 'token')
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
-            $entitlements = @($script:EntProvider.ListEntitlements($userId, $null, 'AdministrativeUnit'))
+            $entitlements = @($script:EntProvider.ListEntitlements($userId, 'token', 'AdministrativeUnit'))
 
             @($entitlements | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 1
             @($entitlements | Where-Object { $_.Kind -eq 'Group' }).Count | Should -Be 0
@@ -1314,14 +1323,14 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'ListEntitlements with no Kind returns both Group and AdministrativeUnit entitlements' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $groupId = [guid]::NewGuid().ToString()
             $auId = [guid]::NewGuid().ToString()
 
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $groupId })
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Group'; Id = $groupId }, 'token')
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
-            $entitlements = @($script:EntProvider.ListEntitlements($userId))
+            $entitlements = @($script:EntProvider.ListEntitlements($userId, 'token'))
 
             @($entitlements | Where-Object { $_.Kind -eq 'Group' -and $_.Id -eq $groupId }).Count | Should -Be 1
             @($entitlements | Where-Object { $_.Kind -eq 'AdministrativeUnit' -and $_.Id -eq $auId }).Count | Should -Be 1
@@ -1329,66 +1338,66 @@ Describe 'EntraID identity provider - Entitlement operations' {
 
         It 'GrantEntitlement throws for unsupported Kind' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
-            { $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Unknown'; Id = [guid]::NewGuid().ToString() }) } |
+            { $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'Unknown'; Id = [guid]::NewGuid().ToString() }, 'token') } |
                 Should -Throw "*Kind 'Unknown' is not supported by the Entra ID provider. Supported Kinds: Group, AdministrativeUnit.*"
         }
 
         It 'RevokeEntitlement throws for unsupported Kind' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
-            { $script:EntProvider.RevokeEntitlement($userId, @{ Kind = 'Unknown'; Id = [guid]::NewGuid().ToString() }) } |
+            { $script:EntProvider.RevokeEntitlement($userId, @{ Kind = 'Unknown'; Id = [guid]::NewGuid().ToString() }, 'token') } |
                 Should -Throw "*Kind 'Unknown' is not supported by the Entra ID provider*"
         }
 
         It 'ListEntitlements throws for an unsupported Kind instead of returning nothing' {
             # Regression: a misspelled Kind ('Groups') silently matched nothing, so a prune removed nothing.
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
 
-            { $script:EntProvider.ListEntitlements($userId, $null, 'Groups') } |
+            { $script:EntProvider.ListEntitlements($userId, 'token', 'Groups') } |
                 Should -Throw "*Kind 'Groups' is not supported by the Entra ID provider*"
         }
 
         It 'Accepts Kind case-insensitively and returns the canonical casing' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
 
-            $result = $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'administrativeunit'; Id = $auId })
+            $result = $script:EntProvider.GrantEntitlement($userId, @{ Kind = 'administrativeunit'; Id = $auId }, 'token')
             $result.Entitlement.Kind | Should -BeExactly 'AdministrativeUnit'
 
-            $entitlements = @($script:EntProvider.ListEntitlements($userId, $null, 'ADMINISTRATIVEUNIT'))
+            $entitlements = @($script:EntProvider.ListEntitlements($userId, 'token', 'ADMINISTRATIVEUNIT'))
             @($entitlements | Where-Object { $_.Id -eq $auId }).Count | Should -Be 1
         }
 
         It 'BulkRevokeEntitlements rejects an unsupported Kind before changing any membership' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId })
+            [void]$script:EntProvider.GrantEntitlement($userId, @{ Kind = 'AdministrativeUnit'; Id = $auId }, 'token')
 
             { $script:EntProvider.BulkRevokeEntitlements($userId, @(
                         @{ Kind = 'AdministrativeUnit'; Id = $auId },
                         @{ Kind = 'Unknown'; Id = 'x' }
-                    )) } | Should -Throw "*Kind 'Unknown' is not supported by the Entra ID provider*"
+                    ), 'token') } | Should -Throw "*Kind 'Unknown' is not supported by the Entra ID provider*"
 
-            @($script:EntProvider.ListEntitlements($userId) | Where-Object { $_.Id -eq $auId }).Count | Should -Be 1
+            @($script:EntProvider.ListEntitlements($userId, 'token') | Where-Object { $_.Id -eq $auId }).Count | Should -Be 1
         }
 
         It 'BulkGrantEntitlements rejects an unsupported Kind before changing any membership' {
             $userId = [guid]::NewGuid().ToString()
-            [void]$script:EntProvider.GetIdentity($userId)
+            [void]$script:EntProvider.GetIdentity($userId, 'token')
             $auId = [guid]::NewGuid().ToString()
 
             { $script:EntProvider.BulkGrantEntitlements($userId, @(
                         @{ Kind = 'AdministrativeUnit'; Id = $auId },
                         @{ Kind = 'Unknown'; Id = 'x' }
-                    )) } | Should -Throw "*Kind 'Unknown' is not supported by the Entra ID provider*"
+                    ), 'token') } | Should -Throw "*Kind 'Unknown' is not supported by the Entra ID provider*"
 
-            @($script:EntProvider.ListEntitlements($userId)).Count | Should -Be 0
+            @($script:EntProvider.ListEntitlements($userId, 'token')).Count | Should -Be 0
         }
     }
 }

@@ -162,9 +162,7 @@ function New-IdleEntraIDIdentityProvider {
         }
 
         if ($null -eq $AuthSession) {
-            # For tests/development, allow null but it will fail when hitting real Graph API
-            # Real usage will fail with proper error from Graph API
-            return 'test-token-not-for-production'
+            throw 'Entra ID needs an auth session with an access token for Microsoft Graph.'
         }
 
         # String token
@@ -205,19 +203,9 @@ function New-IdleEntraIDIdentityProvider {
 
         $accessToken = $this.ExtractAccessToken($AuthSession)
 
-        # Try GUID format first (most deterministic)
-        # Support both standard GUID format and N-format (32 hex digits)
+        # Try GUID format first (most deterministic). TryParse accepts all GUID formats, also without hyphens.
         $guid = [System.Guid]::Empty
-        $isGuid = [System.Guid]::TryParse($IdentityKey, [ref]$guid)
-
-        # Also check for N-format GUID (32 hex digits, no hyphens)
-        # This handles standalone GUIDs and GUIDs with prefixes (e.g., contract test keys like "contract-<guid>")
-        if (-not $isGuid -and $IdentityKey -match '([0-9a-fA-F]{32})') {
-            $hexPart = $Matches[1]
-            $isGuid = [System.Guid]::TryParseExact($hexPart, 'N', [ref]$guid)
-        }
-
-        if ($isGuid) {
+        if ([System.Guid]::TryParse($IdentityKey, [ref]$guid)) {
             $user = $this.Adapter.GetUserById($guid.ToString(), $accessToken)
             if ($null -ne $user) {
                 return $user
