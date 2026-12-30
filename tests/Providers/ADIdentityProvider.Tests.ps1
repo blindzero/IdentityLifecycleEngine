@@ -686,6 +686,23 @@ Describe 'AD identity provider' {
             { $script:ValidationTestProvider.CreateIdentity('validationtest3', $attrs) } | Should -Not -Throw
         }
 
+        # $hashtable.Keys returns the value of an entry named Keys. Before, only this value was checked.
+        It 'CreateIdentity checks all attributes if one is named Keys (regression)' {
+            { $script:ValidationTestProvider.CreateIdentity('keysuser', @{ GivenName = 'Ann'; Keys = 'GivenName'; Foo = 'x' }) } |
+                Should -Throw -ExpectedMessage '*Unsupported attributes: *Foo*'
+        }
+
+        It 'EnsureAttribute sets all OtherAttributes if one is named Keys (regression)' {
+            $adapter = New-FakeADAdapter
+            $user = $adapter.NewUser('KeysUser', @{ SamAccountName = 'keysuser' }, $true)
+            $adapter | Add-Member -NotePropertyName Changes -NotePropertyValue ([System.Collections.Generic.List[string]]::new())
+            $adapter | Add-Member -MemberType ScriptMethod -Name SetUser -Value { param($Identity, $Name, $Value, $CurrentValue) $this.Changes.Add($Name) } -Force
+
+            $null = (New-IdleADIdentityProvider -Adapter $adapter).EnsureAttribute($user.ObjectGuid.ToString(), 'OtherAttributes', @{ Keys = 'a'; info = 'x' })
+
+            @($adapter.Changes | Sort-Object) | Should -Be @('info', 'Keys')
+        }
+
         It 'CreateIdentity accepts OtherAttributes hashtable' {
             $attrs = @{
                 GivenName = 'Test'

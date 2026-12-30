@@ -39,7 +39,7 @@ function Assert-IdleNoCredentialObject {
     if ($InputObject -is [string] -or $InputObject.GetType().IsValueType) { return }
 
     if ($InputObject -is [System.Collections.IDictionary]) {
-        foreach ($key in $InputObject.Keys) {
+        foreach ($key in $InputObject.PSBase.Keys) {
             Assert-IdleNoCredentialObject -InputObject $InputObject[$key] -Path "$Path.$key"
         }
         return

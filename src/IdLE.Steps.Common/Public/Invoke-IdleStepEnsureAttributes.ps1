@@ -66,7 +66,7 @@ function Invoke-IdleStepEnsureAttributes {
         }
         else {
             # Without per-attribute details from the provider, report the overall result per attribute.
-            foreach ($key in $attributes.Keys) {
+            foreach ($key in $attributes.PSBase.Keys) {
                 $attributeResults += @{
                     Name    = $key
                     Changed = $anyChanged
@@ -76,7 +76,7 @@ function Invoke-IdleStepEnsureAttributes {
         }
     }
     else {
-        foreach ($key in $attributes.Keys) {
+        foreach ($key in $attributes.PSBase.Keys) {
             $attrName = [string]$key
 
             # A typed object array keeps a $null value as positional argument ("clear attribute").

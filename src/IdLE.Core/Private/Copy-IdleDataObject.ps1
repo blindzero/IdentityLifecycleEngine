@@ -33,7 +33,7 @@ function Copy-IdleDataObject {
 
     if ($Value -is [System.Collections.IDictionary]) {
         $copy = @{}
-        foreach ($k in $Value.Keys) {
+        foreach ($k in $Value.PSBase.Keys) {
             $copy[$k] = Copy-IdleDataObject -Value $Value[$k]
         }
         return $copy

@@ -24,7 +24,7 @@ function Test-IdleWorkflowSchema {
         )
 
         $allowedStepKeys = @('Name', 'Type', 'Condition', 'With', 'Description', 'RetryProfile', 'Precondition', 'OnPreconditionFalse', 'PreconditionEvent')
-        foreach ($k in $Step.Keys) {
+        foreach ($k in $Step.PSBase.Keys) {
             if ($allowedStepKeys -notcontains $k) {
                 $ErrorList.Add("Unknown key '$k' in $StepPath. Allowed keys: $($allowedStepKeys -join ', ').")
             }
@@ -212,7 +212,7 @@ function Test-IdleWorkflowSchema {
     }
 
     $allowedRootKeys = @('Name', 'LifecycleEvent', 'Steps', 'OnFailureSteps', 'Description', 'ContextResolvers')
-    foreach ($key in $Workflow.Keys) {
+    foreach ($key in $Workflow.PSBase.Keys) {
         if ($allowedRootKeys -notcontains $key) {
             $errors.Add("Unknown root key '$key'. Allowed keys: $($allowedRootKeys -join ', ').")
         }
@@ -259,7 +259,7 @@ function Test-IdleWorkflowSchema {
                     continue
                 }
 
-                foreach ($k in $resolver.Keys) {
+                foreach ($k in $resolver.PSBase.Keys) {
                     if ($allowedResolverKeys -notcontains $k) {
                         $errors.Add("Unknown key '$k' in $resolverPath. Allowed keys: $($allowedResolverKeys -join ', ').")
                     }

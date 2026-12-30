@@ -225,12 +225,12 @@ function New-IdleAuthSessionBroker {
                 # These CAN match (in multi-key patterns), but values are controlled by the framework.
                 # Users should be aware this may not work as expected since CorrelationId/Actor
                 # are automatically set per execution, not per workflow definition.
-                $patternDesc = ($pattern.Keys | ForEach-Object { "$_=$($pattern[$_])" }) -join ', '
+                $patternDesc = ($pattern.PSBase.Keys | ForEach-Object { "$_=$($pattern[$_])" }) -join ', '
                 Write-Warning "SessionMap pattern { $patternDesc } includes framework-controlled keys (CorrelationId, Actor). These keys are automatically set by the execution context and may not match user expectations. Consider using user-defined routing keys instead."
             }
             
             # Create a readable pattern description for error messages
-            $patternDesc = ($pattern.Keys | ForEach-Object { "$_=$($pattern[$_])" }) -join ', '
+            $patternDesc = ($pattern.PSBase.Keys | ForEach-Object { "$_=$($pattern[$_])" }) -join ', '
             $context = "SessionMap entry { $patternDesc }"
 
             $normalizedValue = & $normalizeSessionValue $value $AuthSessionType $context
@@ -313,13 +313,13 @@ function New-IdleAuthSessionBroker {
                 }
                 
                 # If pattern has ONLY AuthSessionName (no other keys)
-                if ($pattern.Keys.Count -eq 1) {
+                if ($pattern.PSBase.Keys.Count -eq 1) {
                     # For AuthSessionName-only patterns, ignore framework metadata in Options.
                     # This allows simple patterns like @{ AuthSessionName = 'Entra' } to match
                     # even when the framework injects CorrelationId and Actor.
                     $hasUserOptions = $false
                     if ($null -ne $Options -and $Options.Count -gt 0) {
-                        foreach ($key in $Options.Keys) {
+                        foreach ($key in $Options.PSBase.Keys) {
                             if ($key -notin $frameworkMetadataKeys) {
                                 $hasUserOptions = $true
                                 break
@@ -337,7 +337,7 @@ function New-IdleAuthSessionBroker {
                 # Match ALL keys in pattern against Options (including Actor/CorrelationId if present).
                 # This supports advanced routing: @{ AuthSessionName = 'AD'; Actor = 'ops-user' }
                 $matches = $true
-                foreach ($key in $pattern.Keys) {
+                foreach ($key in $pattern.PSBase.Keys) {
                     if ($key -eq 'AuthSessionName') {
                         continue  # Already checked
                     }
@@ -360,7 +360,7 @@ function New-IdleAuthSessionBroker {
                 }
                 
                 $matches = $true
-                foreach ($key in $pattern.Keys) {
+                foreach ($key in $pattern.PSBase.Keys) {
                     if (-not $Options.ContainsKey($key) -or $Options[$key] -ne $pattern[$key]) {
                         $matches = $false
                         break
@@ -414,7 +414,7 @@ function New-IdleAuthSessionBroker {
         # No match and no default
         $nameStr = "Name='$Name'"
         $optionsPart = if ($null -ne $Options -and $Options.Count -gt 0) {
-            $optsStr = ($Options.Keys | ForEach-Object { "$_=$($Options[$_])" }) -join ', '
+            $optsStr = ($Options.PSBase.Keys | ForEach-Object { "$_=$($Options[$_])" }) -join ', '
             ", Options={ $optsStr }"
         } else {
             ""
