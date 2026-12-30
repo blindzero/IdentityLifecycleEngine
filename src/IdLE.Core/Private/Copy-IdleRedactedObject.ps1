@@ -45,9 +45,6 @@ function Copy-IdleRedactedObject {
         $defaultKeys
     }
 
-    # Use a reference-based visit set to avoid runaway recursion for cyclic graphs.
-    $visited = [System.Collections.Generic.HashSet[int]]::new()
-
     function Test-IdleRedactionKeyMatch {
         [CmdletBinding()]
         param(
@@ -101,7 +98,12 @@ function Copy-IdleRedactedObject {
         param(
             [Parameter()]
             [AllowNull()]
-            [object] $InnerValue
+            [object] $InnerValue,
+
+            # Objects from the root to InnerValue. An object that contains itself is a cycle, but the same object may be
+            # used in several places.
+            [Parameter()]
+            [object[]] $Ancestors = @()
         )
 
         if ($null -eq $InnerValue) {
@@ -123,16 +125,13 @@ function Copy-IdleRedactedObject {
             return $InnerValue
         }
 
-        # Cycle protection for reference types that may contain nested structures.
-        if (-not ($InnerValue -is [ValueType]) -and -not ($InnerValue -is [string])) {
-            $refHash = [System.Runtime.CompilerServices.RuntimeHelpers]::GetHashCode($InnerValue)
-            if ($visited.Contains($refHash)) {
+        foreach ($ancestor in $Ancestors) {
+            if ([object]::ReferenceEquals($ancestor, $InnerValue)) {
                 # Conservative: do not try to represent cycles in exports/events.
                 return $RedactionMarker
             }
-
-            [void]$visited.Add($refHash)
         }
+        $Ancestors += , $InnerValue
 
         # IDictionary -> clone recursively. Keep deterministic ordering where possible.
         if ($InnerValue -is [System.Collections.IDictionary]) {
@@ -153,7 +152,7 @@ function Copy-IdleRedactedObject {
                     continue
                 }
 
-                $copy[$k] = Copy-IdleRedactedInternal -InnerValue $InnerValue[$k]
+                $copy[$k] = Copy-IdleRedactedInternal -InnerValue $InnerValue[$k] -Ancestors $Ancestors
             }
 
             return $copy
@@ -163,7 +162,7 @@ function Copy-IdleRedactedObject {
         if (Test-IdleEnumerableValue -Value $InnerValue) {
             $items = [System.Collections.Generic.List[object]]::new()
             foreach ($item in $InnerValue) {
-                $items.Add((Copy-IdleRedactedInternal -InnerValue $item))
+                $items.Add((Copy-IdleRedactedInternal -InnerValue $item -Ancestors $Ancestors))
             }
             # The unary comma keeps empty, single-element and nested arrays intact.
             return , $items.ToArray()
@@ -189,7 +188,7 @@ function Copy-IdleRedactedObject {
                     continue
                 }
 
-                $map[$p.Name] = Copy-IdleRedactedInternal -InnerValue $p.Value
+                $map[$p.Name] = Copy-IdleRedactedInternal -InnerValue $p.Value -Ancestors $Ancestors
             }
 
             return [pscustomobject] $map

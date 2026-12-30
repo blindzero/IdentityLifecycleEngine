@@ -151,10 +151,12 @@ Describe 'Entra ID provider with the real adapter' {
         $results[1].Error | Should -BeLike '*Invalid reference*'
     }
 
-    It 'marks a failed batch request with status <Status> as transient: <Transient>' -ForEach @(
-        @{ Status = 429; Transient = $true }
-        @{ Status = 503; Transient = $true }
-        @{ Status = 403; Transient = $false }
+    It 'marks a failed batch request of <Method> with status <Status> as transient: <Transient>' -ForEach @(
+        @{ Method = 'BulkGrantEntitlements'; Status = 429; Transient = $true }
+        @{ Method = 'BulkGrantEntitlements'; Status = 503; Transient = $true }
+        @{ Method = 'BulkGrantEntitlements'; Status = 403; Transient = $false }
+        @{ Method = 'BulkRevokeEntitlements'; Status = 429; Transient = $true }
+        @{ Method = 'BulkRevokeEntitlements'; Status = 403; Transient = $false }
     ) {
         $script:BatchStatus = $Status
         Mock -ModuleName 'IdLE.Provider.EntraID' -CommandName 'Invoke-RestMethod' -ParameterFilter { "$Uri" -like '*$batch' } -MockWith {
@@ -165,20 +167,22 @@ Describe 'Entra ID provider with the real adapter' {
             }
         }
 
-        $result = @($script:Provider.BulkGrantEntitlements($script:Id, @(@{ Kind = 'Group'; Id = $script:Id }), 't'))[0]
+        $result = @($script:Provider.$Method($script:Id, @(@{ Kind = 'Group'; Id = $script:Id }), 't'))[0]
 
         $result.Error | Should -BeLike "HTTP ${Status}*"
         $result.IsTransient | Should -Be $Transient
     }
 
-    It 'marks a failed administrative unit with status <Status> as transient: <Transient>' -ForEach @(
-        @{ Status = 503; Transient = $true }
-        @{ Status = 403; Transient = $false }
+    It 'marks a failed administrative unit of <Method> with status <Status> as transient: <Transient>' -ForEach @(
+        @{ Method = 'BulkGrantEntitlements'; Status = 503; Transient = $true }
+        @{ Method = 'BulkGrantEntitlements'; Status = 403; Transient = $false }
+        @{ Method = 'BulkRevokeEntitlements'; Status = 503; Transient = $true }
+        @{ Method = 'BulkRevokeEntitlements'; Status = 403; Transient = $false }
     ) {
-        $script:FailOn = '^POST '
+        $script:FailOn = '^(POST|DELETE) '
         $script:Failure = New-GraphError -Status $Status -Message 'x'
 
-        $result = @($script:Provider.BulkGrantEntitlements($script:Id, @(@{ Kind = 'AdministrativeUnit'; Id = $script:Id }), 't'))[0]
+        $result = @($script:Provider.$Method($script:Id, @(@{ Kind = 'AdministrativeUnit'; Id = $script:Id }), 't'))[0]
 
         $result.Error | Should -BeLike "*Status: $Status*"
         $result.IsTransient | Should -Be $Transient

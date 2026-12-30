@@ -72,5 +72,7 @@ function ConvertTo-IdleStepWith {
         $effective['AuthSessionName'] = [string]$effective['Provider']
     }
 
+    Write-IdleAuthSessionOptionsWarning -With $effective -Source "Step '$StepName'"
+
     return $effective
 }

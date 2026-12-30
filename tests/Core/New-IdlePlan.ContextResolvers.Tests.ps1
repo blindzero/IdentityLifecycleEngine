@@ -1197,6 +1197,32 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $stepResult | Should -Not -BeNullOrEmpty
             $stepResult.Status | Should -Be 'Completed'
         }
+
+        It 'Current is available for OnFailureSteps too, and is removed afterwards (regression)' {
+            $wfPath = New-IdleTestWorkflowFile -BasePath $TestDrive -FileName 'current-onfailure.psd1' -Content @'
+@{
+    Name             = 'Current in OnFailureSteps'
+    LifecycleEvent   = 'Joiner'
+    ContextResolvers = @(
+        @{ Capability = 'IdLE.Identity.Read'; With = @{ IdentityKey = 'user1' } }
+    )
+    Steps            = @(
+        @{ Name = 'Fail'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'user1' }; Precondition = @{ Equals = @{ Path = 'Request.LifecycleEvent'; Value = 'Leaver' } }; OnPreconditionFalse = 'Fail' }
+    )
+    OnFailureSteps   = @(
+        @{ Name = 'Cleanup'; Type = 'IdLE.Step.DisableIdentity'; With = @{ IdentityKey = 'user1' }; Precondition = @{ Equals = @{ Path = 'Request.Context.Current.Identity.Profile.IdentityKey'; Value = 'user1' } } }
+    )
+}
+'@
+            $provider = New-IdleMockIdentityProvider
+            $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest) -Providers @{ Identity = $provider } -WarningAction SilentlyContinue
+
+            $result = Invoke-IdlePlan -Plan $plan
+
+            $result.OnFailure.Steps[0].Status | Should -Be 'Completed'
+            $provider.GetIdentity('user1').Enabled | Should -BeFalse
+            $plan.Request.Context.Contains('Current') | Should -BeFalse
+        }
     }
 
     Context 'IdLE.Entitlement.List With.Kind' {

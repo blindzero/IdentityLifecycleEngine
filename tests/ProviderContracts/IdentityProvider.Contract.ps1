@@ -8,12 +8,22 @@ function Invoke-IdleIdentityProviderContractTests {
         [scriptblock] $NewProvider,
 
         [Parameter()]
-        [string] $ProviderLabel = 'Identity provider'
+        [string] $ProviderLabel = 'Identity provider',
+
+        # Creates a key of an identity that does not exist yet, in a form that the provider supports.
+        [Parameter()]
+        [scriptblock] $NewIdentityKey = { "contract-$([guid]::NewGuid().ToString('N'))" },
+
+        # Auth session for providers whose methods have the parameter AuthSession.
+        [Parameter()]
+        [object] $AuthSession = [pscustomobject]@{ PSTypeName = 'IdLE.HostProcessAuthSession' }
     )
 
     $cases = @(
         @{
             ProviderFactory = $NewProvider
+            NewIdentityKey  = $NewIdentityKey
+            AuthSession     = $AuthSession
         }
     )
 
@@ -29,6 +39,13 @@ function Invoke-IdleIdentityProviderContractTests {
             if ($null -eq $script:Provider) {
                 throw 'NewProvider returned $null. A provider instance is required for contract tests.'
             }
+
+            $script:NewIdentityKey = $_.NewIdentityKey
+
+            # Call the methods as the engine does.
+            $context = [pscustomobject]@{ Providers = @{ Identity = $script:Provider }; AuthSession = $_.AuthSession }
+            $context | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $this.AuthSession }
+            $script:Handle = & (Get-Module -Name 'IdLE.Core' -All | Select-Object -First 1) { param($Context) New-IdleProviderHandle -Context $Context -Alias 'Identity' } $context
         }
 
         It 'Exposes required methods' {
@@ -38,8 +55,8 @@ function Invoke-IdleIdentityProviderContractTests {
         }
 
         It 'GetIdentity returns an identity object with required keys/properties' {
-            $id = "contract-$([guid]::NewGuid().ToString('N'))"
-            $identity = $script:Provider.GetIdentity($id)
+            $id = & $script:NewIdentityKey
+            $identity = $script:Handle.Invoke('GetIdentity', @($id))
 
             $identity | Should -Not -BeNullOrEmpty
 
@@ -64,10 +81,10 @@ function Invoke-IdleIdentityProviderContractTests {
         }
 
         It 'EnsureAttribute returns a stable result shape' {
-            $id = "contract-$([guid]::NewGuid().ToString('N'))"
+            $id = & $script:NewIdentityKey
 
             # Use 'Description' - a common attribute supported by most identity providers
-            $result = $script:Provider.EnsureAttribute($id, 'Description', 'contractValue')
+            $result = $script:Handle.Invoke('EnsureAttribute', @($id, 'Description', 'contractValue'))
 
             $result | Should -Not -BeNullOrEmpty
             $result.PSObject.Properties.Name | Should -Contain 'Changed'
@@ -78,10 +95,10 @@ function Invoke-IdleIdentityProviderContractTests {
         }
 
         It 'DisableIdentity is idempotent and returns a Changed flag' {
-            $id = "contract-$([guid]::NewGuid().ToString('N'))"
+            $id = & $script:NewIdentityKey
 
-            $r1 = $script:Provider.DisableIdentity($id)
-            $r2 = $script:Provider.DisableIdentity($id)
+            $r1 = $script:Handle.Invoke('DisableIdentity', @($id))
+            $r2 = $script:Handle.Invoke('DisableIdentity', @($id))
 
             $r1.PSObject.Properties.Name | Should -Contain 'Changed'
             $r1.Changed | Should -BeTrue

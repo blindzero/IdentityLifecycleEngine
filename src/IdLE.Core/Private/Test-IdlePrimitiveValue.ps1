@@ -12,12 +12,11 @@ function Test-IdlePrimitiveValue {
         return $false
     }
 
+    # Numbers, dates, GUIDs and enums. Other value types, for example DictionaryEntry or a type of the host, can contain
+    # data that must be copied and redacted. This is also true if they can be formatted.
+    $type = $Value.GetType()
     return ($Value -is [string] -or
-        $Value -is [int] -or
-        $Value -is [long] -or
-        $Value -is [double] -or
-        $Value -is [decimal] -or
-        $Value -is [bool] -or
-        $Value -is [datetime] -or
-        $Value -is [guid])
+        $type.IsPrimitive -or
+        $type.IsEnum -or
+        ($Value -is [ValueType] -and $Value -is [System.IFormattable] -and $type.Assembly -eq [object].Assembly))
 }
