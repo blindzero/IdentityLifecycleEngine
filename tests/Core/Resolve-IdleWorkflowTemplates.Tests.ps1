@@ -111,6 +111,21 @@ Describe 'Template Substitution' {
             $plan.Steps[0].With.Message | Should -Be 'User John Doe (jdoe@example.com) is joining.'
         }
 
+        It 'uses the only entry of a list, and fails for a list with <Name>' -ForEach @(
+            @{ Name = 'no entries'; Entries = @(); Expected = '*resolved to null or does not exist*' }
+            @{ Name = 'two entries'; Entries = @(@{ Id = 'g1' }, @{ Id = 'g2' }); Expected = '*resolved to a non-scalar value*' }
+        ) {
+            InModuleScope 'IdLE.Core' -Parameters @{ Entries = $Entries; Expected = $Expected } {
+                foreach ($template in '{{Request.Context.Groups.Id}}', 'Group {{Request.Context.Groups.Id}}') {
+                    $request = [pscustomobject]@{ Context = @{ Groups = $Entries } }
+                    { Resolve-IdleTemplateString -Value $template -Request $request -StepName 'Step' } | Should -Throw -ExpectedMessage $Expected
+
+                    $request.Context.Groups = @(@{ Id = 'g1' })
+                    Resolve-IdleTemplateString -Value $template -Request $request -StepName 'Step' | Should -BeLike '*g1'
+                }
+            }
+        }
+
         It 'does not resolve a template in an inserted value: <Value> (regression)' -ForEach @(
             @{ Value = '{{Request.Intent.UserPrincipalName}}' }
             @{ Value = "a$([char]0xE001)b" }

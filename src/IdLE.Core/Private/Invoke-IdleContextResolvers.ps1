@@ -349,7 +349,7 @@ function Build-IdleContextResolverViews {
         foreach ($authKey in @($providerNode.Keys | Sort-Object)) {
             if ($providerNode[$authKey] -isnot [System.Collections.IDictionary]) { continue }
 
-            $values = @(Get-IdleValueByPath -Object $providerNode[$authKey] -Path $CapabilitySubPath | Where-Object { $null -ne $_ })
+            $values = @((Resolve-IdlePath -Object $providerNode[$authKey] -Path $CapabilitySubPath).Value | Where-Object { $null -ne $_ })
             foreach ($view in 'Views', $providerView, "Views.Sessions.$authKey", "$providerView.Sessions.$authKey") {
                 if (-not $views.Contains($view)) { $views[$view] = [System.Collections.Generic.List[object]]::new() }
                 $views[$view].AddRange($values)

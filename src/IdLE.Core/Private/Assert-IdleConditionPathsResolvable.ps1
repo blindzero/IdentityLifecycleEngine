@@ -71,7 +71,7 @@ function Assert-IdleConditionPathsResolvable {
     $missingPaths = @()
     $softMissingContextPaths = @()
     foreach ($path in $uniquePaths) {
-        if (-not (Resolve-IdleConditionPath -Object $Context -Path $path).Exists) {
+        if (-not (Resolve-IdlePath -Object $Context -Path $path).Exists) {
             if ($AllowMissingRequestContextPaths -and $path.StartsWith('Request.Context.', [System.StringComparison]::OrdinalIgnoreCase)) {
                 $softMissingContextPaths += $path
                 continue

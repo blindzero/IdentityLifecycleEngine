@@ -25,7 +25,7 @@ function Test-IdleCondition {
     #   - Like         = @{ Path = '<path>'; Pattern = <pattern> }
     #   - NotLike      = @{ Path = '<path>'; Pattern = <pattern> }
     #
-    # Paths are resolved via Resolve-IdleConditionPath against the provided $Context.
+    # Paths are resolved via Resolve-IdlePath against the provided $Context.
     # For readability in configuration, a leading "context." prefix is ignored.
     #
     # A missing path is an error for every operator except Exists. Otherwise a guard such as NotContains, or
@@ -53,7 +53,7 @@ function Test-IdleCondition {
         # Allow "context." prefix for readability in config files.
         $effectivePath = if ($Path.StartsWith('context.', [System.StringComparison]::OrdinalIgnoreCase)) { $Path.Substring(8) } else { $Path }
 
-        $resolved = Resolve-IdleConditionPath -Object $Context -Path $effectivePath
+        $resolved = Resolve-IdlePath -Object $Context -Path $effectivePath
         $isStatePath = $effectivePath -eq 'State' -or $effectivePath.StartsWith('State.', [System.StringComparison]::OrdinalIgnoreCase)
         if (-not $resolved.Exists -and -not $AllowMissing -and -not $isStatePath) {
             throw [System.ArgumentException]::new(
