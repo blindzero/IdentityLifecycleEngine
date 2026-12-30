@@ -139,7 +139,7 @@ BeforeAll {
 }
 
 AfterAll {
-    foreach ($name in @('Invoke-IdleContractTestHandler', 'Invoke-IdleContractTestProviderHandler', 'Invoke-IdleContractTestLegacyHandler', 'Invoke-IdleContractTestNoContextHandler', 'Invoke-IdleContractTestOutputHandler')) {
+    foreach ($name in @('Invoke-IdleContractTestHandler', 'Invoke-IdleContractTestProviderHandler', 'Invoke-IdleContractTestLegacyHandler', 'Invoke-IdleContractTestNoContextHandler', 'Invoke-IdleContractTestOutputHandler', 'Invoke-IdleContractTestContextHandler')) {
         Remove-Item -Path "Function:\$name" -ErrorAction SilentlyContinue
     }
     Remove-Variable -Name 'IdleContractTestLastWith' -Scope Global -ErrorAction SilentlyContinue
@@ -343,6 +343,24 @@ Describe 'Step contract' {
             }
 
             $run.Result.Steps[0].Error | Should -BeLike 'InvalidStepHandlerSignature:*declares -Provider*'
+        }
+    }
+
+    Context 'Execution context' {
+        It 'has the documented properties (regression)' {
+            function global:Invoke-IdleContractTestContextHandler {
+                param([object] $Context, [hashtable] $With)
+                return @{ Data = @{ EventSink = $null -ne $Context.EventSink; Plan = $Context.Plan.WorkflowName; Request = $Context.Request.LifecycleEvent; CorrelationId = $Context.CorrelationId; Actor = $null -eq $Context.Actor } }
+            }
+
+            $run = Invoke-ContractWorkflow -Handler 'Invoke-IdleContractTestContextHandler' -With '@{}' -Metadata @{ RequiredCapabilities = @(); WithSchema = @{ Keys = @{} } }
+
+            $data = $run.Result.Steps[0].Data
+            $data.EventSink | Should -BeTrue
+            $data.Plan | Should -Not -BeNullOrEmpty
+            $data.Request | Should -Not -BeNullOrEmpty
+            $data.CorrelationId | Should -Be $run.Result.CorrelationId
+            $data.Actor | Should -BeTrue
         }
     }
 

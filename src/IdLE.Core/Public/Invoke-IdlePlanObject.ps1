@@ -118,7 +118,7 @@ function Invoke-IdlePlanObject {
 
     $context = New-IdleProviderContext -Providers $effectiveProviders -CorrelationId $corr -Actor $actor
     $context.PSObject.TypeNames.Insert(0, 'IdLE.ExecutionContext')
-    $context | Add-Member -NotePropertyMembers @{ Plan = $Plan; EventSink = $engineEventSink }
+    $context | Add-Member -NotePropertyMembers @{ Plan = $Plan; Request = $request; EventSink = $engineEventSink }
 
     $context.EventSink.WriteEvent(
         'IdLE.Run.Started',
