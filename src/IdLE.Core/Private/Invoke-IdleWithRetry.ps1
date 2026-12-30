@@ -115,14 +115,6 @@ function Invoke-IdleWithRetry {
         [string] $DeterministicSeed = ''
     )
 
-    Assert-IdleRetryParameters `
-        -MaxAttempts $MaxAttempts `
-        -InitialDelayMilliseconds $InitialDelayMilliseconds `
-        -BackoffFactor $BackoffFactor `
-        -MaxDelayMilliseconds $MaxDelayMilliseconds `
-        -JitterRatio $JitterRatio `
-        -SourceName 'Invoke-IdleWithRetry'
-
     # Handle MaxAttempts = 0 (no retry): run once and propagate any error
     if ($MaxAttempts -eq 0) {
         $value = & $Operation
