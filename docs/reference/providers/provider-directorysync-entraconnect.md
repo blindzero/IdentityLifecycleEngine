@@ -52,7 +52,8 @@ Keys of `With`:
 The provider checks `ComputerName` and `PolicyType` during execution. Planning does not report it if one is missing.
 
 The step always waits until the synchronization has started, also without `Wait`. This normally takes some seconds. If it does
-not start within 60 seconds, the step fails. With `Wait`, this time counts for `TimeoutSeconds`.
+not start within 60 seconds, the step fails. With `Wait`, this time counts for `TimeoutSeconds`, but the step checks the
+timeout only after the start. So a value below 60 does not make the wait for the start shorter.
 
 ## Data for context resolvers
 
