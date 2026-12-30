@@ -339,14 +339,14 @@ function Build-IdleContextResolverViews {
     # View path -> all values, sorted by provider alias and then by auth session key. Every view is written, also without
     # values, so that it never contains data of an earlier run.
     $views = [ordered]@{ 'Views' = [System.Collections.Generic.List[object]]::new() }
-    foreach ($providerAlias in @($providersNode.Keys | Sort-Object)) {
+    foreach ($providerAlias in @($providersNode.PSBase.Keys | Sort-Object)) {
         $providerNode = $providersNode[$providerAlias]
         if ($providerNode -isnot [System.Collections.IDictionary]) { continue }
 
         $providerView = "Views.Providers.$providerAlias"
         $views[$providerView] = [System.Collections.Generic.List[object]]::new()
 
-        foreach ($authKey in @($providerNode.Keys | Sort-Object)) {
+        foreach ($authKey in @($providerNode.PSBase.Keys | Sort-Object)) {
             if ($providerNode[$authKey] -isnot [System.Collections.IDictionary]) { continue }
 
             $values = @((Resolve-IdlePath -Object $providerNode[$authKey] -Path $CapabilitySubPath).Value | Where-Object { $null -ne $_ })
@@ -416,7 +416,7 @@ function Select-IdleResolverProviderAlias {
     $matchingAliases = [System.Collections.Generic.List[string]]::new()
 
     if ($null -ne $Providers -and $Providers -is [System.Collections.IDictionary]) {
-        $sortedAliases = @($Providers.Keys | Sort-Object)
+        $sortedAliases = @($Providers.PSBase.Keys | Sort-Object)
         foreach ($alias in $sortedAliases) {
             $p = $Providers[$alias]
             if ($null -eq $p) { continue }

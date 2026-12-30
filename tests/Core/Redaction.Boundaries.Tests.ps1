@@ -73,15 +73,15 @@ Describe 'Redaction at output boundaries (events, exports, execution results)' {
         }
 
         Context 'Plan export' {
-            It 'redacts request.input and step.inputs in plan export JSON and does not export expectedState' {
+            It 'redacts the request and the inputs of a step in the plan export and does not export expectedState' {
                 $plan = [pscustomobject]@{
                     PSTypeName = 'IdLE.Plan'
                     Request    = [pscustomobject]@{
                         PSTypeName     = 'IdLE.LifecycleRequest'
-                        Type           = 'Joiner'
+                        LifecycleEvent = 'Joiner'
                         CorrelationId  = 'corr-001'
                         Actor          = 'tester'
-                        Input          = @{
+                        Intent         = @{
                             userName      = 'alice'
                             password      = 'SuperSecret!'
                             clientSecret  = 'shhh'

@@ -38,7 +38,7 @@ function Assert-IdleNoScriptBlock {
         Setting = { Write-Host "bad" }
     }
     Assert-IdleNoScriptBlock -InputObject $data -Path 'Input'
-    # Throws: ScriptBlocks are not allowed in request data. Found at: Input.Setting
+    # Throws: ScriptBlocks are not allowed, only data. Found at: Input.Setting
     #>
     [CmdletBinding()]
     param(
@@ -55,7 +55,7 @@ function Assert-IdleNoScriptBlock {
 
     if ($InputObject -is [scriptblock]) {
         throw [System.ArgumentException]::new(
-            "ScriptBlocks are not allowed in request data. Found at: $Path",
+            "ScriptBlocks are not allowed, only data. Found at: $Path",
             $Path
         )
     }

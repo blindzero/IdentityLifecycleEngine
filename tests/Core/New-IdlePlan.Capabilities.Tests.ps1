@@ -288,6 +288,7 @@ Describe 'New-IdlePlan - required provider capabilities' {
                 StepMetadata = @{
                     'Custom.IdLE.Step.Test' = @{
                         RequiredCapabilities = @('Invalid Capability With Spaces')
+                        WithSchema           = @{ Keys = @{} }
                     }
                 }
             }
@@ -297,7 +298,7 @@ Describe 'New-IdlePlan - required provider capabilities' {
                 throw 'Expected an exception but none was thrown.'
             }
             catch {
-                $_.Exception.Message | Should -Match 'invalid capability'
+                $_.Exception.Message | Should -BeLike "*'Custom.IdLE.Step.Test'*'Invalid Capability With Spaces' is invalid*"
             }
         }
     }

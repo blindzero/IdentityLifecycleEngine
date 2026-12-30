@@ -31,7 +31,7 @@ function Get-IdleProviderSources {
 
     $entries = @{}
     if ($Providers -is [System.Collections.IDictionary]) {
-        foreach ($key in $Providers.Keys) {
+        foreach ($key in $Providers.PSBase.Keys) {
             $entries[[string]$key] = $Providers[$key]
         }
     }
@@ -41,7 +41,7 @@ function Get-IdleProviderSources {
         }
     }
 
-    foreach ($alias in @($entries.Keys | Sort-Object)) {
+    foreach ($alias in @($entries.PSBase.Keys | Sort-Object)) {
         $provider = $entries[$alias]
         if ($null -eq $provider) {
             continue
