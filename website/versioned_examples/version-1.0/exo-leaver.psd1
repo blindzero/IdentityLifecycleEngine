@@ -35,8 +35,6 @@
                 IdentityKey = '{{Request.Intent.UserPrincipalName}}'
                 Config      = @{
                     Mode             = 'Enabled'
-                    MessageFormat    = 'Html'
-
                     InternalMessage  = @'
 <p>This mailbox is no longer monitored.</p>
 <p>For urgent matters, please contact:</p>

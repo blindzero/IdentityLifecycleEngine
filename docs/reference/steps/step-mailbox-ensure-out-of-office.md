@@ -33,7 +33,7 @@ see [Set an automatic reply from an HTML file](../../use/how-to/set-an-automatic
 | `Config.ExternalAudience` | String | No |  | Which other senders get a reply: nobody, only contacts of the user, or all. One of: `None`, `Known`, `All` |
 | `Config.ExternalMessage` | String | No |  | Reply to other senders. |
 | `Config.InternalMessage` | String | No |  | Reply to senders in the organization. |
-| `Config.MessageFormat` | String | No |  | `Text` or `Html`. Default: `Text`. |
+| `Config.MessageFormat` | String | No |  | `Text` or `Html`. Deprecated, has no effect: the texts can always be HTML. |
 | `Config.Start` | Any | No |  | Start of the period, for example `2026-02-01T00:00:00Z`. Required for `Scheduled`. |
 | `Provider` | String | No | `ExchangeOnline` | Provider alias |
 | `AuthSessionName` | String | No | The provider alias | Name of the [auth session](../../use/providers.md#auth-sessions) |
@@ -71,7 +71,6 @@ see [Set an automatic reply from an HTML file](../../use/how-to/set-an-automatic
       Mode            = 'Scheduled'
       Start           = '2026-02-01T00:00:00Z'
       End             = '2026-02-15T00:00:00Z'
-      MessageFormat   = 'Html'
       InternalMessage = '<p>I am back on <strong>16 February</strong>.</p>'
     }
   }
