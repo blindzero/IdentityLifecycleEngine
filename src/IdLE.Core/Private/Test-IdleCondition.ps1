@@ -11,22 +11,7 @@ function Test-IdleCondition {
         [object] $Context
     )
 
-    # Evaluates a declarative Condition (data-only) against the provided context.
-    #
-    # Supported schema (validated by Test-IdleConditionSchema):
-    # - Groups: All | Any | None  (each contains an array/list of condition nodes)
-    # - Operators:
-    #   - Equals       = @{ Path = '<path>'; Value   = <value>   }
-    #   - NotEquals    = @{ Path = '<path>'; Value   = <value>   }
-    #   - Exists       = '<path>' OR @{ Path = '<path>' }
-    #   - In           = @{ Path = '<path>'; Values  = <array|scalar> }
-    #   - Contains     = @{ Path = '<path>'; Value   = <value>   }
-    #   - NotContains  = @{ Path = '<path>'; Value   = <value>   }
-    #   - Like         = @{ Path = '<path>'; Pattern = <pattern> }
-    #   - NotLike      = @{ Path = '<path>'; Pattern = <pattern> }
-    #
-    # Paths are resolved via Resolve-IdlePath against the provided $Context.
-    # For readability in configuration, a leading "context." prefix is ignored.
+    # Evaluates a condition against the context. Test-IdleConditionSchema describes the groups and operators.
     #
     # A missing path is an error for every operator except Exists. Otherwise a guard such as NotContains, or
     # Contains inside None, would pass because its data is missing. Paths below State are the exception: the
@@ -73,240 +58,61 @@ function Test-IdleCondition {
             [System.Collections.IDictionary] $Node
         )
 
-        # GROUPS
-        if ($Node.Contains('All')) {
-            foreach ($child in @($Node.All)) {
-                if (-not (Test-IdleConditionNode -Node ([System.Collections.IDictionary]$child))) {
-                    return $false
-                }
-            }
-            return $true
-        }
+        # The schema check makes sure that a node has exactly one key.
+        $name = [string]@($Node.PSBase.Keys)[0]
+        $definition = $Node[$name]
 
-        if ($Node.Contains('Any')) {
-            foreach ($child in @($Node.Any)) {
-                if (Test-IdleConditionNode -Node ([System.Collections.IDictionary]$child)) {
-                    return $true
-                }
-            }
-            return $false
-        }
-
-        if ($Node.Contains('None')) {
-            foreach ($child in @($Node.None)) {
-                if (Test-IdleConditionNode -Node ([System.Collections.IDictionary]$child)) {
-                    return $false
-                }
-            }
-            return $true
-        }
-
-        # OPERATORS
-        if ($Node.Contains('Equals')) {
-            $op = $Node.Equals
-
-            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
-            $expected = $op.Value
-
-            # Stable semantics: compare as strings (keeps config predictable across providers/types).
-            return ([string]$actual -eq [string]$expected)
-        }
-
-        if ($Node.Contains('NotEquals')) {
-            $op = $Node.NotEquals
-
-            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
-            $expected = $op.Value
-
-            return ([string]$actual -ne [string]$expected)
-        }
-
-        if ($Node.Contains('Exists')) {
-            $existsVal = $Node.Exists
-
-            $path = if ($existsVal -is [string]) {
-                [string]$existsVal
-            } else {
-                [string]$existsVal.Path
-            }
-
-            $value = (Resolve-IdleConditionOperand -Path $path -AllowMissing).Value
-
-            # A list exists if it has at least one entry.
-            if ($value -is [System.Collections.IEnumerable] -and $value -isnot [string] -and $value -isnot [System.Collections.IDictionary]) {
-                foreach ($item in $value) {
-                    if ($null -ne $item) { return $true }
-                }
-                return $false
-            }
-
-            return ($null -ne $value)
-        }
-
-        if ($Node.Contains('In')) {
-            $op = $Node.In
-
-            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
-            $values = $op.Values
-
-            if ($null -eq $values) {
-                return $false
-            }
-
-            # Treat scalar and array uniformly.
-            $candidates = if ($values -is [System.Collections.IEnumerable] -and -not ($values -is [string])) {
-                @($values)
-            } else {
-                @($values)
-            }
-
-            foreach ($candidate in $candidates) {
-                if ([string]$actual -eq [string]$candidate) {
-                    return $true
-                }
-            }
-
-            return $false
-        }
-
-        if ($Node.Contains('Contains')) {
-            $op = $Node.Contains
-
-            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
-            $expected = $op.Value
-
-            # Contains requires the resolved path to be a list.
-            if ($null -eq $actual) {
-                return $false
-            }
-
-            # Reject dictionaries/hashtables explicitly (they implement IEnumerable but are not lists).
-            if ($actual -is [System.Collections.IDictionary]) {
-                throw [System.ArgumentException]::new(
-                    ("Contains operator requires Path to resolve to a list/array, not a hashtable/dictionary."),
-                    'Condition'
-                )
-            }
-
-            if (-not ($actual -is [System.Collections.IEnumerable]) -or ($actual -is [string])) {
-                throw [System.ArgumentException]::new(
-                    ("Contains operator requires Path to resolve to a list, but got '{0}'." -f $actual.GetType().Name),
-                    'Condition'
-                )
-            }
-
-            # Check if any element in the list matches the expected value (case-insensitive).
-            foreach ($item in @($actual)) {
-                if ([string]$item -eq [string]$expected) {
-                    return $true
-                }
-            }
-
-            return $false
-        }
-
-        if ($Node.Contains('NotContains')) {
-            $op = $Node.NotContains
-
-            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
-            $expected = $op.Value
-
-            # NotContains requires the resolved path to be a list.
-            if ($null -eq $actual) {
+        switch ($name) {
+            'All' {
+                foreach ($child in @($definition)) { if (-not (Test-IdleConditionNode -Node $child)) { return $false } }
                 return $true
             }
-
-            # Reject dictionaries/hashtables explicitly (they implement IEnumerable but are not lists).
-            if ($actual -is [System.Collections.IDictionary]) {
-                throw [System.ArgumentException]::new(
-                    ("NotContains operator requires Path to resolve to a list/array, not a hashtable/dictionary."),
-                    'Condition'
-                )
-            }
-
-            if (-not ($actual -is [System.Collections.IEnumerable]) -or ($actual -is [string])) {
-                throw [System.ArgumentException]::new(
-                    ("NotContains operator requires Path to resolve to a list, but got '{0}'." -f $actual.GetType().Name),
-                    'Condition'
-                )
-            }
-
-            # Check if no element in the list matches the expected value (case-insensitive).
-            foreach ($item in @($actual)) {
-                if ([string]$item -eq [string]$expected) {
-                    return $false
-                }
-            }
-
-            return $true
-        }
-
-        if ($Node.Contains('Like')) {
-            $op = $Node.Like
-
-            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
-            $pattern = $op.Pattern
-
-            if ($null -eq $actual) {
+            'Any' {
+                foreach ($child in @($definition)) { if (Test-IdleConditionNode -Node $child) { return $true } }
                 return $false
             }
-
-            # Reject dictionaries/hashtables explicitly to avoid ambiguous iteration over keys/entries.
-            if ($actual -is [System.Collections.IDictionary]) {
-                throw [System.ArgumentException]::new(
-                    ("Like operator cannot evaluate a hashtable/dictionary. Use a list/array or scalar value."),
-                    'Condition'
-                )
-            }
-
-            # If the value is a list, return true if ANY element matches the pattern.
-            if (($actual -is [System.Collections.IEnumerable]) -and -not ($actual -is [string])) {
-                foreach ($item in @($actual)) {
-                    if ([string]$item -like [string]$pattern) {
-                        return $true
-                    }
-                }
-                return $false
-            }
-
-            # Scalar: direct pattern match (case-insensitive by default).
-            return ([string]$actual -like [string]$pattern)
-        }
-
-        if ($Node.Contains('NotLike')) {
-            $op = $Node.NotLike
-
-            $actual = (Resolve-IdleConditionOperand -Path ([string]$op.Path)).Value
-            $pattern = $op.Pattern
-
-            if ($null -eq $actual) {
+            'None' {
+                foreach ($child in @($definition)) { if (Test-IdleConditionNode -Node $child) { return $false } }
                 return $true
             }
+            'Exists' {
+                $path = if ($definition -is [string]) { $definition } else { [string]$definition['Path'] }
+                $value = (Resolve-IdleConditionOperand -Path $path -AllowMissing).Value
 
-            # Reject dictionaries/hashtables explicitly to avoid ambiguous iteration over keys/entries.
-            if ($actual -is [System.Collections.IDictionary]) {
-                throw [System.ArgumentException]::new(
-                    ("NotLike operator cannot evaluate a hashtable/dictionary. Use a list/array or scalar value."),
-                    'Condition'
-                )
-            }
-
-            # If the value is a list, return true if NO element matches the pattern.
-            if (($actual -is [System.Collections.IEnumerable]) -and -not ($actual -is [string])) {
-                foreach ($item in @($actual)) {
-                    if ([string]$item -like [string]$pattern) {
-                        return $false
-                    }
+                # A list exists if it has at least one entry.
+                if ($value -is [System.Collections.IEnumerable] -and $value -isnot [string] -and $value -isnot [System.Collections.IDictionary]) {
+                    return @($value | Where-Object { $null -ne $_ }).Count -gt 0
                 }
-                return $true
+                return $null -ne $value
             }
-
-            # Scalar: direct pattern non-match (case-insensitive by default).
-            return ([string]$actual -notlike [string]$pattern)
         }
 
-        # Should never happen due to schema validation.
-        return $false
+        $actual = (Resolve-IdleConditionOperand -Path ([string]$definition['Path'])).Value
+
+        # Values are compared as strings, not case-sensitive. This does not depend on the types that a provider returns.
+        switch ($name) {
+            'Equals' { return [string]$actual -eq [string]$definition['Value'] }
+            'NotEquals' { return [string]$actual -ne [string]$definition['Value'] }
+            'In' { return @(@($definition['Values']) | ForEach-Object { [string]$_ }) -contains [string]$actual }
+            { $_ -in 'Contains', 'NotContains' } {
+                if ($actual -is [System.Collections.IDictionary]) {
+                    throw [System.ArgumentException]::new("$name operator requires Path to resolve to a list/array, not a hashtable/dictionary.", 'Condition')
+                }
+                if ($null -ne $actual -and ($actual -isnot [System.Collections.IEnumerable] -or $actual -is [string])) {
+                    throw [System.ArgumentException]::new("$name operator requires Path to resolve to a list, but got '$($actual.GetType().Name)'.", 'Condition')
+                }
+                $found = $null -ne $actual -and @($actual | ForEach-Object { [string]$_ }) -contains [string]$definition['Value']
+                return $found -eq ($name -eq 'Contains')
+            }
+            { $_ -in 'Like', 'NotLike' } {
+                if ($actual -is [System.Collections.IDictionary]) {
+                    throw [System.ArgumentException]::new("$name operator cannot evaluate a hashtable/dictionary. Use a list/array or scalar value.", 'Condition')
+                }
+                # For a list, one entry that matches is enough.
+                $found = $null -ne $actual -and @($actual | Where-Object { [string]$_ -like [string]$definition['Pattern'] }).Count -gt 0
+                return $found -eq ($name -eq 'Like')
+            }
+        }
     }
 
     return (Test-IdleConditionNode -Node $Condition)
