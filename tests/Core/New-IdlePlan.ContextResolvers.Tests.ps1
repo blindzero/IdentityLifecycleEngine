@@ -380,6 +380,27 @@ Describe 'New-IdlePlan - ContextResolvers' {
         }
     }
 
+    # $hashtable.Keys returns the value of an entry named Keys. Before, the views were empty in these cases.
+    Context 'Names that are also properties of a hashtable (regression)' {
+        It 'writes the result to the views: provider <Alias>, session <Session>' -ForEach @(
+            @{ Alias = 'Keys'; Session = 'Default' }
+            @{ Alias = 'Identity'; Session = 'Keys' }
+        ) {
+            $sessionName = if ($Session -ne 'Default') { "; AuthSessionName = '$Session'" }
+            $wfPath = New-IdleTestWorkflowFile -FileName 'resolver-names.psd1' -Content "@{ Name = 'Names'; LifecycleEvent = 'Joiner'; Steps = @(); ContextResolvers = @(@{ Capability = 'IdLE.Entitlement.List'; With = @{ IdentityKey = 'user1'$sessionName } }) }"
+            $provider = New-IdleMockIdentityProvider -InitialStore @{ user1 = @{ IdentityKey = 'user1'; Enabled = $true; Attributes = @{}; Entitlements = @(@{ Kind = 'Group'; Id = 'g1' }) } }
+            $broker = New-IdleAuthSession -DefaultAuthSession 'token' -AuthSessionType 'OAuth'
+
+            $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -LifecycleEvent 'Joiner') -Providers @{ $Alias = $provider; AuthSessionBroker = $broker }
+
+            $views = $plan.Request.Context.Views
+            $views.Identity.Entitlements.Id | Should -Be 'g1'
+            $views['Providers'][$Alias].Identity.Entitlements.Id | Should -Be 'g1'
+            $views['Sessions'][$Session].Identity.Entitlements.Id | Should -Be 'g1'
+            @($plan.ProviderSources.PSBase.Keys) | Should -Be @($Alias)
+        }
+    }
+
     Context 'Provider ambiguity detection' {
         It 'fails when multiple providers support the same capability and Provider is not specified' {
             $wfPath = Join-Path $script:FixturesPath 'resolver-ambiguous-provider.psd1'

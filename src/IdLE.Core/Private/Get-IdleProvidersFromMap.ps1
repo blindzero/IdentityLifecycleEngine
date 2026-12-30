@@ -25,7 +25,7 @@ function Get-IdleProvidersFromMap {
 
     if ($Providers -is [System.Collections.IDictionary]) {
         $items = @()
-        foreach ($k in $Providers.Keys) {
+        foreach ($k in $Providers.PSBase.Keys) {
             $items += $Providers[$k]
         }
         return @($items)
