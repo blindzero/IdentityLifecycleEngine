@@ -50,8 +50,8 @@ tags, see [Versions and compatibility](./compatibility.md).
    git push origin v1.2.0
    ```
 
-   The [release workflow](./ci.md#release-workflow) checks the version, builds the ZIP file and creates the release on
-   GitHub. Then it builds the package for the PowerShell Gallery and tests the installation.
+   The [release workflow](./ci.md#release-workflow) checks the version, builds the ZIP file and tests the installation of
+   the package for the PowerShell Gallery. Then it creates the release on GitHub.
 
 6. For a stable release, approve the job for the PowerShell Gallery in the run of the workflow.
 
