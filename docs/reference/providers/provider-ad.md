@@ -175,7 +175,7 @@ A stricter policy of the domain has priority over the options for passwords.
 | `Required component 'ActiveDirectory' is not available` | The module is not installed |
 | `Identity with ... not found` | The account does not exist, or the account of the provider cannot read it |
 | `SamAccountName is required` | `IdentityKey` is a UPN or a GUID, and the attribute is missing |
-| `required provider capabilities are missing`: `IdLE.Identity.Delete` | The provider was created without `-AllowDelete` |
+| `does not support IdLE.Identity.Delete` | The provider was created without `-AllowDelete` |
 
 ## Example
 

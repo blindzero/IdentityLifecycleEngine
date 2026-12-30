@@ -396,8 +396,7 @@ Describe 'New-IdlePlan - step metadata catalog integration' {
                 throw 'Expected an exception but none was thrown.'
             }
             catch {
-                $_.Exception.Message | Should -Match 'MissingCapabilities'
-                $_.Exception.Message | Should -Match 'IdLE\.Entitlement'
+                $_.Exception.Message | Should -BeLike "*provider 'Identity' was not supplied*IdLE.Entitlement*"
             }
 
             $provider = [pscustomobject]@{ Name = 'EntProvider' }

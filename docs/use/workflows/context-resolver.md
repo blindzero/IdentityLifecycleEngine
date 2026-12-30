@@ -74,7 +74,7 @@ All errors stop the planning.
 | `Multiple providers advertise capability` | `Provider` is missing |
 | `no provider in the Providers map advertises it` | No provider has the capability |
 | `already resolves` | Two context resolvers with the same capability, provider and session. To read several kinds, omit `Kind`. |
-| `no AuthSessionBroker was found` | The provider needs an auth session, or `AuthSessionName` is set, but there is no broker |
+| `No AuthSessionBroker configured` | The provider needs an auth session, or `AuthSessionName` is set, but there is no broker |
 | `No default auth session` | The broker has no default session, and `AuthSessionName` is missing |
 | `failed while resolving capability` | Error of the provider, for example because the identity does not exist |
 

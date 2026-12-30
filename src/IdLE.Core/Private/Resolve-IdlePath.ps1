@@ -1,9 +1,9 @@
 Set-StrictMode -Version Latest
 
-function Resolve-IdleConditionPath {
+function Resolve-IdlePath {
     <#
     .SYNOPSIS
-    Resolves a dotted condition path and reports whether it exists.
+    Resolves a dotted path and reports whether it exists. Used for conditions, templates and views.
 
     .DESCRIPTION
     Returns the value in a wrapper object, so that a list with zero or one entry stays a list and a missing path

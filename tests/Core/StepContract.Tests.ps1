@@ -139,7 +139,7 @@ BeforeAll {
 }
 
 AfterAll {
-    foreach ($name in @('Invoke-IdleContractTestHandler', 'Invoke-IdleContractTestProviderHandler', 'Invoke-IdleContractTestLegacyHandler', 'Invoke-IdleContractTestNoContextHandler', 'Invoke-IdleContractTestOutputHandler')) {
+    foreach ($name in @('Invoke-IdleContractTestHandler', 'Invoke-IdleContractTestProviderHandler', 'Invoke-IdleContractTestLegacyHandler', 'Invoke-IdleContractTestNoContextHandler', 'Invoke-IdleContractTestOutputHandler', 'Invoke-IdleContractTestContextHandler')) {
         Remove-Item -Path "Function:\$name" -ErrorAction SilentlyContinue
     }
     Remove-Variable -Name 'IdleContractTestLastWith' -Scope Global -ErrorAction SilentlyContinue
@@ -346,6 +346,24 @@ Describe 'Step contract' {
         }
     }
 
+    Context 'Execution context' {
+        It 'has the documented properties (regression)' {
+            function global:Invoke-IdleContractTestContextHandler {
+                param([object] $Context, [hashtable] $With)
+                return @{ Data = @{ EventSink = $null -ne $Context.EventSink; Plan = $Context.Plan.WorkflowName; Request = $Context.Request.LifecycleEvent; CorrelationId = $Context.CorrelationId; Actor = $null -eq $Context.Actor } }
+            }
+
+            $run = Invoke-ContractWorkflow -Handler 'Invoke-IdleContractTestContextHandler' -With '@{}' -Metadata @{ RequiredCapabilities = @(); WithSchema = @{ Keys = @{} } }
+
+            $data = $run.Result.Steps[0].Data
+            $data.EventSink | Should -BeTrue
+            $data.Plan | Should -Not -BeNullOrEmpty
+            $data.Request | Should -Not -BeNullOrEmpty
+            $data.CorrelationId | Should -Be $run.Result.CorrelationId
+            $data.Actor | Should -BeTrue
+        }
+    }
+
     Context 'Handler result' {
         It 'builds IdLE.StepResult from the handler hashtable' {
             $run = Invoke-ContractWorkflow -With "@{ Value = 'v' }" -ExtraProviders @{ Echo = (New-ContractEchoProvider) }
@@ -418,6 +436,22 @@ Describe 'Step contract' {
                 param($Context)
                 $handle = New-IdleProviderHandle -Context $Context -Alias 'Echo' -AuthSessionName 'Admin'
                 $handle.Invoke('ListWithKindLowerCase', @('user1', 'Group')) | Should -Be 'user1|session-Admin|Group'
+            }
+        }
+
+        It 'inserts the auth session at its position if the provider is a PowerShell class (regression)' {
+            class IdleTestClassProvider {
+                [object] ListWithKind([System.Collections.Generic.Dictionary[string, object]] $Other) { return 'wrong overload' }
+                [object] ListWithKind([string] $IdentityKey, [object] $AuthSession, [string] $Kind) { return "$IdentityKey|$AuthSession|$Kind" }
+            }
+            $script:Context.Providers.Class = [IdleTestClassProvider]::new()
+
+            InModuleScope 'IdLE.Core' -Parameters @{ Context = $script:Context } {
+                param($Context)
+                $handle = New-IdleProviderHandle -Context $Context -Alias 'Class' -AuthSessionName 'Admin'
+                $handle.Invoke('ListWithKind', @('user1', 'Group')) | Should -Be 'user1|session-Admin|Group'
+                $handle.HasParameter('ListWithKind', 'Kind') | Should -BeTrue
+                $handle.HasParameter('ListWithKind', 'Missing') | Should -BeFalse
             }
         }
 

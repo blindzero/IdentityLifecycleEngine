@@ -116,66 +116,9 @@ function Invoke-IdlePlanObject {
     # StepRegistry is constructed via helper to ensure built-in steps and host-provided steps can co-exist.
     $stepRegistry = Get-IdleStepRegistry -Providers $effectiveProviders
 
-    $context = [pscustomobject]@{
-        PSTypeName = 'IdLE.ExecutionContext'
-        Plan       = $Plan
-        Providers  = $effectiveProviders
-        EventSink  = $engineEventSink
-    }
-
-    # Expose common run metadata on the execution context so providers can enrich session acquisition requests
-    # without having to parse the plan structure themselves.
-    $null = $context | Add-Member -MemberType NoteProperty -Name CorrelationId -Value $corr -Force
-    $null = $context | Add-Member -MemberType NoteProperty -Name Actor -Value $actor -Force
-
-    # Session acquisition boundary:
-    # - Providers MUST NOT implement their own authentication flows.
-    # - The host supplies an AuthSessionBroker in Providers.AuthSessionBroker.
-    # - Options must be data-only (no ScriptBlocks).
-    $null = $context | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value {
-        [CmdletBinding()]
-        param(
-            # An empty name requests the broker's default session (DefaultAuthSession).
-            [Parameter(Mandatory)]
-            [AllowEmptyString()]
-            [string] $Name,
-
-            [Parameter()]
-            [AllowNull()]
-            [hashtable] $Options
-        )
-
-        $providers = $this.Providers
-        $broker = $null
-
-        if ($providers -is [System.Collections.IDictionary]) {
-            if ($providers.Contains('AuthSessionBroker')) {
-                $broker = $providers['AuthSessionBroker']
-            }
-        }
-        else {
-            if ($null -ne $providers -and $providers.PSObject.Properties.Name -contains 'AuthSessionBroker') {
-                $broker = $providers.AuthSessionBroker
-            }
-        }
-
-        if ($null -eq $broker) {
-            throw [System.InvalidOperationException]::new(
-                'No AuthSessionBroker configured. Provide Providers.AuthSessionBroker to acquire auth sessions during execution.'
-            )
-        }
-
-        $normalizedOptions = if ($null -eq $Options) { @{} } else { $Options }
-        Assert-IdleNoScriptBlockInAuthSessionOptions -InputObject $normalizedOptions -Path 'AuthSessionOptions'
-
-        # Copy options to avoid mutating caller-owned hashtables.
-        $optionsCopy = Copy-IdleDataObject -Value $normalizedOptions
-
-        if ($null -ne $this.CorrelationId) { $optionsCopy['CorrelationId'] = $this.CorrelationId }
-        if ($null -ne $this.Actor) { $optionsCopy['Actor'] = $this.Actor }
-
-        return Request-IdleAuthSession -Broker $broker -Name $Name -Options $optionsCopy
-    } -Force
+    $context = New-IdleProviderContext -Providers $effectiveProviders -CorrelationId $corr -Actor $actor
+    $context.PSObject.TypeNames.Insert(0, 'IdLE.ExecutionContext')
+    $context | Add-Member -NotePropertyMembers @{ Plan = $Plan; Request = $request; EventSink = $engineEventSink }
 
     $context.EventSink.WriteEvent(
         'IdLE.Run.Started',
@@ -188,273 +131,30 @@ function Invoke-IdlePlanObject {
         }
     )
 
-    $failed = $false
-    $blocked = $false
-    $stepResults = @()
-
-    # State published by completed steps (step name -> State), read via State.<StepName>.* in
-    # Preconditions and deferred With templates. OnFailureSteps see the State of all completed steps.
-    $stepState = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-
-    # Precondition evaluation context: includes Plan, Request and State for condition DSL path resolution.
-    $preconditionContext = @{
-        Plan    = $Plan
-        Request = $request
-        State   = $stepState
+    # State contains the values that completed steps return (step name -> State). Preconditions and templates read them with
+    # State.<StepName>.*. OnFailureSteps see the State of all completed steps.
+    $stepParameters = @{
+        Context           = $context
+        EvaluationContext = @{
+            Plan    = $Plan
+            Request = $request
+            State   = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        }
+        StepRegistry      = $stepRegistry
+        ExecutionOptions  = $ExecutionOptions
     }
 
-    $i = 0
-    foreach ($step in $Plan.Steps) {
-
-        if ($null -eq $step) {
-            continue
-        }
-
-        $stepName = [string](Get-IdlePropertyValue -Object $step -Name 'Name')
-        if ($null -eq $stepName) { $stepName = '' }
-
-        $stepType = Get-IdlePropertyValue -Object $step -Name 'Type'
-        $stepStatus = [string](Get-IdlePropertyValue -Object $step -Name 'Status')
-        if ($null -eq $stepStatus) { $stepStatus = '' }
-
-        # Conditions are evaluated during planning and represented as Step.Status.
-        if ($stepStatus -eq 'NotApplicable') {
-
-            $stepResults += [pscustomobject]@{
-                PSTypeName = 'IdLE.StepResult'
-                Name       = $stepName
-                Type       = $stepType
-                Status     = 'NotApplicable'
-                Attempts   = 0
-            }
-
-            $context.EventSink.WriteEvent(
-                'IdLE.Step.NotApplicable',
-                "Step '$stepName' not applicable (condition not met).",
-                $stepName,
-                @{
-                    StepType = $stepType
-                    Index    = $i
-                }
-            )
-
-            $i++
-            continue
-        }
-
-        # Runtime Precondition: evaluated immediately before step execution (online, not planning-time).
-        # Blocked = policy/precondition gate (does not trigger OnFailureSteps). Stops execution.
-        # Fail    = treated as a technical failure (triggers OnFailureSteps). Stops execution.
-        # Continue = emits events but skips the step and continues to the next step.
-        # Non-IDictionary precondition nodes are treated as precondition failures (fail closed).
-        $stepPrecondition = Get-IdlePropertyValue -Object $step -Name 'Precondition'
-
-        if ($null -ne $stepPrecondition) {
-            $preconditionResult = Test-IdleStepPrecondition -Step $step -Context $preconditionContext
-
-            if (-not $preconditionResult.Passed) {
-                $preconditionError = 'Precondition check failed.'
-                if ($null -ne $preconditionResult.Reason) {
-                    $preconditionError = "Precondition check failed. $($preconditionResult.Reason)"
-                }
-
-                $onPreconditionFalse = [string](Get-IdlePropertyValue -Object $step -Name 'OnPreconditionFalse')
-                if ([string]::IsNullOrWhiteSpace($onPreconditionFalse)) { $onPreconditionFalse = 'Blocked' }
-
-                # Always emit StepPreconditionFailed for engine observability.
-                $preconditionFailedData = @{
-                    StepType            = $stepType
-                    Index               = $i
-                    OnPreconditionFalse = $onPreconditionFalse
-                }
-                if ($null -ne $preconditionResult.Reason) { $preconditionFailedData['Reason'] = $preconditionResult.Reason }
-                $context.EventSink.WriteEvent(
-                    'IdLE.Step.PreconditionFailed',
-                    "Step '$stepName' precondition check failed.",
-                    $stepName,
-                    $preconditionFailedData,
-                    'Warning'
-                )
-
-                # Emit the caller-configured PreconditionEvent if present.
-                $pcEvt = Get-IdlePropertyValue -Object $step -Name 'PreconditionEvent'
-                if ($null -ne $pcEvt) {
-                    $pcEvtType = [string](Get-IdlePropertyValue -Object $pcEvt -Name 'Type')
-                    $pcEvtMsg = [string](Get-IdlePropertyValue -Object $pcEvt -Name 'Message')
-                    $pcEvtData = Get-IdlePropertyValue -Object $pcEvt -Name 'Data'
-                    # PreconditionEvent.Data is validated as a hashtable at planning time and
-                    # stored via Copy-IdleDataObject, so it will be a hashtable (IDictionary) here.
-                    $pcEvtDataHt = if ($pcEvtData -is [System.Collections.IDictionary]) { [hashtable]$pcEvtData } else { $null }
-                    $pcEvtLevel = [string](Get-IdlePropertyValue -Object $pcEvt -Name 'Level')
-                    $context.EventSink.WriteEvent($pcEvtType, $pcEvtMsg, $stepName, $pcEvtDataHt, $pcEvtLevel)
-                }
-
-                if ($onPreconditionFalse -eq 'Fail') {
-                    $failed = $true
-                    $stepResults += [pscustomobject]@{
-                        PSTypeName = 'IdLE.StepResult'
-                        Name       = $stepName
-                        Type       = $stepType
-                        Status     = 'Failed'
-                        Error      = $preconditionError
-                        Attempts   = 0
-                    }
-                    $context.EventSink.WriteEvent(
-                        'IdLE.Step.Failed',
-                        "Step '$stepName' failed (precondition check failed).",
-                        $stepName,
-                        @{
-                            StepType = $stepType
-                            Index    = $i
-                            Error    = $preconditionError
-                        },
-                        'Error'
-                    )
-                }
-                elseif ($onPreconditionFalse -eq 'Continue') {
-                    # Emit events and skip the step; continue to subsequent steps.
-                    $stepResults += [pscustomobject]@{
-                        PSTypeName = 'IdLE.StepResult'
-                        Name       = $stepName
-                        Type       = $stepType
-                        Status     = 'PreconditionSkipped'
-                        Attempts   = 0
-                    }
-                    $i++
-                    continue
-                }
-                else {
-                    # Default: Blocked. Does not trigger OnFailureSteps.
-                    $blocked = $true
-                    $stepResults += [pscustomobject]@{
-                        PSTypeName = 'IdLE.StepResult'
-                        Name       = $stepName
-                        Type       = $stepType
-                        Status     = 'Blocked'
-                        Attempts   = 0
-                    }
-                    $context.EventSink.WriteEvent(
-                        'IdLE.Step.Blocked',
-                        "Step '$stepName' blocked (precondition check failed).",
-                        $stepName,
-                        @{
-                            StepType = $stepType
-                            Index    = $i
-                        },
-                        'Warning'
-                    )
-                }
-
-                break
-            }
-        }
-
-        $context.EventSink.WriteEvent(
-            'IdLE.Step.Started',
-            "Step '$stepName' started.",
-            $stepName,
-            @{
-                StepType = $stepType
-                Index    = $i
-            }
-        )
-
-        $handlerSource = $null
-        # Counted by the operation, because a failed step has no retry result. 0: the step failed before its first attempt.
-        $attemptCounter = @{ Attempts = 0 }
-        try {
-            $impl = Resolve-IdleStepHandler -StepType ([string]$stepType) -StepRegistry $stepRegistry
-            $handlerSource = ConvertTo-IdleSourceInfo -Module $impl.Module
-
-            # With templates that reference State are resolved now that the producing steps have run.
-            $effectiveStep = Resolve-IdleDeferredStepWith -Step $step -Request $request -State $stepState
-
-            # Fail before the first attempt if the handler does not follow the step contract
-            # or the provider is not supplied.
-            $null = New-IdleStepHandlerArguments -Handler $impl -Step $effectiveStep -Context $context
-
-            # Safe-by-default transient retries:
-            # - Only retries if the thrown exception is explicitly marked transient.
-            # - Emits 'IdLE.Step.Retrying' events and uses deterministic jitter/backoff.
-            # - Retry parameters resolved from ExecutionOptions if provided.
-            # - Arguments are built per attempt so that each attempt gets a fresh provider handle (auth session cache).
-            $retrySeed = "$corr|$stepType|$stepName|$i"
-            $retryParams = Resolve-IdleStepRetryParameters -Step $step -ExecutionOptions $ExecutionOptions
-            $operation = {
-                $attemptCounter.Attempts++
-                $handlerArguments = New-IdleStepHandlerArguments -Handler $impl -Step $effectiveStep -Context $context
-                & $impl @handlerArguments
-            }
-            $retry = Invoke-IdleWithRetry `
-                -Operation $operation `
-                -MaxAttempts $retryParams.MaxAttempts `
-                -InitialDelayMilliseconds $retryParams.InitialDelayMilliseconds `
-                -BackoffFactor $retryParams.BackoffFactor `
-                -MaxDelayMilliseconds $retryParams.MaxDelayMilliseconds `
-                -JitterRatio $retryParams.JitterRatio `
-                -EventSink $context.EventSink `
-                -StepName $stepName `
-                -OperationName 'StepExecution' `
-                -DeterministicSeed $retrySeed
-
-            # The engine owns the result shape; handlers report failures by throwing.
-            $stepResult = ConvertTo-IdleStepResult `
-                -Output $retry.Value `
-                -StepName $stepName `
-                -StepType ([string]$stepType) `
-                -Attempts ([int]$retry.Attempts) `
-                -Source $handlerSource `
-                -StateSchema (Get-IdlePropertyValue -Object $step -Name 'StateSchema')
-            $stepResults += $stepResult
-
-            # Snapshot, so that later changes to the handler's objects do not leak into later steps.
-            if ($null -ne $stepResult.State) {
-                $stepState[$stepName] = Copy-IdleDataObject -Value $stepResult.State
-            }
-
-            $context.EventSink.WriteEvent(
-                'IdLE.Step.Completed',
-                "Step '$stepName' completed.",
-                $stepName,
-                @{
-                    StepType = $stepType
-                    Index    = $i
-                }
-            )
-        }
-        catch {
-            $failed = $true
-            $err = $_
-
-            $stepResults += [pscustomobject]@{
-                PSTypeName = 'IdLE.StepResult'
-                Name       = $stepName
-                Type       = $stepType
-                Status     = 'Failed'
-                Error      = $err.Exception.Message
-                Attempts   = $attemptCounter.Attempts
-                Source     = $handlerSource
-            }
-
-            $context.EventSink.WriteEvent(
-                'IdLE.Step.Failed',
-                "Step '$stepName' failed.",
-                $stepName,
-                @{
-                    StepType = $stepType
-                    Index    = $i
-                    Error    = $err.Exception.Message
-                },
-                'Error'
-            )
-
+    # Failed and Blocked stop the run. Blocked is a decision of the workflow and no failure, so OnFailureSteps do not run.
+    $runStatus = 'Completed'
+    $stepResults = @()
+    foreach ($step in @($Plan.Steps | Where-Object { $null -ne $_ })) {
+        $stepResult = Invoke-IdlePlanStep @stepParameters -Step $step -Index $stepResults.Count
+        $stepResults += $stepResult
+        if ($stepResult.Status -in 'Failed', 'Blocked') {
+            $runStatus = $stepResult.Status
             break
         }
-
-        $i++
     }
-
-    $runStatus = if ($blocked) { 'Blocked' } elseif ($failed) { 'Failed' } else { 'Completed' }
 
     # Public result contract: the OnFailure section is always present.
     $onFailure = [pscustomobject]@{
@@ -463,268 +163,32 @@ function Invoke-IdlePlanObject {
         Steps      = [object[]]@()
     }
 
-    $planOnFailureSteps = @()
-    if ($planPropNames -contains 'OnFailureSteps') {
-        # Treat nulls as empty deterministically.
-        $planOnFailureSteps = @($Plan.OnFailureSteps) | Where-Object { $null -ne $_ }
-    }
-
-    # OnFailureSteps run only for genuine failures, NOT for Blocked outcomes (policy gates).
-    if ($failed -and -not $blocked -and @($planOnFailureSteps).Count -gt 0) {
+    $onFailureSteps = @(if ($planPropNames -contains 'OnFailureSteps') { $Plan.OnFailureSteps | Where-Object { $null -ne $_ } })
+    if ($runStatus -eq 'Failed' -and $onFailureSteps.Count -gt 0) {
         $context.EventSink.WriteEvent(
             'IdLE.OnFailure.Started',
             'Executing OnFailureSteps (best effort).',
             $null,
             @{
-                OnFailureStepCount = @($planOnFailureSteps).Count
+                OnFailureStepCount = $onFailureSteps.Count
             }
         )
 
-        $onFailureHadFailures = $false
-        $onFailureStepResults = @()
-
-        $j = 0
-        foreach ($ofStep in @($planOnFailureSteps)) {
-
-            if ($null -eq $ofStep) {
-                $j++
-                continue
-            }
-
-            $ofPropNames = @($ofStep.PSObject.Properties.Name)
-            $ofName = if ($ofPropNames -contains 'Name') { [string]$ofStep.Name } else { '' }
-            $ofType = if ($ofPropNames -contains 'Type') { $ofStep.Type } else { $null }
-            $ofStatus = if ($ofPropNames -contains 'Status') { [string]$ofStep.Status } else { '' }
-
-            # Conditions for OnFailure steps are evaluated during planning as well.
-            if ($ofStatus -eq 'NotApplicable') {
-
-                $onFailureStepResults += [pscustomobject]@{
-                    PSTypeName = 'IdLE.StepResult'
-                    Name       = $ofName
-                    Type       = $ofType
-                    Status     = 'NotApplicable'
-                    Attempts   = 0
-                }
-
-                $context.EventSink.WriteEvent(
-                    'IdLE.OnFailure.StepNotApplicable',
-                    "OnFailure step '$ofName' not applicable (condition not met).",
-                    $ofName,
-                    @{
-                        StepType = $ofType
-                        Index    = $j
-                    }
-                )
-
-                $j++
-                continue
-            }
-
-            # Runtime Precondition for OnFailure steps: evaluated immediately before execution.
-            # OnFailure runs best-effort, so precondition failures skip the step but do not halt
-            # remaining OnFailure steps. Non-IDictionary nodes are treated as failures (fail closed).
-            $ofPrecondition = Get-IdlePropertyValue -Object $ofStep -Name 'Precondition'
-            if ($null -ne $ofPrecondition) {
-                $ofPreconditionResult = Test-IdleStepPrecondition -Step $ofStep -Context $preconditionContext
-
-                if (-not $ofPreconditionResult.Passed) {
-                    $ofPreconditionError = 'Precondition check failed.'
-                    if ($null -ne $ofPreconditionResult.Reason) {
-                        $ofPreconditionError = "Precondition check failed. $($ofPreconditionResult.Reason)"
-                    }
-
-                    $ofOnPreconditionFalse = [string](Get-IdlePropertyValue -Object $ofStep -Name 'OnPreconditionFalse')
-                    if ([string]::IsNullOrWhiteSpace($ofOnPreconditionFalse)) { $ofOnPreconditionFalse = 'Blocked' }
-
-                    # Always emit StepPreconditionFailed for engine observability.
-                    $ofPreconditionFailedData = @{
-                        StepType            = $ofType
-                        Index               = $j
-                        OnPreconditionFalse = $ofOnPreconditionFalse
-                    }
-                    if ($null -ne $ofPreconditionResult.Reason) { $ofPreconditionFailedData['Reason'] = $ofPreconditionResult.Reason }
-                    $context.EventSink.WriteEvent(
-                        'IdLE.Step.PreconditionFailed',
-                        "OnFailure step '$ofName' precondition check failed.",
-                        $ofName,
-                        $ofPreconditionFailedData,
-                        'Warning'
-                    )
-
-                    # Emit the caller-configured PreconditionEvent if present.
-                    $ofPcEvt = Get-IdlePropertyValue -Object $ofStep -Name 'PreconditionEvent'
-                    if ($null -ne $ofPcEvt) {
-                        $ofPcEvtType = [string](Get-IdlePropertyValue -Object $ofPcEvt -Name 'Type')
-                        $ofPcEvtMsg = [string](Get-IdlePropertyValue -Object $ofPcEvt -Name 'Message')
-                        $ofPcEvtData = Get-IdlePropertyValue -Object $ofPcEvt -Name 'Data'
-                        $ofPcEvtDataHt = if ($ofPcEvtData -is [System.Collections.IDictionary]) { [hashtable]$ofPcEvtData } else { $null }
-                        $ofPcEvtLevel = [string](Get-IdlePropertyValue -Object $ofPcEvt -Name 'Level')
-                        $context.EventSink.WriteEvent($ofPcEvtType, $ofPcEvtMsg, $ofName, $ofPcEvtDataHt, $ofPcEvtLevel)
-                    }
-
-                    if ($ofOnPreconditionFalse -eq 'Fail') {
-                        $onFailureHadFailures = $true
-                        $onFailureStepResults += [pscustomobject]@{
-                            PSTypeName = 'IdLE.StepResult'
-                            Name       = $ofName
-                            Type       = $ofType
-                            Status     = 'Failed'
-                            Error      = $ofPreconditionError
-                            Attempts   = 0
-                        }
-                        $context.EventSink.WriteEvent(
-                            'IdLE.Step.Failed',
-                            "OnFailure step '$ofName' failed (precondition check failed).",
-                            $ofName,
-                            @{
-                                StepType = $ofType
-                                Index    = $j
-                                Error    = $ofPreconditionError
-                            },
-                            'Error'
-                        )
-                    }
-                    else {
-                        # Blocked or Continue: skip this OnFailure step and proceed to the next.
-                        $ofStatus = if ($ofOnPreconditionFalse -eq 'Continue') { 'PreconditionSkipped' } else { 'Blocked' }
-                        $onFailureStepResults += [pscustomobject]@{
-                            PSTypeName = 'IdLE.StepResult'
-                            Name       = $ofName
-                            Type       = $ofType
-                            Status     = $ofStatus
-                            Attempts   = 0
-                        }
-                        if ($ofOnPreconditionFalse -ne 'Continue') {
-                            $context.EventSink.WriteEvent(
-                                'IdLE.Step.Blocked',
-                                "OnFailure step '$ofName' blocked (precondition check failed).",
-                                $ofName,
-                                @{
-                                    StepType = $ofType
-                                    Index    = $j
-                                },
-                                'Warning'
-                            )
-                        }
-                    }
-
-                    $j++
-                    continue
-                }
-            }
-
-            $context.EventSink.WriteEvent(
-                'IdLE.OnFailure.StepStarted',
-                "OnFailure step '$ofName' started.",
-                $ofName,
-                @{
-                    StepType = $ofType
-                    Index    = $j
-                }
-            )
-
-            $handlerSource = $null
-            $attemptCounter = @{ Attempts = 0 }
-            try {
-                $impl = Resolve-IdleStepHandler -StepType ([string]$ofType) -StepRegistry $stepRegistry
-                $handlerSource = ConvertTo-IdleSourceInfo -Module $impl.Module
-
-                $effectiveOfStep = Resolve-IdleDeferredStepWith -Step $ofStep -Request $request -State $stepState
-
-                $null = New-IdleStepHandlerArguments -Handler $impl -Step $effectiveOfStep -Context $context
-
-                # Reuse safe-by-default transient retries for OnFailure steps.
-                # - Retry parameters resolved from ExecutionOptions if provided.
-                $retrySeed = "$corr|OnFailure|$ofType|$ofName|$j"
-                $retryParams = Resolve-IdleStepRetryParameters -Step $ofStep -ExecutionOptions $ExecutionOptions
-                $operation = {
-                    $attemptCounter.Attempts++
-                    $handlerArguments = New-IdleStepHandlerArguments -Handler $impl -Step $effectiveOfStep -Context $context
-                    & $impl @handlerArguments
-                }
-                $retry = Invoke-IdleWithRetry `
-                    -Operation $operation `
-                    -MaxAttempts $retryParams.MaxAttempts `
-                    -InitialDelayMilliseconds $retryParams.InitialDelayMilliseconds `
-                    -BackoffFactor $retryParams.BackoffFactor `
-                    -MaxDelayMilliseconds $retryParams.MaxDelayMilliseconds `
-                    -JitterRatio $retryParams.JitterRatio `
-                    -EventSink $context.EventSink `
-                    -StepName $ofName `
-                    -OperationName 'OnFailureStepExecution' `
-                    -DeterministicSeed $retrySeed
-
-                $ofStepResult = ConvertTo-IdleStepResult `
-                    -Output $retry.Value `
-                    -StepName $ofName `
-                    -StepType ([string]$ofType) `
-                    -Attempts ([int]$retry.Attempts) `
-                    -Source $handlerSource `
-                    -StateSchema (Get-IdlePropertyValue -Object $ofStep -Name 'StateSchema')
-                $onFailureStepResults += $ofStepResult
-
-                if ($null -ne $ofStepResult.State) {
-                    $stepState[$ofName] = Copy-IdleDataObject -Value $ofStepResult.State
-                }
-
-                $context.EventSink.WriteEvent(
-                    'IdLE.OnFailure.StepCompleted',
-                    "OnFailure step '$ofName' completed.",
-                    $ofName,
-                    @{
-                        StepType = $ofType
-                        Index    = $j
-                    }
-                )
-            }
-            catch {
-                $onFailureHadFailures = $true
-                $err = $_
-
-                $onFailureStepResults += [pscustomobject]@{
-                    PSTypeName = 'IdLE.StepResult'
-                    Name       = $ofName
-                    Type       = $ofType
-                    Status     = 'Failed'
-                    Error      = $err.Exception.Message
-                    Attempts   = $attemptCounter.Attempts
-                    Source     = $handlerSource
-                }
-
-                $context.EventSink.WriteEvent(
-                    'IdLE.OnFailure.StepFailed',
-                    "OnFailure step '$ofName' failed.",
-                    $ofName,
-                    @{
-                        StepType = $ofType
-                        Index    = $j
-                        Error    = $err.Exception.Message
-                    },
-                    'Error'
-                )
-            }
-
-            $j++
+        # Best effort: all steps run, whatever the result of the step before was.
+        foreach ($step in $onFailureSteps) {
+            $onFailure.Steps += Invoke-IdlePlanStep @stepParameters -Step $step -Index $onFailure.Steps.Count -OnFailure
         }
-
-        $onFailureStatus = if ($onFailureHadFailures) { 'PartiallyFailed' } else { 'Completed' }
-
-        $onFailure = [pscustomobject]@{
-            PSTypeName = 'IdLE.OnFailureExecutionResult'
-            Status     = $onFailureStatus
-            Steps      = @($onFailureStepResults)
-        }
+        $onFailure.Status = if (@($onFailure.Steps | Where-Object Status -EQ 'Failed').Count -gt 0) { 'PartiallyFailed' } else { 'Completed' }
 
         $context.EventSink.WriteEvent(
             'IdLE.OnFailure.Completed',
-            "OnFailureSteps finished (status: $onFailureStatus).",
+            "OnFailureSteps finished (status: $($onFailure.Status)).",
             $null,
             @{
-                Status    = $onFailureStatus
-                StepCount = @($planOnFailureSteps).Count
+                Status    = $onFailure.Status
+                StepCount = $onFailureSteps.Count
             },
-            $(if ($onFailureHadFailures) { 'Warning' } else { 'Information' })
+            $(if ($onFailure.Status -eq 'PartiallyFailed') { 'Warning' } else { 'Information' })
         )
     }
 
@@ -753,13 +217,6 @@ function Invoke-IdlePlanObject {
     }
     else {
         $null
-    }
-
-    # Steps whose handler did not run (NotApplicable, Blocked, PreconditionSkipped) have no source.
-    foreach ($stepResult in @($stepResults) + @($onFailure.Steps)) {
-        if ($null -ne $stepResult -and $stepResult.PSObject.Properties.Name -notcontains 'Source') {
-            $null = $stepResult | Add-Member -MemberType NoteProperty -Name Source -Value $null -Force
-        }
     }
 
     return [pscustomobject]@{

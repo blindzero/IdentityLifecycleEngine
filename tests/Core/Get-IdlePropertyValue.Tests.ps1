@@ -40,86 +40,6 @@ Describe 'Get-IdlePropertyValue' {
         }
     }
 
-    Context 'Member-access enumeration (array property access)' {
-        It 'extracts property from all array items' {
-            $list = @(
-                [pscustomobject]@{ Kind = 'Group'; Id = 'g1' }
-                [pscustomobject]@{ Kind = 'Group'; Id = 'g2' }
-                [pscustomobject]@{ Kind = 'Group'; Id = 'g3' }
-            )
-
-            $result = Get-IdlePropertyValue -Object $list -Name 'Id'
-
-            $result | Should -Not -BeNullOrEmpty
-            $result.Count | Should -Be 3
-            $result[0] | Should -Be 'g1'
-            $result[1] | Should -Be 'g2'
-            $result[2] | Should -Be 'g3'
-        }
-
-        It 'extracts Kind from entitlement objects' {
-            $list = @(
-                [pscustomobject]@{ Kind = 'Group'; Id = 'CN=Users,DC=example,DC=com' }
-                [pscustomobject]@{ Kind = 'Role'; Id = 'CN=Admins,DC=example,DC=com' }
-            )
-
-            $result = Get-IdlePropertyValue -Object $list -Name 'Kind'
-
-            $result | Should -Not -BeNullOrEmpty
-            $result.Count | Should -Be 2
-            $result[0] | Should -Be 'Group'
-            $result[1] | Should -Be 'Role'
-        }
-
-        It 'returns null when array items do not have the property' {
-            $list = @(
-                [pscustomobject]@{ Name = 'John' }
-                [pscustomobject]@{ Name = 'Jane' }
-            )
-
-            $result = Get-IdlePropertyValue -Object $list -Name 'Missing'
-
-            $result | Should -BeNullOrEmpty
-        }
-
-        It 'returns null for empty array' {
-            $list = @()
-
-            $result = Get-IdlePropertyValue -Object $list -Name 'Id'
-
-            $result | Should -BeNullOrEmpty
-        }
-
-        It 'handles arrays with null items gracefully' {
-            $list = @(
-                [pscustomobject]@{ Id = 'g1' }
-                $null
-                [pscustomobject]@{ Id = 'g3' }
-            )
-
-            $result = Get-IdlePropertyValue -Object $list -Name 'Id'
-
-            $result | Should -Not -BeNullOrEmpty
-            $result.Count | Should -Be 2
-            $result[0] | Should -Be 'g1'
-            $result[1] | Should -Be 'g3'
-        }
-
-        It 'extracts property from hashtable array items' {
-            $list = @(
-                @{ Kind = 'Group'; Id = 'g1' }
-                @{ Kind = 'Group'; Id = 'g2' }
-            )
-
-            $result = Get-IdlePropertyValue -Object $list -Name 'Id'
-
-            $result | Should -Not -BeNullOrEmpty
-            $result.Count | Should -Be 2
-            $result[0] | Should -Be 'g1'
-            $result[1] | Should -Be 'g2'
-        }
-    }
-
     Context 'Edge cases' {
         It 'does not enumerate strings as character arrays' {
             $obj = [pscustomobject]@{ Name = 'Hello' }
@@ -129,16 +49,8 @@ Describe 'Get-IdlePropertyValue' {
             $result | Should -BeOfType [string]
         }
 
-        It 'returns scalar property when object has both the property and is enumerable' {
-            # Edge case: object has both a direct property AND is enumerable
-            $obj = New-Object System.Collections.ArrayList
-            $obj.Add([pscustomobject]@{ Id = 'item1' }) | Out-Null
-            $obj | Add-Member -NotePropertyName 'CustomProp' -NotePropertyValue 'CustomValue'
-
-            # Should return the direct property, not enumerate
-            $result = Get-IdlePropertyValue -Object $obj -Name 'CustomProp'
-
-            $result | Should -Be 'CustomValue'
+        It 'does not read the property from the entries of a list' {
+            Get-IdlePropertyValue -Object @([pscustomobject]@{ Id = 'g1' }) -Name 'Id' | Should -BeNullOrEmpty
         }
     }
 }

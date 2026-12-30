@@ -257,6 +257,9 @@ Describe 'Event types and levels' {
                     if ($window -match "WriteEvent\(\s*'(IdLE\.[A-Za-z.]+)'") { $Matches[1] }
                 }
             }
+            # The function that runs a step selects its event types from a table.
+            $stepRunner = Get-Content -Path (Join-Path $repoRoot 'src/IdLE.Core/Private/Invoke-IdlePlanStep.ps1') -Raw
+            $emitted = @($emitted) + @([regex]::Matches($stepRunner, "'(IdLE\.(?:Step|OnFailure)\.[A-Za-z]+)'") | ForEach-Object { $_.Groups[1].Value })
             $emitted = @($emitted | Sort-Object -Unique)
 
             $emitted.Count | Should -BeGreaterThan 20

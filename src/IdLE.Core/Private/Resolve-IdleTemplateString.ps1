@@ -130,9 +130,9 @@ function Resolve-IdleTemplateString {
     $resolvePath = {
         param([string]$Path)
 
-        # Resolve the value (shared path resolver handles hashtables and objects)
-        $contextWrapper = [pscustomobject]@{ Request = $Request; State = $State }
-        $resolvedValue = Get-IdleValueByPath -Object $contextWrapper -Path $Path
+        # The pipeline makes $null of an empty list, and the entry itself of a list with one entry.
+        $roots = @{ Request = $Request; State = $State }
+        $resolvedValue = (Resolve-IdlePath -Object $roots -Path $Path).Value | ForEach-Object { $_ }
 
         # Fail fast on null/missing values
         if ($null -eq $resolvedValue -and $Path.StartsWith('State.')) {
