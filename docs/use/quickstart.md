@@ -101,14 +101,19 @@ Set name Planned
 
 ```powershell
 $result = Invoke-IdlePlan -Plan $plan
+```
+
+The command returns the result of the run. You look at it in the next section.
+
+## Result
+
+```powershell
 $result.Status
 ```
 
 ```text
 Completed
 ```
-
-## Result
 
 The events show what happened. The first step greets Max, so the value of the request is in the message:
 

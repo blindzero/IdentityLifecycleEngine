@@ -1,6 +1,6 @@
 ---
-title: Plan export specification
-sidebar_label: Plan export
+title: Plan export format
+sidebar_label: Plan export format
 doc_type: reference
 ---
 
@@ -43,7 +43,7 @@ request object that the host created in another way, `input` or its fields can b
 
 - **Secrets:** at every level, IdLE replaces the values of known key names, `PSCredential`, `SecureString` and ScriptBlocks
   with `[REDACTED]`. It does not find a secret in another key or in a text. The list of names is in
-  [Security](../../about/security.md#secrets-in-outputs).
+  [Security](../about/security.md#secrets-in-outputs).
 - **Size:** if one of the three fields has more than 64 KB, it is replaced with `[TRUNCATED - N bytes]`. N is the size
   before.
 - Objects that JSON cannot contain are converted to text.
@@ -76,7 +76,7 @@ The export does not contain the configuration of a provider, and not its tenant 
 | `name`, `stepType` | `Name` and `Type` of the step |
 | `status` | `Planned` or `NotApplicable` |
 | `provider` | Provider alias, or `null` |
-| `condition` | `type` is `always` (no condition, `expression` is `null`) or `when` (`expression` contains the [condition](../../use/workflows/conditions.md)) |
+| `condition` | `type` is `always` (no condition, `expression` is `null`) or `when` (`expression` contains the [condition](../use/workflows/conditions.md)) |
 | `precondition` | `null`, or an object with `expression`, `onFalse` (`Blocked`, `Fail` or `Continue`, default: `Blocked`) and `event` (`PreconditionEvent` or `null`) |
 | `retryProfile` | Name of the retry profile, or `null`. The profile itself is not in the export. |
 | `inputs` | `With` of the step with resolved templates and default values. Texts with `State.*` contain the template. |
@@ -128,7 +128,7 @@ A program MUST read older versions, and MUST reject a major version that it does
         "SamAccountName": "mpower"
       },
       "intent": {
-        "UserPrincipalName": "max.power@contoso.com"
+        "UserPrincipalName": "max.power@example.com"
       },
       "context": {}
     }
@@ -151,7 +151,7 @@ A program MUST read older versions, and MUST reject a major version that it does
         "retryProfile": null,
         "inputs": {
           "AuthSessionName": "ExchangeOnline",
-          "IdentityKey": "max.power@contoso.com",
+          "IdentityKey": "max.power@example.com",
           "MailboxType": "Shared",
           "Provider": "ExchangeOnline"
         },
@@ -182,5 +182,5 @@ A program MUST read older versions, and MUST reject a major version that it does
 
 ## See also
 
-- [Export a plan for review](../../use/plan-export.md)
-- [Run only an approved plan](../../use/how-to/run-only-an-approved-plan.md)
+- [Export a plan for review](../use/plan-export.md)
+- [Run only an approved plan](../use/how-to/run-only-an-approved-plan.md)

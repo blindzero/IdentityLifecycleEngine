@@ -18,13 +18,14 @@ accounts.
 | Module | `IdLE.Steps.DirectorySync` |
 | Default [provider alias](../../use/providers.md) | `DirectorySync` |
 | Required [capabilities](../capabilities.md) | `IdLE.DirectorySync.Trigger`, `IdLE.DirectorySync.Status` |
+| Supported by | [Entra Connect](../providers/provider-directorysync-entraconnect.md) |
 
 ## Keys in With
 
 | Key | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `ComputerName` | String | No |  | Server that runs the synchronization. Entra Connect needs it. |
-| `PolicyType` | String | No |  | Type of the synchronization. For Entra Connect, `Delta` or `Initial`, required. |
+| `ComputerName` | String | No |  | Server that runs the synchronization. The provider page says if it is required. |
+| `PolicyType` | String | No |  | Type of the synchronization, for example `Delta`. The provider page lists the types and says if the key is required. |
 | `PollIntervalSeconds` | Int | No | `10` | Time between two checks, in seconds. Greater than 0. |
 | `TimeoutSeconds` | Int | No | `600` | Maximum time to wait, in seconds. Greater than 0. |
 | `Wait` | Bool | No | `$false` | `$true`: the step ends when the synchronization ends. |
@@ -39,7 +40,7 @@ accounts.
   Name = 'Synchronize to Entra ID'
   Type = 'IdLE.Step.TriggerDirectorySync'
   With = @{
-    ComputerName = 'sync01.contoso.com'
+    ComputerName = 'sync01.example.com'
     PolicyType   = 'Delta'
     Wait         = $true
   }

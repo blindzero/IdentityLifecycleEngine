@@ -25,9 +25,11 @@ The auth session is a `PSCredential`. The provider opens a remote session with i
 cannot use the account of the host process.
 
 ```powershell
+$broker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSessionType 'Credential'
+
 $providers = @{
   DirectorySync     = New-IdleEntraConnectDirectorySyncProvider
-  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSessionType 'Credential'
+  AuthSessionBroker = $broker
 }
 ```
 

@@ -1,6 +1,6 @@
 ---
-title: Find the path of a value
-sidebar_label: Find the path of a value
+title: Find the path of a context resolver value
+sidebar_label: Find the path of a context resolver value
 doc_type: how-to
 ---
 
@@ -10,8 +10,9 @@ You know the exact path of a value that a context resolver reads, and you can us
 
 ## Before you start
 
-You need a workflow with a [context resolver](../workflows/context-resolver.md). In this example it is `leaver.psd1`, and
-it reads the profile and the groups of an account.
+You need a workflow with a context resolver. This guide uses the
+[example of the page about context resolvers](../workflows/context-resolver.md#example), saved as `leaver.psd1`. It reads the
+profile and the groups of an account.
 
 ## Instructions
 

@@ -121,5 +121,5 @@ The step runs only for enabled accounts that are not members of the group.
 
 ## See also
 
-- [Find the path of a value](../how-to/find-the-path-of-a-value.md)
+- [Find the path of a context resolver value](../how-to/find-the-path-of-a-value.md)
 - [Skip a step for protected accounts](../how-to/skip-step-for-protected-accounts.md)

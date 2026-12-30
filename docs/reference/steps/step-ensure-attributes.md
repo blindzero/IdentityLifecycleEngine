@@ -17,6 +17,7 @@ The step changes only attributes that have another value. All other attributes s
 | Module | `IdLE.Steps.Common` |
 | Default [provider alias](../../use/providers.md) | `Identity` |
 | Required [capabilities](../capabilities.md) | `IdLE.Identity.Attribute.Ensure` |
+| Supported by | [Active Directory](../providers/provider-ad.md), [Entra ID](../providers/provider-entraID.md), [Mock](../providers/provider-mock.md) |
 
 ## Keys in With
 
@@ -35,6 +36,12 @@ They are in `Data` of the step in the result of `Invoke-IdlePlan`.
 | Key | Description |
 | --- | --- |
 | `Attributes` | List with `Name`, `Changed` and `Error` for each attribute. |
+
+Read them for the step in the example:
+
+```powershell
+($result.Steps | Where-Object Name -eq 'Set department and clear phone number').Data
+```
 
 ## Example
 

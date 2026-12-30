@@ -52,6 +52,28 @@ Describe 'Generate-IdleStepReference.ps1' {
         }
     }
 
+    Context 'Providers and data' {
+        It 'names the providers that support <StepType>' -ForEach @(
+            @{ StepType = 'IdLE.Step.MoveIdentity'; Providers = @('Active Directory') }
+            @{ StepType = 'IdLE.Step.DeleteIdentity'; Providers = @('Active Directory', 'Entra ID') }
+            @{ StepType = 'IdLE.Step.DisableIdentity'; Providers = @('Active Directory', 'Entra ID', 'Mock') }
+            @{ StepType = 'IdLE.Step.Mailbox.GetInfo'; Providers = @('Exchange Online') }
+        ) {
+            $row = [regex]::Match($script:PagesByStepType[$StepType], '(?m)^\| Supported by \| (.+) \|').Groups[1].Value
+            @([regex]::Matches($row, '\[([^\]]+)\]') | ForEach-Object { $_.Groups[1].Value }) | Should -Be $Providers
+        }
+
+        It 'names no provider for a step type that needs none' {
+            $script:PagesByStepType['IdLE.Step.EmitEvent'] | Should -Not -Match 'Supported by'
+        }
+
+        It 'shows how to read Data with the name of the step in the example' {
+            $page = $script:PagesByStepType['IdLE.Step.CreateIdentity']
+            $page | Should -Match ([regex]::Escape("(`$result.Steps | Where-Object Name -eq 'Create account').Data"))
+            $page | Should -Match "(?m)^  Name = 'Create account'"
+        }
+    }
+
     Context 'Incomplete help' {
         BeforeAll {
             # A copy of the repository, so that the help of a step can be changed.

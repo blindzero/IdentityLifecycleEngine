@@ -22,10 +22,10 @@ function Invoke-IdleStepMailboxPermissionsEnsure {
       Name = 'Set permissions of the shared mailbox'
       Type = 'IdLE.Step.Mailbox.EnsurePermissions'
       With = @{
-        IdentityKey = 'shared@contoso.com'
+        IdentityKey = 'shared@example.com'
         Permissions = @(
           @{ AssignedUser = '{{Request.Intent.ManagerMail}}'; Right = 'FullAccess'; Ensure = 'Present' }
-          @{ AssignedUser = 'leaver@contoso.com'; Right = 'SendAs'; Ensure = 'Absent' }
+          @{ AssignedUser = 'leaver@example.com'; Right = 'SendAs'; Ensure = 'Absent' }
         )
       }
     }

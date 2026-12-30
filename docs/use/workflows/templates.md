@@ -105,4 +105,4 @@ causes the error during execution, and the step fails.
 
 ## See also
 
-- [Find the path of a value](../how-to/find-the-path-of-a-value.md)
+- [Find the path of a context resolver value](../how-to/find-the-path-of-a-value.md)

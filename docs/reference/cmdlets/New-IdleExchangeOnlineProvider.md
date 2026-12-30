@@ -51,7 +51,7 @@ Use -CertificateFilePath on other platforms.
 ### EXAMPLE 1
 ```powershell
 # The host has an access token for https://outlook.office365.com/.default
-$session = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
+$session = [pscustomobject]@{ AccessToken = $token; Organization = 'example.onmicrosoft.com' }
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
     ExchangeOnline = New-IdleExchangeOnlineProvider
     AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $session -AuthSessionType 'OAuth'
@@ -61,7 +61,7 @@ $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Provider
 ### EXAMPLE 2
 ```powershell
 # Use the connection of the host, for example with a certificate
-Connect-ExchangeOnline -CertificateThumbprint $thumbprint -AppId $appId -Organization 'contoso.onmicrosoft.com'
+Connect-ExchangeOnline -CertificateThumbprint $thumbprint -AppId $appId -Organization 'example.onmicrosoft.com'
 $plan = New-IdlePlan -WorkflowPath './workflow.psd1' -Request $request -Providers @{
     ExchangeOnline = New-IdleExchangeOnlineProvider
     AuthSessionBroker = New-IdleAuthSession -AuthSessionType 'HostProcess'

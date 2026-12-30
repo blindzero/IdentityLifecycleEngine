@@ -57,4 +57,4 @@ IdLE also gave each request a `CorrelationId`. All events of a run contain it, s
 
 ## Next
 
-- [3. Plan](./03-plan-creation.md)
+- [3. Plan](./03-plan-creation.md): see what IdLE would do, before it changes anything

@@ -6,6 +6,8 @@ function Invoke-IdleStepMailboxOutOfOfficeEnsure {
     .DESCRIPTION
     If the mailbox already has these settings, the step changes nothing.
 
+    The texts can be HTML, but the step cannot read them from a file. The host can read a file and put the text into the request.
+
     .PARAMETER With
     Keys of With in the workflow:
     - IdentityKey: Mailbox: UPN, primary SMTP address or GUID.
@@ -43,7 +45,7 @@ function Invoke-IdleStepMailboxOutOfOfficeEnsure {
       Name = 'Schedule automatic reply'
       Type = 'IdLE.Step.Mailbox.EnsureOutOfOffice'
       With = @{
-        IdentityKey = 'user@contoso.com'
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
         Config      = @{
           Mode            = 'Scheduled'
           Start           = '2026-02-01T00:00:00Z'

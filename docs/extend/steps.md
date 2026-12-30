@@ -417,7 +417,7 @@ $result.ProviderSources['Identity']
 - `ProviderSources` lists only provider objects (entries exposing `GetCapabilities()`). The module of a
   provider is the module that defines its `GetCapabilities` method.
 - The plan export contains the same information (`steps[].source`, `plan.providers`); see the
-  [plan export specification](../reference/specs/plan-export.md).
+  [plan export format](../reference/plan-export-format.md).
 
 Metadata exists to make steps:
 

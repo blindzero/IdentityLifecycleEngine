@@ -14,7 +14,7 @@ After the step, the account has the entitlements in `Keep` and no others of this
 `IdLE.Step.PruneEntitlements`. Patterns are not possible, because IdLE cannot add a pattern.
 
 Without `Keep`, the step removes all entitlements of this kind. If one cannot be removed, the step writes a warning event
-and continues. The primary group in Active Directory always stays.
+and continues.
 
 If an entitlement in `Keep` cannot be added, the step fails after it has tried all others. The other entitlements are
 already removed then.
@@ -24,6 +24,7 @@ already removed then.
 | Module | `IdLE.Steps.Common` |
 | Default [provider alias](../../use/providers.md) | `Identity` |
 | Required [capabilities](../capabilities.md) | `IdLE.Entitlement.Prune`, `IdLE.Entitlement.List`, `IdLE.Entitlement.Revoke`, `IdLE.Entitlement.Grant` |
+| Supported by | [Active Directory](../providers/provider-ad.md), [Entra ID](../providers/provider-entraID.md), [Mock](../providers/provider-mock.md) |
 
 ## Keys in With
 
@@ -47,6 +48,12 @@ They are in `Data` of the step in the result of `Invoke-IdlePlan`.
 | --- | --- |
 | `Skipped` | List with `EntitlementId` and `Reason` for each entitlement that could not be removed. |
 
+Read them for the step in the example:
+
+```powershell
+($result.Steps | Where-Object Name -eq 'Keep only the group for leavers').Data
+```
+
 ## Example
 
 ```powershell
@@ -54,10 +61,10 @@ They are in `Data` of the step in the result of `Invoke-IdlePlan`.
   Name = 'Keep only the group for leavers'
   Type = 'IdLE.Step.PruneEntitlementsEnsureKeep'
   With = @{
-    IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
+    IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
     Kind        = 'Group'
     Keep        = @(
-      @{ Id = 'CN=Leavers,OU=Groups,DC=contoso,DC=com' }
+      @{ Id = 'CN=Leavers,OU=Groups,DC=example,DC=com' }
     )
   }
 }

@@ -20,9 +20,11 @@ doc_type: reference
 The auth session is a <type>. <What the session type `HostProcess` does.>
 
 ```powershell
+$broker = New-IdleAuthSession -DefaultAuthSession <value> -AuthSessionType '<type>'
+
 $providers = @{
   <Alias>           = <New-Idle...Provider>
-  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession <value> -AuthSessionType '<type>'
+  AuthSessionBroker = $broker
 }
 ```
 

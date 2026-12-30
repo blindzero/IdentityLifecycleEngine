@@ -6,6 +6,8 @@ doc_type: navigation
 custom_edit_url: null
 ---
 
+The module `IdLE` exports these commands. All other functions are internal.
+
 | Cmdlet | Description |
 | --- | --- |
 | [Export-IdlePlan](cmdlets/Export-IdlePlan.md) | Exports a plan as JSON, for example for a review. |

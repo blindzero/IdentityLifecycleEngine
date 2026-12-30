@@ -12,14 +12,14 @@ Deletes an account.
 
 If the account does not exist, the step changes nothing.
 
-Planning fails if the provider does not allow deletion. For Active Directory and Entra ID, create the provider with
-`-AllowDelete`.
+Planning fails if the provider does not allow deletion. The provider page describes how to allow it.
 
 | Property | Value |
 | --- | --- |
 | Module | `IdLE.Steps.Common` |
 | Default [provider alias](../../use/providers.md) | `Identity` |
 | Required [capabilities](../capabilities.md) | `IdLE.Identity.Delete` |
+| Supported by | [Active Directory](../providers/provider-ad.md), [Entra ID](../providers/provider-entraID.md) |
 
 ## Keys in With
 

@@ -7,7 +7,14 @@ doc_type: reference
 ## Summary
 
 `New-IdleMockIdentityProvider` creates a provider that stores accounts only in memory. Use it to test workflows and for
-demos. The data exists as long as the provider object.
+demos.
+
+:::warning
+
+The accounts exist only as long as the provider object. Use the same object for all runs that belong together. With a new
+object or in a new PowerShell session, all accounts are gone, and a repeated run reports `Changed = $true` again.
+
+:::
 
 ## Requirements
 

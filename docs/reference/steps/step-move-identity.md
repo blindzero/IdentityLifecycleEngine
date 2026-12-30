@@ -17,13 +17,14 @@ If the account is already in the container, the step changes nothing.
 | Module | `IdLE.Steps.Common` |
 | Default [provider alias](../../use/providers.md) | `Identity` |
 | Required [capabilities](../capabilities.md) | `IdLE.Identity.Move` |
+| Supported by | [Active Directory](../providers/provider-ad.md) |
 
 ## Keys in With
 
 | Key | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `IdentityKey` | String | Yes |  | Account, for example a UPN. The supported forms depend on the provider. |
-| `TargetContainer` | String | Yes |  | The new container. For Active Directory, the distinguished name of the OU. |
+| `TargetContainer` | String | Yes |  | The new container, for example an OU. The provider page describes the form. |
 | `Provider` | String | No | `Identity` | Provider alias |
 | `AuthSessionName` | String | No | Default session | Name of the [auth session](../../use/providers.md#auth-sessions) |
 | `AuthSessionOptions` | Hashtable | No |  | Options that select the auth session, for example `@{ Role = 'Tier0' }` |
@@ -35,8 +36,8 @@ If the account is already in the container, the step changes nothing.
   Name = 'Move to the OU for leavers'
   Type = 'IdLE.Step.MoveIdentity'
   With = @{
-    IdentityKey     = '{{Request.IdentityKeys.SamAccountName}}'
-    TargetContainer = 'OU=Leavers,DC=contoso,DC=com'
+    IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
+    TargetContainer = 'OU=Leavers,DC=example,DC=com'
   }
 }
 ```

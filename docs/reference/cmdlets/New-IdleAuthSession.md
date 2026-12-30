@@ -35,7 +35,7 @@ $authSessionBroker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSe
 ### EXAMPLE 2
 ```powershell
 # Different types of sessions. Exchange Online also needs the organization or the user of the token.
-$exoSession = [pscustomobject]@{ AccessToken = $token; Organization = 'contoso.onmicrosoft.com' }
+$exoSession = [pscustomobject]@{ AccessToken = $token; Organization = 'example.onmicrosoft.com' }
 $authSessionBroker = New-IdleAuthSession -SessionMap @{
     @{ AuthSessionName = 'AD' } = @{ AuthSessionType = 'Credential'; Credential = $adCred }
     @{ AuthSessionName = 'EXO' } = @{ AuthSessionType = 'OAuth'; Credential = $exoSession }

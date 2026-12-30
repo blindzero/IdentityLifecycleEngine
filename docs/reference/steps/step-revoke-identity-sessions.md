@@ -20,6 +20,7 @@ It can take some minutes until all applications reject the old sessions.
 | Module | `IdLE.Steps.Common` |
 | Default [provider alias](../../use/providers.md) | `Identity` |
 | Required [capabilities](../capabilities.md) | `IdLE.Identity.RevokeSessions` |
+| Supported by | [Entra ID](../providers/provider-entraID.md) |
 
 ## Keys in With
 
@@ -37,8 +38,7 @@ It can take some minutes until all applications reject the old sessions.
   Name = 'Revoke sessions'
   Type = 'IdLE.Step.RevokeIdentitySessions'
   With = @{
-    IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
-    AuthSessionName = 'MicrosoftGraph'
+    IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
   }
 }
 ```

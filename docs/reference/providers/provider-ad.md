@@ -25,9 +25,11 @@ The auth session is a `PSCredential`. With the session type `HostProcess`, the p
 process, see [Use the account of the host process](../../use/how-to/use-the-account-of-the-host-process.md).
 
 ```powershell
+$broker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSessionType 'Credential'
+
 $providers = @{
   Identity          = New-IdleADIdentityProvider
-  AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $credential -AuthSessionType 'Credential'
+  AuthSessionBroker = $broker
 }
 ```
 
@@ -46,7 +48,9 @@ $providers = @{
 
 - `IdentityKey` is the object GUID, the UPN or the `sAMAccountName`.
 - The only entitlement kind is `Group`. A group is identified by its distinguished name, GUID or `sAMAccountName`.
-- The provider reads only direct memberships, and never the primary group.
+- `IdLE.Step.EnsureEntitlement` fails if the group does not exist, also with `State = 'Absent'`.
+- `TargetContainer` of `IdLE.Step.MoveIdentity` is the distinguished name of the OU.
+- The provider reads only direct memberships, and never the primary group. So the steps never remove the primary group.
 
 ## Attributes
 
@@ -78,18 +82,64 @@ result of the run contains it, see
 
 ### EnsureAttributes
 
-- **Name:** `GivenName`, `Surname`, `DisplayName`, `Initials`, `SamAccountName`, `UserPrincipalName`
-- **Organization:** `Description`, `Department`, `Title`, `Company`, `Division`, `Office`, `EmployeeID`, `EmployeeNumber`,
-  `Manager`
-- **Contact:** `EmailAddress`, `OfficePhone`, `MobilePhone`, `HomePhone`, `Fax`, `HomePage`
-- **Address:** `StreetAddress`, `City`, `State`, `PostalCode`, `POBox`, `Country`
-- **Profile:** `HomeDirectory`, `HomeDrive`, `ProfilePath`, `ScriptPath`
-- **Other:** `OtherAttributes`, as for `CreateIdentity`
+- **Attribute in the workflow:** the only valid name in `Attributes`.
+- **LDAP name in Active Directory:** the field that the provider changes. You see this name for example in the attribute
+  editor of Active Directory. It is not valid in the workflow.
 
-The value `$null` clears an attribute. `Country` is the code with two letters (`c`). The name (`co`) and the number
-(`countryCode`) are separate attributes, set them with `OtherAttributes`.
+| Attribute in the workflow | LDAP name in Active Directory | Notes |
+| --- | --- | --- |
+| `GivenName` | `givenName` | |
+| `Surname` | `sn` | |
+| `DisplayName` | `displayName` | |
+| `Initials` | `initials` | |
+| `SamAccountName` | `sAMAccountName` | |
+| `UserPrincipalName` | `userPrincipalName` | |
+| `Description` | `description` | |
+| `Department` | `department` | |
+| `Title` | `title` | |
+| `Company` | `company` | Name of the company |
+| `Division` | `division` | |
+| `Office` | `physicalDeliveryOfficeName` | |
+| `EmployeeID` | `employeeID` | |
+| `EmployeeNumber` | `employeeNumber` | |
+| `Manager` | `manager` | Distinguished name, UPN or `sAMAccountName` |
+| `EmailAddress` | `mail` | |
+| `OfficePhone` | `telephoneNumber` | |
+| `MobilePhone` | `mobile` | |
+| `HomePhone` | `homePhone` | |
+| `Fax` | `facsimileTelephoneNumber` | |
+| `HomePage` | `wWWHomePage` | |
+| `StreetAddress` | `streetAddress` | |
+| `City` | `l` | |
+| `State` | `st` | |
+| `PostalCode` | `postalCode` | |
+| `POBox` | `postOfficeBox` | |
+| `Country` | `c` | Two-letter code of the country, for example `DE`. See [Country](#country). |
+| `HomeDirectory` | `homeDirectory` | |
+| `HomeDrive` | `homeDrive` | |
+| `ProfilePath` | `profilePath` | |
+| `ScriptPath` | `scriptPath` | |
+| `OtherAttributes` | – | Hashtable with other attributes. Only here, the keys are LDAP names. |
 
-Any other attribute name is an error.
+The value `$null` clears an attribute. Any other attribute name is an error.
+
+#### Country
+
+Active Directory has three separate fields for the country. The attribute `Country` changes only the first one. To change
+the others too, use `OtherAttributes`:
+
+| LDAP name | Content | Example |
+| --- | --- | --- |
+| `c` | Two-letter code from ISO 3166 | `DE` |
+| `co` | Name of the country. Not the company, which is `Company`. | `Germany` |
+| `countryCode` | Numeric code from ISO 3166 | `276` |
+
+```powershell
+Attributes = @{
+  Country         = 'DE'
+  OtherAttributes = @{ co = 'Germany'; countryCode = 276 }
+}
+```
 
 ## Data for context resolvers
 

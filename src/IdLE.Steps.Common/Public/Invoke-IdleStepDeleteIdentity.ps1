@@ -6,8 +6,7 @@ function Invoke-IdleStepDeleteIdentity {
     .DESCRIPTION
     If the account does not exist, the step changes nothing.
 
-    Planning fails if the provider does not allow deletion. For Active Directory and Entra ID, create the provider with
-    `-AllowDelete`.
+    Planning fails if the provider does not allow deletion. The provider page describes how to allow it.
 
     .PARAMETER With
     Keys of With in the workflow:

@@ -93,4 +93,4 @@ yet.
 
 ## Next
 
-- [4. Execution](./04-invoke-results.md)
+- [4. Execution](./04-invoke-results.md): execute both plans and look at the results

@@ -8,7 +8,7 @@ function Invoke-IdleStepPruneEntitlements {
     too, use `IdLE.Step.PruneEntitlementsEnsureKeep`.
 
     Without `Keep` and `KeepPattern`, the step removes all entitlements of this kind. If one cannot be removed, the step writes
-    a warning event and continues. The primary group in Active Directory always stays.
+    a warning event and continues.
 
     .PARAMETER With
     Keys of With in the workflow:
@@ -34,12 +34,12 @@ function Invoke-IdleStepPruneEntitlements {
       Name = 'Remove groups'
       Type = 'IdLE.Step.PruneEntitlements'
       With = @{
-        IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
         Kind        = 'Group'
         Keep        = @(
-          @{ Id = 'CN=All-Users,OU=Groups,DC=contoso,DC=com' }
+          @{ Id = 'CN=All-Users,OU=Groups,DC=example,DC=com' }
         )
-        KeepPattern = @('CN=Leaver-*,OU=Groups,DC=contoso,DC=com')
+        KeepPattern = @('CN=Leaver-*,OU=Groups,DC=example,DC=com')
       }
     }
 

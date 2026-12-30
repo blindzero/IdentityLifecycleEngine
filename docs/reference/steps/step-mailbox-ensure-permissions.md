@@ -17,6 +17,7 @@ The step changes only the permissions in the list. All other permissions stay as
 | Module | `IdLE.Steps.Mailbox` |
 | Default [provider alias](../../use/providers.md) | `ExchangeOnline` |
 | Required [capabilities](../capabilities.md) | `IdLE.Mailbox.Info.Read`, `IdLE.Mailbox.Permissions.Ensure` |
+| Supported by | [Exchange Online](../providers/provider-exchangeonline.md) |
 
 ## Keys in With
 
@@ -38,10 +39,10 @@ The step changes only the permissions in the list. All other permissions stay as
   Name = 'Set permissions of the shared mailbox'
   Type = 'IdLE.Step.Mailbox.EnsurePermissions'
   With = @{
-    IdentityKey = 'shared@contoso.com'
+    IdentityKey = 'shared@example.com'
     Permissions = @(
       @{ AssignedUser = '{{Request.Intent.ManagerMail}}'; Right = 'FullAccess'; Ensure = 'Present' }
-      @{ AssignedUser = 'leaver@contoso.com'; Right = 'SendAs'; Ensure = 'Absent' }
+      @{ AssignedUser = 'leaver@example.com'; Right = 'SendAs'; Ensure = 'Absent' }
     )
   }
 }

@@ -10,6 +10,9 @@ custom_edit_url: null
 
 Reads a mailbox, so that later steps can use its values.
 
+Use this step for values that can appear or change during the run. An example is the address of a mailbox that is created
+after the account. A context resolver reads only accounts and entitlements, and only during planning.
+
 The step changes nothing. It fails if the mailbox does not exist.
 
 | Property | Value |
@@ -17,6 +20,7 @@ The step changes nothing. It fails if the mailbox does not exist.
 | Module | `IdLE.Steps.Mailbox` |
 | Default [provider alias](../../use/providers.md) | `ExchangeOnline` |
 | Required [capabilities](../capabilities.md) | `IdLE.Mailbox.Info.Read` |
+| Supported by | [Exchange Online](../providers/provider-exchangeonline.md) |
 
 ## Keys in With
 
@@ -33,7 +37,7 @@ Later steps read them in a `Precondition` or a template with `State.<name of the
 
 | Key | Type | Description |
 | --- | --- | --- |
-| `Mailbox` | Any | The mailbox. The provider for Exchange Online returns `PrimarySmtpAddress`, `UserPrincipalName`, `DisplayName`, `Type`, `RecipientType`, `RecipientTypeDetails` and `Guid`. |
+| `Mailbox` | Any | The mailbox with the properties `PrimarySmtpAddress`, `UserPrincipalName`, `DisplayName`, `Type`, `RecipientType`, `RecipientTypeDetails` and `Guid`. |
 
 ## Example
 
@@ -43,6 +47,14 @@ Later steps read them in a `Precondition` or a template with `State.<name of the
   Type = 'IdLE.Step.Mailbox.GetInfo'
   With = @{
     IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
+  }
+}
+# A later step uses a value of the mailbox.
+@{
+  Name = 'Report address'
+  Type = 'IdLE.Step.EmitEvent'
+  With = @{
+    Message = 'The address of the mailbox is {{State.ReadMailbox.Mailbox.PrimarySmtpAddress}}.'
   }
 }
 ```

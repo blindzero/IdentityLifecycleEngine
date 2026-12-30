@@ -85,4 +85,4 @@ names the step and the key.
 
 ## Next
 
-- [2. Request](./02-request-creation.md)
+- [2. Request](./02-request-creation.md): create the requests for two new employees

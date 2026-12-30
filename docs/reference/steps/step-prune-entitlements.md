@@ -14,13 +14,14 @@ The step only removes. It does not add an entitlement from the list if the accou
 too, use `IdLE.Step.PruneEntitlementsEnsureKeep`.
 
 Without `Keep` and `KeepPattern`, the step removes all entitlements of this kind. If one cannot be removed, the step writes
-a warning event and continues. The primary group in Active Directory always stays.
+a warning event and continues.
 
 | Property | Value |
 | --- | --- |
 | Module | `IdLE.Steps.Common` |
 | Default [provider alias](../../use/providers.md) | `Identity` |
 | Required [capabilities](../capabilities.md) | `IdLE.Entitlement.Prune`, `IdLE.Entitlement.List`, `IdLE.Entitlement.Revoke` |
+| Supported by | [Active Directory](../providers/provider-ad.md), [Entra ID](../providers/provider-entraID.md), [Mock](../providers/provider-mock.md) |
 
 ## Keys in With
 
@@ -45,6 +46,12 @@ They are in `Data` of the step in the result of `Invoke-IdlePlan`.
 | --- | --- |
 | `Skipped` | List with `EntitlementId` and `Reason` for each entitlement that could not be removed. |
 
+Read them for the step in the example:
+
+```powershell
+($result.Steps | Where-Object Name -eq 'Remove groups').Data
+```
+
 ## Example
 
 ```powershell
@@ -52,12 +59,12 @@ They are in `Data` of the step in the result of `Invoke-IdlePlan`.
   Name = 'Remove groups'
   Type = 'IdLE.Step.PruneEntitlements'
   With = @{
-    IdentityKey = '{{Request.IdentityKeys.SamAccountName}}'
+    IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
     Kind        = 'Group'
     Keep        = @(
-      @{ Id = 'CN=All-Users,OU=Groups,DC=contoso,DC=com' }
+      @{ Id = 'CN=All-Users,OU=Groups,DC=example,DC=com' }
     )
-    KeepPattern = @('CN=Leaver-*,OU=Groups,DC=contoso,DC=com')
+    KeepPattern = @('CN=Leaver-*,OU=Groups,DC=example,DC=com')
   }
 }
 ```
