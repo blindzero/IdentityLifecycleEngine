@@ -16,7 +16,7 @@ function New-IdleProviderHandle {
     The raw provider object is not exposed, so steps cannot bypass the auth logic.
 
     .PARAMETER Context
-    Execution context (Providers, AcquireAuthSession).
+    Object of New-IdleProviderContext, also used as execution context (Providers, AcquireAuthSession).
 
     .PARAMETER Alias
     Provider alias (resolved With.Provider).
@@ -72,7 +72,7 @@ function New-IdleProviderHandle {
 
     # Capture command references once: script methods created with GetNewClosure() cannot resolve
     # private module functions by name.
-    $testParameterCmd = Get-Command -Name 'Test-IdleProviderMethodParameter' -CommandType Function -ErrorAction Stop
+    $getParameterNamesCmd = Get-Command -Name 'Get-IdleProviderMethodParameterName' -CommandType Function -ErrorAction Stop
     $sessionState = @{ Acquired = $false; Session = $null }
     $hasSessionName = -not [string]::IsNullOrWhiteSpace($AuthSessionName)
 
@@ -90,7 +90,7 @@ function New-IdleProviderHandle {
         param([string] $MethodName, [string] $ParameterName)
         $method = $provider.PSObject.Methods[$MethodName]
         if ($null -eq $method) { return $false }
-        return [bool](& $testParameterCmd -ProviderMethod $method -ParameterName $ParameterName)
+        return @(& $getParameterNamesCmd -ProviderMethod $method -Including $ParameterName).Count -gt 0
     }.GetNewClosure()
 
     $invoke = {
@@ -106,7 +106,8 @@ function New-IdleProviderHandle {
         # [object[]] keeps a single argument an array (an if-expression would unroll it to a scalar).
         [object[]] $callArguments = @()
         if ($null -ne $Arguments) { $callArguments = @($Arguments) }
-        $supportsAuthSession = [bool](& $testParameterCmd -ProviderMethod $method -ParameterName 'AuthSession')
+        $parameterNames = @(& $getParameterNamesCmd -ProviderMethod $method -Including 'AuthSession')
+        $supportsAuthSession = $parameterNames.Count -gt 0
         $canAcquire = $null -ne $Context.PSObject.Methods['AcquireAuthSession']
 
         if (-not $sessionState.Acquired -and ($hasSessionName -or ($supportsAuthSession -and $canAcquire))) {
@@ -127,25 +128,14 @@ function New-IdleProviderHandle {
         }
 
         if ($supportsAuthSession) {
-            # Arguments are the method's parameters without AuthSession; insert the session at its declared
-            # position (e.g. ListEntitlements(IdentityKey, AuthSession, Kind)). Compiled methods expose no
-            # parameter order, so the session is appended for them.
-            $position = $callArguments.Count
-            if ($method.MemberType -eq 'ScriptMethod' -and $null -ne $method.Script.Ast.ParamBlock) {
-                # PowerShell parameter names are case-insensitive, matching Test-IdleProviderMethodParameter.
-                $names = @($method.Script.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
-                for ($index = 0; $index -lt $names.Count -and $index -lt $position; $index++) {
-                    if ($names[$index] -eq 'AuthSession') { $position = $index; break }
-                }
-            }
+            # Arguments are the method's parameters without AuthSession. Insert the session at its declared position, for
+            # example ListEntitlements(IdentityKey, AuthSession, Kind).
+            $position = 0
+            while ($position -lt $callArguments.Count -and $parameterNames[$position] -ne 'AuthSession') { $position++ }
 
             if ($null -ne $sessionState.Session -or $position -lt $callArguments.Count) {
-                $withSession = [System.Collections.Generic.List[object]]::new()
-                for ($index = 0; $index -lt $callArguments.Count; $index++) {
-                    if ($index -eq $position) { $withSession.Add($sessionState.Session) }
-                    $withSession.Add($callArguments[$index])
-                }
-                if ($position -ge $callArguments.Count) { $withSession.Add($sessionState.Session) }
+                $withSession = [System.Collections.Generic.List[object]]::new($callArguments)
+                $withSession.Insert($position, $sessionState.Session)
                 $callArguments = $withSession.ToArray()
             }
         }

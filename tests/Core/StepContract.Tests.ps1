@@ -421,6 +421,22 @@ Describe 'Step contract' {
             }
         }
 
+        It 'inserts the auth session at its position if the provider is a PowerShell class (regression)' {
+            class IdleTestClassProvider {
+                [object] ListWithKind([System.Collections.Generic.Dictionary[string, object]] $Other) { return 'wrong overload' }
+                [object] ListWithKind([string] $IdentityKey, [object] $AuthSession, [string] $Kind) { return "$IdentityKey|$AuthSession|$Kind" }
+            }
+            $script:Context.Providers.Class = [IdleTestClassProvider]::new()
+
+            InModuleScope 'IdLE.Core' -Parameters @{ Context = $script:Context } {
+                param($Context)
+                $handle = New-IdleProviderHandle -Context $Context -Alias 'Class' -AuthSessionName 'Admin'
+                $handle.Invoke('ListWithKind', @('user1', 'Group')) | Should -Be 'user1|session-Admin|Group'
+                $handle.HasParameter('ListWithKind', 'Kind') | Should -BeTrue
+                $handle.HasParameter('ListWithKind', 'Missing') | Should -BeFalse
+            }
+        }
+
         It 'acquires the auth session once per handle' {
             InModuleScope 'IdLE.Core' -Parameters @{ Context = $script:Context } {
                 param($Context)
