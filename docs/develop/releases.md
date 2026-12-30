@@ -15,7 +15,7 @@ tags, see [Versions and compatibility](./compatibility.md).
   `PSGALLERY_API_KEY`.
 - For a stable release, the workflow **Integration tests** must be green on `main`. The release workflow does not check it.
 
-## Steps
+## Instructions
 
 1. Create a branch, for example `release/v1.2.0`, and set the version of all modules. Do not edit the manifests by hand.
 
@@ -24,7 +24,7 @@ tags, see [Versions and compatibility](./compatibility.md).
    ```
 
    For a pre-release, use the version without the label: `1.2.0` for `v1.2.0-rc.1`. For the next pre-release of the same
-   version, this step is not necessary.
+   version, this instruction is not necessary.
 
 2. Only for a new minor or major version, not for a pre-release: create the
    [snapshot of the documentation](./documentation.md#documentation-versions).

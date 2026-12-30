@@ -12,9 +12,9 @@ A run starts only if its plan is equal to a plan that somebody has approved.
 
 - IdLE cannot execute an exported plan. So the run builds a new plan and compares its export with the approved one.
 - The export contains the alias of a provider, but not its tenant or domain. So the run also compares the environment.
-- `DeepEquals` in step 4 needs PowerShell 7.4 or later.
+- `DeepEquals` in instruction 4 needs PowerShell 7.4 or later.
 
-## Steps
+## Instructions
 
 1. [Export the plan](../plan-export.md), and add the environment, for example the tenant ID:
 
@@ -59,7 +59,7 @@ A run starts only if its plan is equal to a plan that somebody has approved.
 
 ## Result
 
-Change a request value and repeat steps 3 and 4. The run stops with `The plan differs from the approved plan.`
+Change a request value and repeat instructions 3 and 4. The run stops with `The plan differs from the approved plan.`
 
 It also stops in these cases, and the plan needs a new approval:
 

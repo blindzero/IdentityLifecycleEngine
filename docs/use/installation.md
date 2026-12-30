@@ -11,10 +11,18 @@ The module `IdLE` is installed, and you can use its commands.
 ## Before you start
 
 - You need PowerShell 7. IdLE does not work with Windows PowerShell 5.1.
-- The package contains the engine, all step types and all providers. The providers for Active Directory and Exchange Online
-  also need a module of Microsoft, see the [provider reference](../reference/providers.md).
+- The package contains the engine and all built-in step types and providers.
+- Some providers also need a PowerShell module for their target system, for example for Active Directory or Exchange Online.
+  Install it separately. The section "Requirements" on the page of each [provider](../reference/providers.md) names the module
+  and the version. The quick start and the first pages of the walkthrough do not need one.
 
-## Steps
+## Instructions
+
+Install IdLE in one of two ways. Do not import both versions in the same session.
+
+### Install the package
+
+Use this way to run IdLE.
 
 1. Install the module from the PowerShell Gallery:
 
@@ -28,22 +36,66 @@ The module `IdLE` is installed, and you can use its commands.
    Import-Module -Name IdLE
    ```
 
-To update the module later, run `Update-Module -Name IdLE` and start a new session.
+If `Install-Module` reports that a command is already available, an older version is installed.
+[Uninstall it](#uninstall) first.
 
-If `Install-Module` reports that a command is already available, an older version is installed. Uninstall it first. This
-includes the packages of version 0.9 or earlier, such as `IdLE.Core` or `IdLE.Provider.AD`:
+### Use the source code
+
+Use this way to test a version that is not released, or to work on IdLE. You need Git.
+
+1. Clone the repository:
+
+   ```powershell
+   git clone https://github.com/blindzero/IdentityLifecycleEngine.git
+   ```
+
+2. Import the module from the folder `src`. It needs no build:
+
+   ```powershell
+   Import-Module -Name './IdentityLifecycleEngine/src/IdLE/IdLE.psd1'
+   ```
+
+3. Repeat the import in each new session. To get a newer version, run `git pull` in the folder first.
+
+### Update
+
+```powershell
+Update-Module -Name IdLE
+```
+
+Then start a new session.
+
+### Uninstall
+
+This command removes all versions. It also removes the separate packages of version 0.9 or earlier, such as `IdLE.Core` or
+`IdLE.Provider.AD`:
 
 ```powershell
 Get-InstalledModule -Name 'IdLE*' | Uninstall-Module -AllVersions
 ```
 
-To use the source code instead, clone the repository and import `./src/IdLE/IdLE.psd1`. Do not import both versions in the
-same session.
-
 ## Result
 
 ```powershell
-Get-Command -Module IdLE
+Get-Command -Module IdLE | Select-Object Name
 ```
 
-The list contains `New-IdleRequest`, `New-IdlePlan` and `Invoke-IdlePlan`. Continue with the [quick start](./quickstart.md).
+```text
+Name
+----
+Export-IdlePlan
+Invoke-IdlePlan
+New-IdleADIdentityProvider
+New-IdleAuthSession
+New-IdleEntraConnectDirectorySyncProvider
+New-IdleEntraIDIdentityProvider
+New-IdleExchangeOnlineProvider
+New-IdleMockIdentityProvider
+New-IdlePlan
+New-IdleRequest
+Test-IdleWorkflow
+```
+
+## See also
+
+- [Quick start](./quickstart.md): run a first workflow

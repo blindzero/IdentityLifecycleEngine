@@ -43,6 +43,8 @@ The auth session is an access token for Microsoft Graph in one of these forms:
 - Object with the property `AccessToken` or the method `GetAccessToken()`
 - `PSCredential` with the token as password
 
+The provider cannot use the account of the host process.
+
 ```powershell
 $providers = @{
   Identity          = New-IdleEntraIDIdentityProvider

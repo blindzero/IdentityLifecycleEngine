@@ -13,9 +13,9 @@ IdLE changes Active Directory with the account that runs your script or service.
 - The account needs the permissions in Active Directory for all steps of the workflow.
 - You need a workflow for Active Directory, here `leaver.psd1`, and a [request](../walkthrough/02-request-creation.md) in
   `$request`.
-- This is not possible for Entra ID and Entra Connect, see [Auth sessions](../providers.md#auth-sessions).
+- This is not possible for Entra ID and Entra Connect, see [Types of auth sessions](../providers.md#types-of-auth-sessions).
 
-## Steps
+## Instructions
 
 1. Create a broker that selects the host process for every step:
 

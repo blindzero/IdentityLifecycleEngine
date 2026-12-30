@@ -17,7 +17,7 @@ The provider generated the password of a new account. You read it from the resul
 - On Windows, only the same user on the same computer can decrypt the password. On Linux and macOS, PowerShell does not
   encrypt it, so treat it like plain text.
 
-## Steps
+## Instructions
 
 1. Run the workflow, and find the step that created the account:
 

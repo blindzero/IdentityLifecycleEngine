@@ -13,10 +13,10 @@ You know the exact path of a value that a context resolver reads, and you can us
 You need a workflow with a [context resolver](../workflows/context-resolver.md). In this example it is `leaver.psd1`, and
 it reads the profile and the groups of an account.
 
-## Steps
+## Instructions
 
-1. Build a plan. `$providers` contains the [providers of your host](../providers.md). A plan does not change the target
-   system.
+1. Build a plan. This does not change the target system. `$providers` contains the
+   [providers of your host](../providers.md).
 
    ```powershell
    $request = New-IdleRequest -LifecycleEvent 'Leaver' -IdentityKeys @{ SamAccountName = 'mpower' }
@@ -44,4 +44,8 @@ Read the value with the path:
 $plan.Request.Context.Views.Identity.Profile.Attributes.DisplayName
 ```
 
-The output is the display name of the account. If it is empty, compare the path with the output of step 2.
+```text
+Max Power
+```
+
+The output is the display name of the account. If it is empty, compare the path with the output of instruction 2.

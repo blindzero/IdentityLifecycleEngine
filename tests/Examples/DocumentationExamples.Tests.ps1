@@ -2,11 +2,25 @@ Set-StrictMode -Version Latest
 
 BeforeDiscovery {
     $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-    $page = Get-Content -Path (Join-Path -Path $repoRoot -ChildPath 'docs/use/workflows/conditions.md') -Raw
+    $page = (Get-Content -Path (Join-Path -Path $repoRoot -ChildPath 'docs/use/workflows/conditions.md') -Raw) -replace "`r`n", "`n"
 
-    # Rows of the tables "Operators" and "Groups": | `Name` | `@{ ... }` | ...
-    $conditionRows = @([regex]::Matches($page, '(?m)^\| `(\w+)` \| `(@\{.+?\})` \|') | ForEach-Object {
-            @{ Name = $_.Groups[1].Value; Example = $_.Groups[2].Value }
+    # Names in the tables "Operators" and "Condition groups".
+    $operators = @([regex]::Matches($page, '(?m)^\| `(\w+)` \| `(?:Path)`') | ForEach-Object { $_.Groups[1].Value })
+    $groups = @([regex]::Matches($page, '(?m)^\| `(All|Any|None)` \|') | ForEach-Object { $_.Groups[1].Value })
+
+    # Examples with the result in the comment: "# True: the region is EU", then the condition.
+    $conditions = @([regex]::Matches($page, '(?m)^# (True|False): ([^\n]+)\n(@\{.*(?:\n[ }].*)*)') | ForEach-Object {
+            @{
+                Name      = [regex]::Match($_.Groups[3].Value, '^@\{\s*(\w+)').Groups[1].Value
+                Expected  = $_.Groups[1].Value
+                Reason    = $_.Groups[2].Value
+                Condition = $_.Groups[3].Value
+            }
+        })
+
+    # Table "Patterns": | `*` | Any text | `Sales*` | `Sales Manager` | `Head of Sales` |
+    $patterns = @([regex]::Matches($page, '(?m)^\| `[^`]+` \| [^|`]+ \| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \|$') | ForEach-Object {
+            @{ Pattern = $_.Groups[1].Value; Match = $_.Groups[2].Value; NoMatch = $_.Groups[3].Value }
         })
 }
 
@@ -18,7 +32,55 @@ BeforeAll {
         param([string] $Page)
 
         $text = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath $Page) -Raw) -replace "`r`n", "`n"
-        [regex]::Matches($text, '(?ms)^ *```powershell\n(.*?)^ *```') | ForEach-Object { $_.Groups[1].Value }
+        [regex]::Matches($text, '(?ms)^ *```powershell[^\n]*\n(.*?)^ *```') | ForEach-Object { $_.Groups[1].Value }
+    }
+
+    # Text of an output without the differences that do not matter: colors, spaces at the end and empty lines around it.
+    function ConvertTo-ComparableText {
+        param([object[]] $InputObject)
+
+        $text = if ($InputObject.Count -eq 1 -and $InputObject[0] -is [string]) { $InputObject[0] } else { $InputObject | Out-String -Width 200 }
+        $lines = ($text -replace "`r`n", "`n" -replace '\x1b\[[0-9;]*m', '') -split "`n" | ForEach-Object { $_.TrimEnd() }
+        ($lines -join "`n").Trim("`n")
+    }
+
+    # The blocks with the language text, without the indentation in a list.
+    function Get-DocumentationOutput {
+        param([string] $Page)
+
+        $text = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath $Page) -Raw) -replace "`r`n", "`n"
+        [regex]::Matches($text, '(?ms)^( *)```text\n(.*?)^ *```') | ForEach-Object {
+            ConvertTo-ComparableText -InputObject ($_.Groups[2].Value -replace "(?m)^$($_.Groups[1].Value)", '')
+        }
+    }
+
+    # Runs the pages in one scope, as a reader does. Returns the output of each command that has a block with an output.
+    function Invoke-DocumentationPage {
+        param([string[]] $Page)
+
+        foreach ($currentPage in $Page) {
+            $text = (Get-Content -Path (Join-Path -Path (Get-RepoRootPath) -ChildPath $currentPage) -Raw) -replace "`r`n", "`n"
+            # Text between a command and its output is allowed, a heading is not.
+            $blocks = [regex]::Matches($text, '(?ms)^```powershell(?: title="(?<file>[^"]+)")?\n(?<code>.*?)^```(?:\n(?:(?!#|```)[^\n]*\n)*?```text\n(?<output>.*?)^```)?')
+            foreach ($block in $blocks) {
+                if ($block.Groups['file'].Success) {
+                    Set-Content -Path "./$($block.Groups['file'].Value)" -Value $block.Groups['code'].Value
+                    continue
+                }
+
+                # The module of the repository is already loaded, and IdLE may not be installed.
+                $code = $block.Groups['code'].Value -replace '(?m)^Import-Module .*$', ''
+                $actual = @(try { . ([scriptblock]::Create($code)) } catch { $_.Exception.Message })
+
+                [pscustomobject]@{
+                    Page      = $currentPage
+                    Code      = $code
+                    HasOutput = $block.Groups['output'].Success
+                    Expected  = if ($block.Groups['output'].Success) { ConvertTo-ComparableText -InputObject $block.Groups['output'].Value }
+                    Actual    = if ($actual.Count -gt 0) { ConvertTo-ComparableText -InputObject $actual }
+                }
+            }
+        }
     }
 
     # A workflow with one step per condition. Condition is the text after "Condition = ".
@@ -40,24 +102,34 @@ BeforeAll {
 Describe 'docs/use/workflows/conditions.md' {
     BeforeAll {
         $script:Examples = @(Get-DocumentationExample -Page 'docs/use/workflows/conditions.md')
-        $script:Intent = @{ Region = 'EU'; Manager = 'anna'; Roles = @('Sales'); Title = 'Sales Manager' }
-        $script:ExpectedStatus = @{
-            Equals = 'Planned'; NotEquals = 'Planned'; In = 'Planned'; Exists = 'Planned'
-            Contains = 'Planned'; NotContains = 'NotApplicable'; Like = 'Planned'; NotLike = 'NotApplicable'
-            All = 'Planned'; Any = 'Planned'; None = 'NotApplicable'
-        }
+        # The first example is the Intent for the other examples.
+        $script:Intent = . ([scriptblock]::Create($script:Examples[0]))
     }
 
-    It 'has one example for every operator and group' -ForEach @(@{ Names = @($conditionRows.Name) }) {
-        $Names | Sort-Object | Should -Be ($script:ExpectedStatus.Keys | Sort-Object)
+    It 'has one example for every operator and condition group' -ForEach @(@{ Names = @($operators) + @($groups); Examples = @($conditions.Name) }) {
+        $Names.Count | Should -Be 11
+        $Examples | Should -Be $Names
     }
 
-    It 'the example for <Name> gives the documented result' -ForEach $conditionRows {
+    It 'the example for <Name> is <Expected>: <Reason>' -ForEach $conditions {
         $request = New-IdleRequest -LifecycleEvent 'Joiner' -Intent $script:Intent
 
-        $plan = New-IdlePlan -WorkflowPath (New-ConditionWorkflow -Condition $Example) -Request $request
+        $plan = New-IdlePlan -WorkflowPath (New-ConditionWorkflow -Condition $Condition) -Request $request
 
-        $plan.Steps[0].Status | Should -Be $script:ExpectedStatus[$Name]
+        $plan.Steps[0].Status | Should -Be $(if ($Expected -eq 'True') { 'Planned' } else { 'NotApplicable' })
+    }
+
+    It 'has examples for the patterns' -ForEach @(@{ Count = $patterns.Count }) {
+        $Count | Should -Be 4
+    }
+
+    It 'the pattern <Pattern> matches <Match>, but not <NoMatch>' -ForEach $patterns {
+        $workflow = New-ConditionWorkflow -Condition "@{ Like = @{ Path = 'Request.Intent.Text'; Pattern = '$Pattern' } }"
+        $status = foreach ($text in $Match, $NoMatch) {
+            (New-IdlePlan -WorkflowPath $workflow -Request (New-IdleRequest -LifecycleEvent 'Joiner' -Intent @{ Text = $text })).Steps[0].Status
+        }
+
+        $status | Should -Be @('Planned', 'NotApplicable')
     }
 
     It 'the complete example gives <Status> for <Case>' -ForEach @(
@@ -65,7 +137,7 @@ Describe 'docs/use/workflows/conditions.md' {
         @{ Case = 'an external manager'; Intent = @{ Manager = 'ext-anna' }; Status = 'NotApplicable' }
         @{ Case = 'no manager'; Intent = @{}; Status = 'NotApplicable' }
     ) {
-        $workflow = @($script:Examples | Where-Object { $_.StartsWith('@{') })
+        $workflow = @($script:Examples | Where-Object { $_ -match '(?m)^  LifecycleEvent' })
         $workflow.Count | Should -Be 1
 
         $path = New-IdleTestWorkflowFile -FileName 'example.psd1' -Content $workflow[0]
@@ -94,7 +166,11 @@ Describe 'docs/use/how-to/skip-step-for-protected-accounts.md' {
             Set-Content -Path './leaver.psd1' -Value $workflow
             . ([scriptblock]::Create($plan))
 
-            (. ([scriptblock]::Create($check))).Status | Should -Be $Status
+            $actual = . ([scriptblock]::Create($check))
+            $actual.Status | Should -Be $Status
+            if ($Status -eq 'NotApplicable') {
+                ConvertTo-ComparableText -InputObject $actual | Should -BeExactly (Get-DocumentationOutput -Page 'docs/use/how-to/skip-step-for-protected-accounts.md')
+            }
             . ([scriptblock]::Create($groups)) | Should -Be $Group
         }
         finally {
@@ -114,10 +190,13 @@ Describe 'docs/use/how-to/stop-until-manual-task-is-done.md' {
         try {
             Set-Content -Path './leaver.psd1' -Value $workflow
             . ([scriptblock]::Create($firstRun))
-            (. ([scriptblock]::Create($readEvent))).Message | Should -Be 'Wipe the company data on the private devices.'
+            $manualTask = . ([scriptblock]::Create($readEvent))
             . ([scriptblock]::Create($secondRun))
+            $status = . ([scriptblock]::Create($check))
 
-            . ([scriptblock]::Create($check)) | Should -Be @('Blocked', 'Completed')
+            $eventOutput, $statusOutput = Get-DocumentationOutput -Page 'docs/use/how-to/stop-until-manual-task-is-done.md'
+            ConvertTo-ComparableText -InputObject $manualTask | Should -BeExactly $eventOutput
+            ConvertTo-ComparableText -InputObject $status | Should -BeExactly $statusOutput
         }
         finally {
             Pop-Location
@@ -156,7 +235,7 @@ Describe 'docs/use/workflows/context-resolver.md and docs/use/how-to/find-the-pa
             $context = . ([scriptblock]::Create($showContext)) | ConvertFrom-Json
             $context.Profile.Attributes.DisplayName | Should -Be 'Max Power'
             $context.Entitlements.Id | Should -Be $Group
-            . ([scriptblock]::Create($readValue)) | Should -Be 'Max Power'
+            . ([scriptblock]::Create($readValue)) | Should -Be (Get-DocumentationOutput -Page 'docs/use/how-to/find-the-path-of-a-value.md')
         }
         finally {
             Pop-Location
@@ -212,13 +291,25 @@ Describe 'docs/use/providers.md' {
         $graphToken = 'token'
         $null = $adCredential, $tier0Credential, $graphToken
 
-        . ([scriptblock]::Create(@(Get-DocumentationExample -Page 'docs/use/providers.md')[0]))
+        $script:Steps, $createBroker, $null = Get-DocumentationExample -Page 'docs/use/providers.md'
+        . ([scriptblock]::Create($createBroker))
     }
 
     It 'the broker of the example selects the documented session' {
         $broker.AcquireAuthSession('AD', @{ Actor = 'x' }).UserName | Should -Be 'ad'
         $broker.AcquireAuthSession('AD', @{ Actor = 'x'; Role = 'Tier0' }).UserName | Should -Be 'tier0'
         $broker.AcquireAuthSession('MicrosoftGraph', $null) | Should -Be 'token'
+    }
+
+    It 'the steps of the example select the documented session' {
+        $workflow = New-IdleTestWorkflowFile -FileName 'providers.psd1' -Content "@{ Name = 'Providers'; LifecycleEvent = 'Mover'; Steps = @(`n$script:Steps`n) }"
+
+        $actual = foreach ($step in (Import-PowerShellDataFile -Path $workflow).Steps) {
+            $session = $broker.AcquireAuthSession($step.With.AuthSessionName, $step.With['AuthSessionOptions'])
+            "$($step.With.Provider): $(if ($session -is [pscredential]) { $session.UserName } else { $session })"
+        }
+
+        $actual | Should -Be @('AD: ad', 'AD: tier0', 'Entra: token')
     }
 
     It 'the broker of the example has no session for <Case>' -ForEach @(
@@ -298,7 +389,9 @@ Describe 'docs/use/plan-export.md and docs/use/how-to/run-only-an-approved-plan.
             $request.Intent.Start = '2027-01-01T00:00:00.000Z'
             $plan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
             . ([scriptblock]::Create($exportPlan))
-            (. ([scriptblock]::Create($showExport))).status | Should -Be @('Planned', 'NotApplicable', 'Planned')
+            $shownSteps = @(. ([scriptblock]::Create($showExport)))
+            $exportOutput = @(($shownSteps[0..2] | Out-String -Width 200), $shownSteps[3]) | ForEach-Object { ConvertTo-ComparableText -InputObject $_ }
+            $exportOutput -join "`n`n" | Should -BeExactly (Get-DocumentationOutput -Page 'docs/use/plan-export.md')
             . ([scriptblock]::Create($addEnvironment))
             $null = New-Item -ItemType Directory -Path './approved' -Force
             Copy-Item -Path './artifacts/plan.json' -Destination './approved/plan.json'
@@ -323,43 +416,100 @@ Describe 'docs/use/plan-export.md and docs/use/how-to/run-only-an-approved-plan.
     }
 }
 
-Describe 'docs/use/walkthrough' {
-    It 'runs from the first to the fourth page' {
-        $pages = '01-workflow-definition', '02-request-creation', '03-plan-creation', '04-invoke-results' | ForEach-Object {
-            , @(Get-DocumentationExample -Page "docs/use/walkthrough/$_.md")
+Describe 'Tutorials with the mock provider' {
+    It '<Name>: the output of every command is the output on the page' -ForEach @(
+        @{ Name = 'Quick start'; Outputs = 3; Pages = @('docs/use/quickstart.md') }
+        @{
+            Name    = 'Walkthrough'
+            Outputs = 11
+            Pages   = @(
+                'docs/use/walkthrough/01-workflow-definition.md'
+                'docs/use/walkthrough/02-request-creation.md'
+                'docs/use/walkthrough/03-plan-creation.md'
+                'docs/use/walkthrough/04-invoke-results.md'
+            )
         }
-        $run = { param([string] $Code) [scriptblock]::Create($Code) }
-
-        Push-Location -Path $TestDrive
+    ) {
+        $folder = New-Item -ItemType Directory -Path (Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid()))
+        Push-Location -Path $folder
         try {
-            Set-Content -Path './joiner.psd1' -Value $pages[0][0]
-            # The module of the repository is already loaded, and IdLE may not be installed.
-            $validation = [scriptblock]::Create(($pages[0][1] -replace '(?m)^Import-Module .*$', ''))
-            (. $validation).StepCount | Should -Be 3
-
-            . (& $run $pages[1][0])
-            . (& $run $pages[1][1])
-            $request.CorrelationId | Should -Not -BeNullOrEmpty
-
-            $createProvider, $buildPlan, $showValues, $buildOtherPlan, $mistake = $pages[2]
-            . (& $run $createProvider)
-            (. (& $run $buildPlan)).Status | Should -Be @('Planned', 'Planned', 'Planned')
-            (. (& $run $showValues)).DisplayName | Should -Be 'Max Power'
-            (. (& $run $buildOtherPlan)).Status | Should -Be @('Planned', 'NotApplicable', 'Planned')
-            { . (& $run $mistake) } | Should -Throw -ExpectedMessage '*Request.Intent.Department*'
-
-            $execute, $showSteps, $showEvents, $repeat = $pages[3]
-            . (& $run $execute) | Should -Be 'Completed'
-            (. (& $run $showSteps)).Changed | Should -Be @($true, $true, $false)
-            (. (& $run $showEvents)).Message | Should -Contain 'The account of Max is ready.'
-            (. (& $run $repeat)).Changed | Should -Be @($false, $false, $false)
+            $commands = @(Invoke-DocumentationPage -Page $Pages)
         }
         finally {
             Pop-Location
         }
+
+        @($commands | Where-Object HasOutput).Count | Should -Be $Outputs
+        foreach ($command in $commands) {
+            # A command without a block must not have an output that the reader does not expect.
+            $command.Actual | Should -BeExactly $command.Expected -Because "this is the output of '$($command.Code.Trim())' in $($command.Page)"
+        }
     }
 }
 
+Describe 'Tutorials with a real provider: <Page>' -ForEach @(
+    @{ Page = 'docs/use/walkthrough/05-active-directory.md'; Provider = 'New-IdleADIdentityProvider' }
+    @{ Page = 'docs/use/walkthrough/06-entra-id.md'; Provider = 'New-IdleEntraIDIdentityProvider' }
+) {
+    It 'the script plans and executes the workflow of the first page' {
+        $entitlement, $script, $null = Get-DocumentationExample -Page $Page
+        $workflow = @(Get-DocumentationExample -Page 'docs/use/walkthrough/01-workflow-definition.md')[0]
+        $adapted = $workflow -replace "Entitlement = @\{ Kind = 'Group'; Id = 'Sales' \}", $entitlement.Trim()
+        $adapted | Should -Not -Be $workflow
+        $workflowName = [regex]::Match($script, "-WorkflowPath '\./([^']+)'").Groups[1].Value
+
+        # The mock provider replaces the real one, and nobody can answer the question.
+        $script = $script -replace '(?m)^Import-Module .*$', '' -replace $Provider, 'New-IdleMockIdentityProvider'
+        $script = $script -replace "\(Read-Host '[^']+'\)", "'y'" -replace '\| Out-Host', '| Out-Null'
+        $secret = [securestring]::new()
+        $secret.AppendChar('x')
+        $parameters = @{ UserPrincipalName = 'max.power@example.com'; GivenName = 'Max'; Surname = 'Power'; Department = 'Sales' }
+        if ($script -match '\$AccessToken') { $parameters.AccessToken = $secret }
+        else { $parameters.Credential = [pscredential]::new('admin', $secret) }
+
+        $folder = New-Item -ItemType Directory -Path (Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid()))
+        Push-Location -Path $folder
+        try {
+            Set-Content -Path "./$workflowName" -Value $adapted
+            $result = & ([scriptblock]::Create($script)) @parameters
+        }
+        finally {
+            Pop-Location
+        }
+
+        $result.Status | Should -Be 'Completed'
+        $result.Steps.Changed | Should -Be @($true, $true, $false)
+    }
+}
+
+Describe 'docs/use/walkthrough/06-entra-id.md' {
+    It 'the provider reads the access token from the password of the credential' {
+        $token = [securestring]::new()
+        'token'.ToCharArray() | ForEach-Object { $token.AppendChar($_) }
+        $broker = New-IdleAuthSession -DefaultAuthSession ([pscredential]::new('AccessToken', $token)) -AuthSessionType 'OAuth'
+
+        $adapter = [pscustomobject]@{ AccessToken = $null }
+        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByUpn -Value {
+            param($Upn, $AccessToken)
+            $this.AccessToken = $AccessToken
+            @{ id = '11111111-2222-3333-4444-555555555555'; userPrincipalName = $Upn; accountEnabled = $true }
+        }
+
+        $null = (New-IdleEntraIDIdentityProvider -Adapter $adapter).GetIdentity('max.power@example.com', $broker.AcquireAuthSession('', $null))
+
+        $adapter.AccessToken | Should -Be 'token'
+    }
+}
+
+Describe 'docs/use/installation.md' {
+    It 'shows all commands of the module' {
+        # The test helpers load some modules of the package a second time, so this needs a clean session.
+        $manifest = Join-Path -Path (Get-RepoRootPath) -ChildPath 'src/IdLE/IdLE.psd1'
+        $result = Invoke-IdleIsolatedPwsh -Script "Import-Module '$manifest'; Get-Command -Module IdLE | Select-Object Name | Out-String -Width 120"
+
+        ConvertTo-ComparableText -InputObject $result.StdOut | Should -BeExactly (Get-DocumentationOutput -Page 'docs/use/installation.md')
+    }
+}
 
 Describe 'docs/reference/specs/plan-export.md' {
     It 'shows exactly the output of Export-IdlePlan' {

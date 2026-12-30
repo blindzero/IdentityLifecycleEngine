@@ -7,14 +7,16 @@ doc_type: reference
 ## Summary
 
 `Precondition` is an optional key of a step. IdLE evaluates it during execution, right before the step runs. If it is
-false, the step does not run, and `OnPreconditionFalse` decides what happens next. For the difference to `Condition`, see
-[Concepts](../../about/concepts.md#context-resolvers-templates-conditions-and-preconditions).
+false, the step must not run now, and `OnPreconditionFalse` decides what happens next.
+
+A [condition](./conditions.md) uses the same operators, but IdLE evaluates it during planning. It cannot use the results of
+earlier steps. For an example of the difference, see [Concepts](../../about/concepts.md#condition-or-precondition).
 
 ## Keys
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `Precondition` | Hashtable | – | Condition node, see [Conditions](./conditions.md) for operators, groups and paths |
+| `Precondition` | Hashtable | – | Condition node, see [Conditions](./conditions.md) for operators, condition groups and paths |
 | `OnPreconditionFalse` | String | `Blocked` | `Blocked`, `Fail` or `Continue`, see [Results](#results) |
 | `PreconditionEvent` | Hashtable | – | Additional event if the precondition is false |
 
@@ -91,7 +93,9 @@ The second step runs only if the mailbox is a user mailbox at this moment. For a
     @{
       Name                = 'Convert to shared mailbox'
       Type                = 'IdLE.Step.Mailbox.EnsureType'
-      Precondition        = @{ Equals = @{ Path = 'State.GetMailbox.Mailbox.Type'; Value = 'User' } }
+      Precondition        = @{
+        Equals = @{ Path = 'State.GetMailbox.Mailbox.Type'; Value = 'User' }
+      }
       OnPreconditionFalse = 'Continue'
       With                = @{
         IdentityKey = '{{Request.Intent.UserPrincipalName}}'
@@ -102,4 +106,7 @@ The second step runs only if the mailbox is a user mailbox at this moment. For a
 }
 ```
 
-How-to: [Stop a run until a manual task is done](../how-to/stop-until-manual-task-is-done.md)
+## See also
+
+- [Stop a run until a manual task is done](../how-to/stop-until-manual-task-is-done.md)
+- [Conditions](./conditions.md): decide during planning if a step belongs to the run

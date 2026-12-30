@@ -7,7 +7,9 @@ doc_type: reference
 ## Summary
 
 A capability is the name of something that a provider can do. A step type requires capabilities, and a provider returns its
-own from `GetCapabilities()`. IdLE compares them during planning. If one is missing, planning fails.
+own from `GetCapabilities()`.
+
+IdLE compares them during planning. If one is missing, planning fails.
 
 The page of each step type in the [step reference](./steps.md) lists the capabilities that it requires.
 

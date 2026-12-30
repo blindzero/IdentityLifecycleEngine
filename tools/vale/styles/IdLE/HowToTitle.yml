@@ -1,0 +1,7 @@
+extends: existence
+message: "The title of a how-to names a task and starts with a verb, for example 'Skip a step'."
+level: warning
+scope: raw
+nonword: true
+tokens:
+  - '(?s)\A---\ntitle: "?(?:\w+ing|How|The|An?)\b[^\n]*\n(?:[^\n]+\n)*?doc_type: how-to'

@@ -16,7 +16,8 @@ comments are in the [style guide](../../STYLEGUIDE.md).
    follows.
 4. **Reference pages are complete, all other pages are short.** Generate reference content from the code where possible.
 5. **Every example runs.** A test plans it.
-6. **Short sentences, active voice, one term per thing.** A sentence has 25 words or less.
+6. **Short sentences, active voice, one term per thing.** A sentence has 25 words or less, a paragraph three sentences or
+   less. Several facts of the same kind are a list.
 
 ## Page types
 
@@ -24,13 +25,16 @@ The types follow [Diátaxis](https://diataxis.fr/). The front matter field `doc_
 
 | `doc_type` | Reader's question | Fixed sections | Not allowed |
 | --- | --- | --- | --- |
-| `tutorial` | "Show me how it works" | Goal, Steps, Result, Next | Options, alternatives |
-| `how-to` | "How do I do X?" | Goal, Before you start (optional), Steps, Result (with a check) | Background, complete lists of options |
-| `reference` | "What exactly is Y?" | Summary, table or schema, example | Advice, reasons |
+| `tutorial` | "Show me how it works" | Goal, Before you start (optional), Instructions, Result, Next | Options, alternatives |
+| `how-to` | "How do I do X?" | Goal, Before you start (optional), Instructions, Result (with a check), See also (optional) | Background, complete lists of options |
+| `reference` | "What exactly is Y?" | Summary, table or schema, Example, See also (optional) | Advice, reasons |
 | `explanation` | "Why is it like this?", "How does it fit together?" | Free, one topic | Steps, option tables |
 | `navigation` | "Where do I go?" | List of links with one line each | Own content |
 
 - The title of a how-to names a task: "Skip a step for protected accounts", not "Conditions".
+- The section is called "Instructions", because a step is a part of a workflow in IdLE.
+- Tutorials and how-tos have no other sections. A tutorial can explain a command in one sentence and link to the rest.
+- Links to related pages are in the section "See also" at the end. A reference page links to its how-tos there.
 - A new how-to for users is in `docs/use/how-to/`. In the sidebar, how-tos are in the group "How-to guides".
 - Split, move or delete a page that fits no type. Explanation is not the place for everything else.
 - A page without `doc_type` is not converted yet. Exceptions: the generated pages of the commands, and this page.
@@ -53,7 +57,7 @@ One or two sentences: the result, not the way.
 
 - What must exist. Leave the section out if there is nothing.
 
-## Steps
+## Instructions
 
 1. Do this.
 
@@ -66,9 +70,20 @@ One or two sentences: the result, not the way.
 ## Result
 
 How to check that it worked, with the command and the expected output.
+
+## See also
+
+- Link to the page: what the reader finds there
 ````
 
-A tutorial has the sections `Goal`, `Steps`, `Result` and `Next`. `Next` is a list of links.
+### Tutorial
+
+A tutorial has the sections `Goal`, `Instructions`, `Result` and `Next`.
+
+- Each instruction has a heading with a number: `### 1. Write a workflow`.
+- After each command, show the output or say what the reader sees.
+- `Next` links to the next page. The text of the link is the `sidebar_label` of this page, as in the navigation of the
+  website. On GitHub, this link is the only way to the next page.
 
 ### Reference
 
@@ -109,7 +124,10 @@ The sections between `Summary` and `Example` depend on the subject. Provider pag
 | request, lifecycle request | The object from `New-IdleRequest` | LifecycleRequest |
 | step type | The value of `Type`, for example `IdLE.Step.EmitEvent` | StepType |
 | provider alias | The key of a provider in the map for `-Providers` | provider name |
-| target system | The system that a provider changes | endpoint, external system |
+| target system | The system that a provider changes | destination system, endpoint, external system |
+| auth session | What a provider uses to sign in to its target system, as in `AuthSessionName`. In all other cases, write "authentication". | authentication session |
+| step | An entry in the list `Steps` of a workflow. The parts of a guide are instructions. | |
+| built-in | Part of the package `IdLE`, for example a built-in provider. The opposite is "your own". | first-party |
 | context resolver, condition, precondition, template | The concepts, in lower case. For the key, write `Condition`. | template substitution |
 | quick start | The first tutorial | quickstart, QuickStart |
 | PowerShell 7 | The required version, with a minor version only if it matters | PowerShell Core, PowerShell 7.x |
@@ -139,6 +157,8 @@ If one workflow uses Active Directory and Entra ID, the aliases are `AD` and `En
 - Notes use the Docusaurus syntax (`:::note`, `:::warning`).
 - No emoji, no `---` between sections.
 - Workflow examples are indented with 2 spaces. Paths use `/`.
+- Every code block has a language. Output has the language `text`.
+- If the reader must save the code, the block has the name of the file: ` ```powershell title="joiner.psd1" `.
 - If the address of a page changes, add a redirect in `website/docusaurus.config.js`.
 
 ## Vale
@@ -152,10 +172,16 @@ duplicated. The rules are in `tools/vale/styles/IdLE/`.
 | `Names` | Names from the code that are not marked as code, for example `StepType`, and wrong spelling of IdLE |
 | `Filler` | Filler words and announcements |
 | `SentenceLength` | Sentences with more than 25 words |
-| `Sections` | An unknown `doc_type`, missing fixed sections or a wrong order |
+| `ParagraphLength` | Paragraphs with more than three sentences |
+| `Sections` | An unknown `doc_type`, missing fixed sections, a wrong order, or other sections in a tutorial or how-to |
+| `HowToTitle` | A how-to with a title that does not name a task |
+| `Format` | Separators between sections, a repeated title, emoji, notes and links to how-tos in another form |
+| `CodeLanguage` | Code blocks without a language |
 
 All findings are warnings. CI shows them as annotations, but only for the lines in `docs/` that a pull request changes.
 Findings of the rule `Sections` are always shown for a changed page.
+
+The rules cannot check these points, so a review does it: comments in examples, and if a tutorial has too much explanation.
 
 To check complete pages locally, [install Vale](https://vale.sh/docs/install) and run:
 
@@ -176,10 +202,19 @@ If a finding is wrong, change the rule.
 
 It also checks:
 
+- The text of a link in the section `Next` of a tutorial is the `sidebar_label` of the page.
 - Every `IdLE.Step.*` name in the text is a step type, or an event type from the tables in `docs/extend/events.md`.
 - Every provider page has the sections of the template and lists all step types that the provider supports.
 
-For a page with expected results, add a test to `tests/Examples/DocumentationExamples.Tests.ps1`. To check all pages:
+Rules for examples:
+
+- A comment says why a line is there or what a value means. Do not comment every line.
+- Show the output if it is always the same: in tutorials after each command, in how-tos in the section `Result`. In a
+  reference, show it only if the output is the subject.
+- The block with the output comes directly after the block with the command. Leave out values that change, such as times.
+
+`tests/Examples/DocumentationExamples.Tests.ps1` runs the tutorials with the mock provider and compares the output with the
+page. For another page with expected results, add a test there. To check all pages:
 
 ```powershell
 pwsh -NoProfile -File ./tools/Invoke-IdlePesterTests.ps1 -TestPath tests/Examples/DocumentationPages.Tests.ps1

@@ -7,8 +7,9 @@ doc_type: reference
 ## Summary
 
 A provider connects IdLE to one target system. Your host creates the providers and passes them to IdLE in a hashtable,
-the provider map. The workflow refers only to the alias of a provider. All providers of IdLE are in the
-[provider reference](../reference/providers.md).
+the provider map. The workflow refers only to the alias of a provider.
+
+The [provider reference](../reference/providers.md) describes all built-in providers.
 
 ## Provider map
 
@@ -27,63 +28,125 @@ The alias can be any name. If a step has no `With.Provider`, it uses the default
 
 ## Auth sessions
 
-IdLE does not authenticate. Before a step calls the provider, IdLE asks the broker for an auth session. A step selects it
-with `With.AuthSessionName` and `With.AuthSessionOptions`. If the step has no `AuthSessionName`:
+IdLE does not authenticate. Before a step calls the provider, IdLE asks the broker for an auth session. The provider uses it
+to sign in to the target system.
+
+A step selects its auth session with these keys in `With`:
+
+| Key | Description |
+| --- | --- |
+| `AuthSessionName` | Name of the auth session, for example `AD` |
+| `AuthSessionOptions` | Hashtable that selects between several auth sessions, for example `@{ Role = 'Tier0' }` |
+
+If the step has no `AuthSessionName`:
 
 - Mailbox steps use the provider alias as the name, for example `ExchangeOnline`.
-- All other steps get the default session, and `AuthSessionOptions` has no effect.
+- All other steps get the default auth session, and `AuthSessionOptions` has no effect.
 
-| Provider | Auth session | Session type `HostProcess` |
-| --- | --- | --- |
-| Active Directory | `PSCredential` | Uses the account of the host process |
-| Entra ID | Access token for Microsoft Graph: text, or an object with `AccessToken` | Error |
-| Exchange Online | Object with an access token and the organization or user, see [Authentication](../reference/providers/provider-exchangeonline.md#authentication) | Uses the connection of `Connect-ExchangeOnline` |
-| Entra Connect | `PSCredential` | Error |
-| Mock | Not used | No effect |
-
-The broker always decides which identity a provider uses. Without a broker, or if the broker returns `$null`, the steps and
-context resolvers of all these providers fail, except for the mock provider without `AuthSessionName`.
+The step fails if there is no broker, or if the broker has no auth session for it. The same applies to
+[context resolvers](./workflows/context-resolver.md). Exception: the mock provider needs a broker only for steps with
+`AuthSessionName`.
 
 ## Broker
 
-[New-IdleAuthSession](../reference/cmdlets/New-IdleAuthSession.md) creates a broker. `-AuthSessionType` is the type of its
-sessions: `Credential`, `OAuth`, `PSRemoting` or `HostProcess`. `HostProcess` has no value: the provider uses the identity of
-the host process, for example the account that runs PowerShell.
+The broker holds the auth sessions. [New-IdleAuthSession](../reference/cmdlets/New-IdleAuthSession.md) creates it with these
+parameters:
 
-It selects the session in this order:
-
-| Case | Session |
+| Parameter | Description |
 | --- | --- |
-| IdLE asks for the default session | `-DefaultAuthSession` |
-| One key of `-SessionMap` contains the name, and all its other values are equal to the options | The value of this key |
-| No key contains the name, and one key contains only options that are equal | The value of this key |
-| No key fits | `-DefaultAuthSession` |
-| No key fits, and there is no default | Error |
-| More than one key fits | Error |
+| `-DefaultAuthSession` | One auth session for all steps that select no other |
+| `-SessionMap` | Several auth sessions. The key says which selection the auth session is for. |
+| `-AuthSessionType` | Type of all auth sessions. Without it, each value names its own type, see the [example](#example). |
 
-A key with only `AuthSessionName` does not fit if the step has `AuthSessionOptions`.
+### Types of auth sessions
 
-### Your own broker
+| Type | Value | Usually for |
+| --- | --- | --- |
+| `Credential` | `PSCredential` | Active Directory, Entra Connect |
+| `OAuth` | Access token | Entra ID, Exchange Online |
+| `HostProcess` | None. The provider uses the identity of the host process, for example the account that runs PowerShell. | Active Directory, Exchange Online |
+| `PSRemoting` | `PSSession`, `PSCredential`, or an object with the method `InvokeCommand` | Your own providers |
 
-A broker is an object with the method `AcquireAuthSession(Name, Options)`.
+The section "Authentication" on the page of each [provider](../reference/providers.md) describes the exact form of the value,
+and if the provider supports `HostProcess`.
 
-- `Name` is `With.AuthSessionName`, or an empty text for the default session.
-- `Options` contains `With.AuthSessionOptions`. During execution, IdLE adds `CorrelationId` and `Actor`.
-- The return value is the session. For the identity of the host process, return `@{ AuthSessionType = 'HostProcess' }`.
-  `$null` is an error.
+### Selection of the auth session
+
+If the step has no `AuthSessionName` and no name from its provider alias, the broker returns `-DefaultAuthSession`.
+Otherwise it uses the first case that applies:
+
+1. A key of `-SessionMap` contains the name, and all its other values are equal to the options of the step.
+2. A key without a name contains only values that are equal to the options of the step.
+3. No key fits: the broker returns `-DefaultAuthSession`. Without a default, the step fails.
+
+If more than one key fits in the same case, the step fails. A key that contains only `AuthSessionName` does not fit if the
+step has `AuthSessionOptions`.
 
 ## Example
 
-A workflow uses Active Directory and Entra ID. The steps for administrators select another account with
-`AuthSessionOptions = @{ Role = 'Tier0' }`.
+A workflow changes accounts in Active Directory and in Entra ID. In Active Directory, IdLE uses two accounts: a normal one,
+and a Tier 0 account for administrators.
+
+The workflow contains these steps:
+
+```powershell
+@{
+  Name = 'Set department in AD'
+  Type = 'IdLE.Step.EnsureAttributes'
+  With = @{
+    Provider        = 'AD'
+    AuthSessionName = 'AD'
+    IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
+    Attributes      = @{ Department = '{{Request.Intent.Department}}' }
+  }
+}
+@{
+  Name = 'Set department of the administrator account'
+  Type = 'IdLE.Step.EnsureAttributes'
+  With = @{
+    # The same provider, but with the Tier 0 account
+    Provider           = 'AD'
+    AuthSessionName    = 'AD'
+    AuthSessionOptions = @{ Role = 'Tier0' }
+    IdentityKey        = '{{Request.IdentityKeys.AdminAccount}}'
+    Attributes         = @{ Department = '{{Request.Intent.Department}}' }
+  }
+}
+@{
+  Name = 'Set department in Entra ID'
+  Type = 'IdLE.Step.EnsureAttributes'
+  With = @{
+    Provider        = 'Entra'
+    AuthSessionName = 'MicrosoftGraph'
+    IdentityKey     = '{{Request.IdentityKeys.UserPrincipalName}}'
+    Attributes      = @{ Department = '{{Request.Intent.Department}}' }
+  }
+}
+```
+
+The host creates one auth session for each account:
 
 ```powershell
 $broker = New-IdleAuthSession -SessionMap @{
-  @{ AuthSessionName = 'AD' }                 = @{ AuthSessionType = 'Credential'; Credential = $adCredential }
-  @{ AuthSessionName = 'AD'; Role = 'Tier0' } = @{ AuthSessionType = 'Credential'; Credential = $tier0Credential }
-  @{ AuthSessionName = 'MicrosoftGraph' }     = @{ AuthSessionType = 'OAuth'; Credential = $graphToken }
+  # Steps with AuthSessionName = 'AD' and no options
+  @{ AuthSessionName = 'AD' } = @{
+    AuthSessionType = 'Credential'
+    Credential      = $adCredential
+  }
+  # Steps that also have AuthSessionOptions = @{ Role = 'Tier0' }
+  @{ AuthSessionName = 'AD'; Role = 'Tier0' } = @{
+    AuthSessionType = 'Credential'
+    Credential      = $tier0Credential
+  }
+  # Steps with AuthSessionName = 'MicrosoftGraph'
+  @{ AuthSessionName = 'MicrosoftGraph' } = @{
+    AuthSessionType = 'OAuth'
+    Credential      = $graphToken
+  }
 }
 ```
+
+The provider map contains one provider for each target system. The number of accounts does not matter:
 
 ```powershell
 $providers = @{
@@ -94,19 +157,14 @@ $providers = @{
 $plan = New-IdlePlan -WorkflowPath './joiner.psd1' -Request $request -Providers $providers
 ```
 
-A step in this workflow:
+| Step | Provider | Auth session |
+| --- | --- | --- |
+| Set department in AD | `AD` | `$adCredential` |
+| Set department of the administrator account | `AD` | `$tier0Credential` |
+| Set department in Entra ID | `Entra` | `$graphToken` |
 
-```powershell
-@{
-  Name = 'Set department'
-  Type = 'IdLE.Step.EnsureAttributes'
-  With = @{
-    Provider        = 'AD'
-    AuthSessionName = 'AD'
-    IdentityKey     = '{{Request.IdentityKeys.SamAccountName}}'
-    Attributes      = @{ Department = '{{Request.Intent.Department}}' }
-  }
-}
-```
+## See also
 
-How-to: [Use the account of the host process](./how-to/use-the-account-of-the-host-process.md)
+- [Use the account of the host process](./how-to/use-the-account-of-the-host-process.md)
+- [Walkthrough 5: Active Directory](./walkthrough/05-active-directory.md) and
+  [Walkthrough 6: Entra ID](./walkthrough/06-entra-id.md): complete scripts with one provider

@@ -8,7 +8,7 @@ doc_type: reference
 
 A template inserts a value of the request, or of an earlier step, into `With`. Its form is `{{<Path>}}`. For the
 difference to conditions and context resolvers, see
-[Concepts](../../about/concepts.md#context-resolvers-templates-conditions-and-preconditions).
+[Concepts](../../about/concepts.md#workflows).
 
 ## Where templates are allowed
 
@@ -102,3 +102,7 @@ causes the error during execution, and the step fails.
   )
 }
 ```
+
+## See also
+
+- [Find the path of a value](../how-to/find-the-path-of-a-value.md)

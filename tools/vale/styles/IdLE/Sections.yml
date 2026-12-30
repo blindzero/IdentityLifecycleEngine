@@ -1,18 +1,23 @@
 # Fixed sections per page type, see the table "Page types" in docs/develop/documentation.md.
 # The front matter field doc_type names the type. A page without it is not checked.
 extends: script
-message: "'%s' is not a valid type, or a fixed section of this type is missing or in the wrong place."
+message: "'%s' is not a valid type, or a section is missing, in the wrong place or not allowed for this type."
 level: warning
 scope: raw
 script: |
   text := import("text")
 
   required := {
-    "tutorial": ["Goal", "Steps", "Result", "Next"],
-    "how-to": ["Goal", "Steps", "Result"],
+    "tutorial": ["Goal", "Instructions", "Result", "Next"],
+    "how-to": ["Goal", "Instructions", "Result"],
     "reference": ["Summary", "Example"],
     "explanation": [],
     "navigation": []
+  }
+  // Tutorials and how-tos have only these sections in addition.
+  optional := {
+    "tutorial": ["Before you start"],
+    "how-to": ["Before you start", "See also"]
   }
   matches := []
 
@@ -29,15 +34,26 @@ script: |
         body = text.re_replace("(?ms)^[ \t]*```[^`\n]*$.*?^[ \t]*```[ \t]*$", body, "")
 
         position := 0
+        allowed := true
+        last := ""
+        also := false
         headings := text.re_find(`(?m)^## +(.+?)[ \t\r]*$`, body, -1)
         if headings != undefined {
           for heading in headings {
             if position < len(sections) && (heading[1].text == sections[position] || heading[1].text == sections[position] + "s") {
               position += 1
+            } else if optional[field[0][1].text] != undefined {
+              known := false
+              for name in optional[field[0][1].text] {
+                if name == heading[1].text { known = true }
+              }
+              if !known { allowed = false }
             }
+            last = heading[1].text
+            if last == "See also" { also = true }
           }
         }
-        valid = position == len(sections)
+        valid = position == len(sections) && allowed && (!also || last == "See also")
       }
 
       if !valid {

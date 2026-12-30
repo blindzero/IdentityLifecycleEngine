@@ -43,7 +43,8 @@ const sidebars = {
             'use/walkthrough/02-request-creation',
             'use/walkthrough/03-plan-creation',
             'use/walkthrough/04-invoke-results',
-            'use/walkthrough/05-providers-authentication',
+            'use/walkthrough/05-active-directory',
+            'use/walkthrough/06-entra-id',
           ],
         },
         {
@@ -76,21 +77,8 @@ const sidebars = {
         },
       ],
     },
-    {
-      type: 'category',
-      label: 'Extend IdLE',
-      collapsed: false,
-      items: [
-        'extend/intro-extend',
-        'extend/extensibility',
-        // Add later if/when you create them:
-        // 'extend/providers',
-        // 'extend/steps',
-        // 'extend/events',
-        // 'extend/auth-sessions',
-        // 'extend/testing',
-      ],
-    },
+    // The guides in docs/extend/ follow after 1.0 (#422).
+    'extend/extensibility',
     {
       type: 'category',
       label: 'Reference',

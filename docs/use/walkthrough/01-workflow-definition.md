@@ -6,19 +6,23 @@ doc_type: tutorial
 
 ## Goal
 
-In this walkthrough, you build a joiner workflow, run it with the mock provider and prepare it for Active Directory. On
-this page, you write the workflow.
+In this walkthrough, you build a joiner workflow and run it for two new employees with the mock provider. Then you connect
+it to Active Directory or Entra ID.
 
-## Steps
+On this page, you write the workflow.
 
-You need PowerShell 7 and the module `IdLE`, see [Installation](../installation.md). Use one folder and one PowerShell
-session for all pages.
+## Before you start
+
+- You need PowerShell 7 and the module `IdLE`, see [Installation](../installation.md).
+- Use one folder and one PowerShell session for all pages.
+
+## Instructions
 
 ### 1. Write the file
 
 Save this text as `joiner.psd1`:
 
-```powershell
+```powershell title="joiner.psd1"
 @{
   Name           = 'Joiner'
   LifecycleEvent = 'Joiner'
@@ -28,7 +32,7 @@ Save this text as `joiner.psd1`:
       Name = 'Set attributes'
       Type = 'IdLE.Step.EnsureAttributes'
       With = @{
-        IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
         Attributes  = @{
           DisplayName = '{{Request.Intent.GivenName}} {{Request.Intent.Surname}}'
           Department  = '{{Request.Intent.Department}}'
@@ -38,9 +42,10 @@ Save this text as `joiner.psd1`:
     @{
       Name      = 'Add sales group'
       Type      = 'IdLE.Step.EnsureEntitlement'
+      # Only for employees of the sales department
       Condition = @{ Equals = @{ Path = 'Request.Intent.Department'; Value = 'Sales' } }
       With      = @{
-        IdentityKey = '{{Request.IdentityKeys.EmployeeId}}'
+        IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
         Entitlement = @{ Kind = 'Group'; Id = 'Sales' }
         State       = 'Present'
       }
@@ -54,24 +59,30 @@ Save this text as `joiner.psd1`:
 }
 ```
 
-### 2. Read it
-
-- `LifecycleEvent` says for which requests the workflow is.
+- `LifecycleEvent` says for which requests the workflow is: `Joiner`, `Mover`, `Leaver` or
+  [your own name](../workflows.md#keys-of-a-workflow).
 - Each step has a `Name` for you and a `Type` that says what it does. `With` contains its input.
 - IdLE replaces the text between `{{` and `}}` with values of the request.
 - `Condition` limits the second step to the sales department.
 
-### 3. Check it
+### 2. Check it
 
 ```powershell
 Import-Module -Name IdLE
 Test-IdleWorkflow -WorkflowPath './joiner.psd1'
 ```
 
+```text
+IsValid WorkflowName LifecycleEvent StepCount
+------- ------------ -------------- ---------
+   True Joiner       Joiner                 3
+```
+
 ## Result
 
-`IsValid` is `True`, and `StepCount` is 3. If you made a typing error, the message names the step and the key.
+The file is a valid workflow with three steps. If you made a typing error, `Test-IdleWorkflow` stops with a message that
+names the step and the key.
 
 ## Next
 
-[Walkthrough 2: create a request](./02-request-creation.md)
+- [2. Request](./02-request-creation.md)

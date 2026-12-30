@@ -12,13 +12,13 @@ Describe 'docs/use/quickstart.md' {
         $blocks = @([regex]::Matches($guide, '(?ms)^```powershell\n(.*?)^```') | ForEach-Object { $_.Groups[1].Value })
         $blocks.Count | Should -BeGreaterOrEqual 6
 
-        $script = "`$ErrorActionPreference = 'Stop'`n" + ($blocks -join "`n") + "`n'workflow=' + `$workflowPath`n'result=' + `$result.Status"
+        $script = "`$ErrorActionPreference = 'Stop'`n" + ($blocks -join "`n") + "`n'result=' + `$result.Status"
         $modulePath = (Join-Path -Path $repoRoot -ChildPath 'src') + [System.IO.Path]::PathSeparator + $env:PSModulePath
 
-        $result = Invoke-IdleIsolatedPwsh -Script $script -Environment @{ PSModulePath = $modulePath }
+        $result = Invoke-IdleIsolatedPwsh -Script $script -Environment @{ PSModulePath = $modulePath } -WorkingDirectory $TestDrive
 
         $result.ExitCode | Should -Be 0 -Because $result.StdErr
         $result.StdOut | Should -Match 'result=Completed'
-        $result.StdOut | Should -Match ([regex]::Escape('workflow=' + [System.IO.Path]::GetTempPath()))
+        Join-Path -Path $TestDrive -ChildPath 'quickstart.psd1' | Should -Exist
     }
 }

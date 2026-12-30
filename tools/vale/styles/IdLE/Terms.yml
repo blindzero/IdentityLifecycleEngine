@@ -14,3 +14,6 @@ swap:
   'template substitutions?': template
   'quickstart': quick start
   'PowerShell (?:Core|7\.x)': PowerShell 7
+  'destination systems?': target system
+  'authentication sessions?': auth session
+  'first[- ]party': built-in

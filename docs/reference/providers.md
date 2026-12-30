@@ -10,4 +10,4 @@ doc_type: navigation
 - [Entra Connect](./providers/provider-directorysync-entraconnect.md): start a synchronization
 - [Mock](./providers/provider-mock.md): accounts in memory, for tests
 
-How to use a provider: [Providers](../use/providers.md). How to write one: [Extend IdLE](../extend/intro-extend.md).
+How to use a provider: [Providers](../use/providers.md). How to write one: [Extend IdLE](../extend/extensibility.md).

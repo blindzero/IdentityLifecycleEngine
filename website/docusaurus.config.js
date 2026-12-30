@@ -120,7 +120,7 @@ const config = {
         items: [
           { to: '/docs/about/intro', label: 'About IdLE', position: 'left'},
           { to: '/docs/use/intro-use', label: 'Use IdLE', position: 'left'},
-          { to: '/docs/extend/intro-extend', label: 'Extend IdLE', position: 'left'},
+          { to: '/docs/extend/extensibility', label: 'Extend IdLE', position: 'left'},
           { to: '/docs/reference/intro-reference', label: 'Reference', position: 'left'},
           ...(hasDocsVersions ? [{ type: 'docsVersionDropdown', position: 'right' }] : []),
           {
@@ -196,8 +196,9 @@ const config = {
       require.resolve('@docusaurus/plugin-client-redirects'),
       {
         redirects: [
-          // Example:
           { from: ['/docs'], to: '/docs/about/intro' },
+          { from: ['/docs/extend/intro-extend'], to: '/docs/extend/extensibility' },
+          { from: ['/docs/use/walkthrough/05-providers-authentication'], to: '/docs/use/walkthrough/05-active-directory' },
         ],
       },
     ],

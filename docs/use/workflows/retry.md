@@ -38,12 +38,12 @@ A profile with `InitialDelayMilliseconds` of more than 5000 also needs `MaxDelay
 
 ## Selection of the profile
 
-| `RetryProfile` of the step | `-ExecutionOptions` | Used |
-| --- | --- | --- |
-| Set | Contains the profile | This profile |
-| Set | Does not contain the profile | The step fails |
-| Not set | `DefaultRetryProfile` is set | The default profile |
-| Set or not set | Not used | The defaults of IdLE. `RetryProfile` has no effect. |
+IdLE uses the first case that applies:
+
+1. The host passes no `-ExecutionOptions`: IdLE uses its defaults, and `RetryProfile` has no effect.
+2. The step has a `RetryProfile`: IdLE uses this profile. If the host did not define it, the step fails.
+3. The host defines a `DefaultRetryProfile`: IdLE uses this profile.
+4. In all other cases, IdLE uses its defaults.
 
 The same rules apply to `OnFailureSteps`.
 
