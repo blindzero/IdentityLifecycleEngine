@@ -12,19 +12,12 @@ function New-IdleExchangeOnlineAdapter {
     Unit tests can inject a fake adapter without requiring a real Exchange Online environment.
 
     The adapter wraps ExchangeOnlineManagement module cmdlets for maximum compatibility.
-
-    .PARAMETER UseRestApi
-    (Reserved for future use) Switch to indicate use of Graph API REST calls instead of cmdlets.
     #>
     [CmdletBinding()]
-    param(
-        [Parameter()]
-        [switch] $UseRestApi
-    )
+    param()
 
     $adapter = [pscustomobject]@{
         PSTypeName = 'IdLE.ExchangeOnlineAdapter'
-        UseRestApi = [bool]$UseRestApi
     }
 
     # Helper to safely invoke cmdlets with error handling

@@ -7,8 +7,6 @@ function Get-IdleAvailableCapabilities {
 
     .DESCRIPTION
     Collects capabilities from all provider instances and returns a unique sorted list.
-    Uses the simpler nested helper version of Get-IdleProviderCapabilities that directly
-    calls GetCapabilities() without inference logic.
     #>
     [CmdletBinding()]
     param(
@@ -20,12 +18,11 @@ function Get-IdleAvailableCapabilities {
     function Get-ProviderCapabilitiesSimple {
         <#
         .SYNOPSIS
-        Gets the capability list advertised by a provider (simplified version).
+        Gets the capability list advertised by a provider.
 
         .DESCRIPTION
         Providers are expected to expose a GetCapabilities() method.
         If not present, the provider is treated as advertising no capabilities.
-        This is the planning-time version without inference logic.
         #>
         [CmdletBinding()]
         param(
