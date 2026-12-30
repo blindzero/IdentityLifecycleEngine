@@ -10,7 +10,8 @@ You put everything into one script and connect it to Entra ID. You do not need p
 
 ## Before you start
 
-- You need a test tenant with an account and a security group.
+- You need a test tenant with an account and a security group. Create both in Entra ID. An account that is synchronized from
+  Active Directory does not work, because Entra ID does not allow to change its attributes.
 - You need a user with the Entra role *User Administrator*.
 
 ## Instructions
