@@ -51,6 +51,7 @@ function Invoke-IdleDirectorySyncProviderComputerNameCredentialContractTests {
 
             $script:Provider | Add-Member -MemberType ScriptMethod -Name InvokeRemoteCommand -Value {
                 param([object] $Session, [scriptblock] $ScriptBlock, [object[]] $ArgumentList)
+                if ("$ScriptBlock" -match 'Start-ADSyncSyncCycle') { return $true }
                 return [pscustomobject]@{
                     SyncCycleInProgress = $false
                 }

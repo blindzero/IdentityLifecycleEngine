@@ -48,6 +48,7 @@ Describe 'Entra Connect directory sync provider contracts' {
 
             $script:Provider | Add-Member -MemberType ScriptMethod -Name InvokeRemoteCommand -Value {
                 param([object] $Session, [scriptblock] $ScriptBlock, [object[]] $ArgumentList)
+                if ("$ScriptBlock" -match 'Start-ADSyncSyncCycle') { return $true }
                 return [pscustomobject]@{
                     SyncCycleInProgress       = $false
                     AllowedSyncCycleInterval  = '00:30:00'
@@ -142,6 +143,100 @@ Describe 'Entra Connect directory sync provider contracts' {
 
             { $script:Provider.GetSyncCycleState($script:ComputerName, $script:MockCredential) } | Should -Throw
             $script:Provider.RemovedSession | Should -Be $script:MockSession
+        }
+    }
+
+    Context 'Scripts on the Entra Connect server (regression)' {
+        BeforeAll {
+            . (Join-Path -Path $PSScriptRoot -ChildPath '..\_testHelpers.ps1')
+
+            # A module with the name and the commands of the real one. The cycle starts some checks after the command returned.
+            $modulePath = Join-Path -Path $TestDrive -ChildPath 'ADSync'
+            $null = New-Item -ItemType Directory -Path $modulePath
+            Set-Content -Path (Join-Path -Path $modulePath -ChildPath 'ADSync.psm1') -Value @'
+$script:States = [System.Collections.Generic.Queue[object]]::new()
+$script:Started = 0
+function Set-TestSyncState { param([object[]] $State) $script:Started = 0; $script:States.Clear(); foreach ($s in $State) { $script:States.Enqueue($s) } }
+function Get-TestSyncStart { $script:Started }
+function Start-ADSyncSyncCycle {
+    [CmdletBinding()] param($PolicyType)
+    # The real command refuses a second cycle.
+    if ($script:States.Peek() -eq $true) { throw 'A synchronization is already in progress.' }
+    $script:Started++
+    [pscustomobject]@{ Result = 'Success' }
+}
+function Get-ADSyncScheduler {
+    [CmdletBinding()] param()
+    # The last state stays.
+    $state = if ($script:States.Count -gt 1) { $script:States.Dequeue() } else { $script:States.Peek() }
+    if ($state -is [bool]) { [pscustomobject]@{ SyncCycleInProgress = $state; NextSyncCyclePolicyType = 'Delta' } } elseif ($state -eq 'nothing') { } else { [pscustomobject]@{ Other = $state } }
+}
+'@
+            $script:OldModulePath = $env:PSModulePath
+            $env:PSModulePath = "$TestDrive$([System.IO.Path]::PathSeparator)$env:PSModulePath"
+            Import-Module -Name ADSync -Global
+            $script:Credential = [pscredential]::new('sync', [securestring]::new())
+        }
+
+        AfterAll {
+            Remove-Module -Name ADSync -Force
+            $env:PSModulePath = $script:OldModulePath
+        }
+
+        BeforeEach {
+            $script:Provider = New-IdleEntraConnectDirectorySyncProvider
+            $script:Provider | Add-Member -MemberType ScriptMethod -Name NewRemoteSession -Value { param($ComputerName, $Credential) 'session' } -Force
+            $script:Provider | Add-Member -MemberType ScriptMethod -Name RemoveRemoteSession -Value { param($Session) } -Force
+            $script:Provider | Add-Member -MemberType ScriptMethod -Name InvokeRemoteCommand -Value {
+                param([object] $Session, [scriptblock] $ScriptBlock, [object[]] $ArgumentList)
+                & $ScriptBlock @ArgumentList
+            } -Force
+        }
+
+        It 'StartSyncCycle returns when the cycle is in progress' {
+            Set-TestSyncState -State $false, $false, $true
+
+            $script:Provider.StartSyncCycle('Delta', 'sync01', $script:Credential).Started | Should -BeTrue
+
+            Get-TestSyncStart | Should -Be 1
+            $script:Provider.GetSyncCycleState('sync01', $script:Credential).InProgress | Should -BeTrue
+        }
+
+        It 'StartSyncCycle fails if another cycle is already in progress, and does not wait for that one' {
+            Set-TestSyncState -State $true, $false
+
+            { $script:Provider.StartSyncCycle('Delta', 'sync01', $script:Credential) } | Should -Throw '*Failed to start sync cycle*already in progress*'
+
+            Get-TestSyncStart | Should -Be 0
+        }
+
+        It 'StartSyncCycle fails if the cycle does not start in time' {
+            Set-TestSyncState -State $false
+            $script:Provider.SyncStartTimeoutSeconds = 1
+
+            { $script:Provider.StartSyncCycle('Delta', 'sync01', $script:Credential) } | Should -Throw '*not in progress within 1 seconds*'
+        }
+
+        It 'GetSyncCycleState fails if the scheduler returns <Name>' -ForEach @(
+            @{ Name = 'nothing'; State = 'nothing' }
+            @{ Name = 'an object without SyncCycleInProgress'; State = 'other' }
+        ) {
+            Set-TestSyncState -State $State
+
+            { $script:Provider.GetSyncCycleState('sync01', $script:Credential) } | Should -Throw '*did not return if a sync cycle is in progress*'
+        }
+
+        It 'a workflow that waits does not continue before the end of the cycle' {
+            Set-TestSyncState -State $false, $false, $true, $true, $true, $false
+            $path = New-IdleTestWorkflowFile -FileName 'sync.psd1' -Content "@{ Name = 'Sync'; LifecycleEvent = 'Joiner'; Steps = @(
+                @{ Name = 'Sync'; Type = 'IdLE.Step.TriggerDirectorySync'; With = @{ ComputerName = 'sync01'; PolicyType = 'Delta'; Wait = `$true; PollIntervalSeconds = 1 } }) }"
+            $providers = @{ DirectorySync = $script:Provider; AuthSessionBroker = New-IdleAuthSession -DefaultAuthSession $script:Credential -AuthSessionType 'Credential' }
+
+            $result = Invoke-IdlePlan -Plan (New-IdlePlan -WorkflowPath $path -Request (New-IdleRequest -LifecycleEvent 'Joiner') -Providers $providers)
+
+            $result.Steps[0].Error | Should -BeNullOrEmpty
+            $result.Status | Should -Be 'Completed'
+            @($result.Events | Where-Object { $_.Type -eq 'IdLE.Step.DirectorySync.Polled' } | ForEach-Object { $_.Data.InProgress }) | Should -Be @($true, $true, $false)
         }
     }
 
