@@ -596,39 +596,6 @@ function New-IdleADAdapter {
         }
     } -Force
 
-    # Helper method to check if a user is a member of a group
-    # Returns $true if member, $false if not a member, $null if check fails
-    $adapter | Add-Member -MemberType ScriptMethod -Name TestGroupMembership -Value {
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $GroupIdentity,
-
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $MemberIdentity
-        )
-
-        $getMembersParams = @{
-            Identity    = $GroupIdentity
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $getMembersParams['Credential'] = $this.Credential
-        }
-
-        try {
-            # For large groups, short-circuit after finding the first match
-            $existingMember = Get-ADGroupMember @getMembersParams | Where-Object { $_.DistinguishedName -eq $MemberIdentity } | Select-Object -First 1
-            return ($null -ne $existingMember)
-        }
-        catch {
-            # Return null to signal check failure (let calling method proceed to authoritative operation)
-            Write-Verbose "TestGroupMembership: Get-ADGroupMember failed for group '$GroupIdentity' and member '$MemberIdentity': $($_.Exception.Message)"
-            return $null
-        }
-    } -Force
-
     $adapter | Add-Member -MemberType ScriptMethod -Name AddGroupMember -Value {
         param(
             [Parameter(Mandatory)]
@@ -640,17 +607,7 @@ function New-IdleADAdapter {
             [string] $MemberIdentity
         )
 
-        # Check if already a member (idempotency + reliable change detection)
-        $isMember = $this.TestGroupMembership($GroupIdentity, $MemberIdentity)
-
-        if ($isMember -eq $true) {
-            # Already a member - no change needed
-            return $false
-        }
-        # If $isMember is $null (check failed), proceed to Add-ADGroupMember for authoritative error
-
         Invoke-IdleADCommand -CommandName 'Add-ADGroupMember' -Parameters @{ Identity = $GroupIdentity; Members = $MemberIdentity } -Credential $this.Credential
-        return $true
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name RemoveGroupMember -Value {
@@ -664,17 +621,7 @@ function New-IdleADAdapter {
             [string] $MemberIdentity
         )
 
-        # Check if actually a member (idempotency + reliable change detection)
-        $isMember = $this.TestGroupMembership($GroupIdentity, $MemberIdentity)
-
-        if ($isMember -eq $false) {
-            # Not a member - no change needed
-            return $false
-        }
-        # If $isMember is $null (check failed), proceed to Remove-ADGroupMember for authoritative error
-
         Invoke-IdleADCommand -CommandName 'Remove-ADGroupMember' -Parameters @{ Identity = $GroupIdentity; Members = $MemberIdentity; Confirm = $false } -Credential $this.Credential
-        return $true
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name GetUserGroups -Value {

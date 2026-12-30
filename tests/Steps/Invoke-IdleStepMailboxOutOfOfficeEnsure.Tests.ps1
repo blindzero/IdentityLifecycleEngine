@@ -186,33 +186,17 @@ Describe 'Invoke-IdleStepMailboxOutOfOfficeEnsure' {
     }
 
     Context 'Message format' {
-        It 'accepts MessageFormat = Text' {
-            $step = $script:StepTemplate
-            $step.With.Config.MessageFormat = 'Text'
+        It 'accepts the deprecated key MessageFormat and warns' {
+            $script:StepTemplate.With.Config.MessageFormat = 'Html'
 
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxOutOfOfficeEnsure'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
+            $output = @(Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate 3>&1)
 
-            $result.Status | Should -Be 'Completed'
+            [string]$output[0] | Should -BeLike 'DEPRECATED: *MessageFormat*'
+            $output[1].Status | Should -Be 'Completed'
         }
 
-        It 'accepts MessageFormat = Html' {
-            $step = $script:StepTemplate
-            $step.With.Config.MessageFormat = 'Html'
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxOutOfOfficeEnsure'
-            $result = Invoke-IdleTestStepHandler -Context $script:Context -Step $step
-
-            $result.Status | Should -Be 'Completed'
-        }
-
-        It 'throws when MessageFormat is invalid' {
-            $step = $script:StepTemplate
-            $step.With.Config.MessageFormat = 'InvalidFormat'
-
-            $handler = 'IdLE.Steps.Mailbox\Invoke-IdleStepMailboxOutOfOfficeEnsure'
-            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } |
-                Should -Throw "*WithValueNotAllowed*"
+        It 'writes no warning without the key' {
+            @(Invoke-IdleTestStepHandler -Context $script:Context -Step $script:StepTemplate 3>&1).Count | Should -Be 1
         }
     }
 }

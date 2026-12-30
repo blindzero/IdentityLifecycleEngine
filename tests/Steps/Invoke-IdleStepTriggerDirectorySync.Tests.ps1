@@ -260,9 +260,18 @@ Describe 'Invoke-IdleStepTriggerDirectorySync (DirectorySync step)' {
             $step.With.Wait = $true
             $step.With.TimeoutSeconds = 1
             $step.With.PollIntervalSeconds = 1
+            $script:Context.EventSink = New-IdleTestEventSink
 
             $handler = 'IdLE.Steps.DirectorySync\Invoke-IdleStepTriggerDirectorySync'
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw -ErrorId * -ExpectedMessage '*Timeout*'
+
+            # Before, a timeout wrote this event twice.
+            $failed = @($script:Context.EventSink.Events | Where-Object Type -EQ 'IdLE.Step.DirectorySync.Failed')
+            $failed.Count | Should -Be 1
+            $failed[0].Level | Should -Be 'Error'
+            $failed[0].Data.TimeoutSeconds | Should -Be 1
+            $failed[0].Data.LastKnownState | Should -Be 'InProgress'
+            $failed[0].Data.Error | Should -BeLike '*Timeout*'
         }
 
         It 'counts the time until the start for TimeoutSeconds' {

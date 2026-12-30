@@ -143,25 +143,25 @@ function New-IdleADPassword {
     if ($requireUpper) {
         $charPool += $upperChars
         # Pick one random uppercase character to guarantee requirement
-        $requiredChars += $upperChars[(Get-Random -Minimum 0 -Maximum $upperChars.Length)]
+        $requiredChars += $upperChars[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32(0, $upperChars.Length)]
     }
 
     if ($requireLower) {
         $charPool += $lowerChars
         # Pick one random lowercase character to guarantee requirement
-        $requiredChars += $lowerChars[(Get-Random -Minimum 0 -Maximum $lowerChars.Length)]
+        $requiredChars += $lowerChars[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32(0, $lowerChars.Length)]
     }
 
     if ($requireDigit) {
         $charPool += $digitChars
         # Pick one random digit to guarantee requirement
-        $requiredChars += $digitChars[(Get-Random -Minimum 0 -Maximum $digitChars.Length)]
+        $requiredChars += $digitChars[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32(0, $digitChars.Length)]
     }
 
     if ($requireSpecial) {
         $charPool += $specialCharSet
         # Pick one random special character to guarantee requirement
-        $requiredChars += $specialCharSet[(Get-Random -Minimum 0 -Maximum $specialCharSet.Length)]
+        $requiredChars += $specialCharSet[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32(0, $specialCharSet.Length)]
     }
 
     # If no requirements specified, use all character types

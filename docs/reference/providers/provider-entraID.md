@@ -123,6 +123,7 @@ it. Paths: [Context resolvers](../../use/workflows/context-resolver.md)
 | HTTP status 401 | The token is missing or expired |
 | HTTP status 403 | The token does not have the permission |
 | `Identity with ... not found` | The account does not exist |
+| `Multiple users found with mail` | Several accounts have this mail address. Use the object ID or the UPN. |
 | `is not in a recognized format` | `IdentityKey` is not an object ID, a UPN or a mail address |
 | `required provider capabilities are missing`: `IdLE.Identity.Delete` | The provider was created without `-AllowDelete` |
 

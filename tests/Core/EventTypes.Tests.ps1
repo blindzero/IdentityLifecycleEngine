@@ -208,18 +208,16 @@ Describe 'Event types and levels' {
             $evt.Message | Should -Be 'Hi'
         }
 
-        It 'fails the EmitEvent step for a reserved or catch-all With.Type (<_>)' -ForEach @('IdLE.Run.Completed', 'Custom') {
-            $content = @"
-@{
-  Name           = 'Emit'
-  LifecycleEvent = 'Joiner'
-  Steps          = @( @{ Name = 'Emit'; Type = 'IdLE.Step.EmitEvent'; With = @{ Type = '$_' } } )
-}
-"@
-            $result = Invoke-EventTypesWorkflow -Content $content
+        # Before, only the step itself checked the type, so the run failed after earlier steps had changed something.
+        It 'rejects With.Type <Type> of EmitEvent at planning time (<Code>)' -ForEach @(
+            @{ Type = 'IdLE.Run.Completed'; Code = 'ReservedNamespace' }
+            @{ Type = 'Custom'; Code = 'InvalidEventType' }
+            @{ Type = '{{Request.Intent.EventType}}'; Code = 'ReservedNamespace' }
+        ) {
+            $wfPath = New-IdleTestWorkflowFile -FileName 'event-types-emit.psd1' -Content "@{ Name = 'Emit'; LifecycleEvent = 'Joiner'; Steps = @( @{ Name = 'Emit'; Type = 'IdLE.Step.EmitEvent'; With = @{ Type = '$Type' } } ) }"
+            $req = New-IdleTestRequest -Intent @{ EventType = 'IdLE.Custom' }
 
-            $result.Status | Should -Be 'Failed'
-            $result.Steps[0].Status | Should -Be 'Failed'
+            { New-IdlePlan -WorkflowPath $wfPath -Request $req } | Should -Throw "WithValueNotAllowed: Step 'Emit'*With.Type*${Code}:*"
         }
 
         It 'checks <Identifier> -> <Expected>' -ForEach @(

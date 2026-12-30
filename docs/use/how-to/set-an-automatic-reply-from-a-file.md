@@ -45,7 +45,6 @@ form in the file, for example `%ManagerName%`, and replace it in the host.
            IdentityKey = '{{Request.IdentityKeys.UserPrincipalName}}'
            Config      = @{
              Mode            = 'Enabled'
-             MessageFormat   = 'Html'
              InternalMessage = '{{Request.Intent.AutomaticReply}}'
            }
          }

@@ -206,6 +206,33 @@ Describe 'Entra ID provider with the real adapter' {
         @($script:Calls | Where-Object { $_.Call -like 'PATCH *' }).Count | Should -Be ([int]$Changed)
     }
 
+    # Before, the first account was used, so a step could change the wrong one.
+    It 'fails if several accounts have the mail address (regression)' {
+        Mock -ModuleName 'IdLE.Provider.EntraID' -CommandName 'Invoke-RestMethod' -ParameterFilter { "$Uri" -like '*filter=userPrincipalName*' } -MockWith { [pscustomobject]@{ value = @() } }
+        Mock -ModuleName 'IdLE.Provider.EntraID' -CommandName 'Invoke-RestMethod' -ParameterFilter { "$Uri" -like '*filter=mail*' } -MockWith {
+            [pscustomobject]@{ value = @([pscustomobject]@{ id = 'a' }, [pscustomobject]@{ id = 'b' }) }
+        }
+
+        { $script:Provider.DisableIdentity('shared@contoso.com', 't') } | Should -Throw "*Multiple users found with mail 'shared@contoso.com'*"
+        { $script:Provider.CreateIdentity('shared@contoso.com', @{}, 't') } | Should -Throw '*Multiple users found*'
+        @($script:Calls | Where-Object { $_.Call -notlike 'GET *' }).Count | Should -Be 0
+    }
+
+    # The first attempt can have created the account. The second one would find it, and the generated password would be lost.
+    It 'marks an error of the creation of an account with status <Status> as transient: <Transient>' -ForEach @(
+        @{ Status = 429; Transient = $true }
+        @{ Status = 503; Transient = $false }
+        @{ Status = 408; Transient = $false }
+    ) {
+        $script:FailOn = '^POST /users$'
+        $script:Failure = New-GraphError -Status $Status -Message 'x'
+
+        $exception = Get-TestError -Action { $script:Provider.CreateIdentity('emp-1001', @{ UserPrincipalName = 'ann@contoso.com' }, 't') }
+
+        $exception | Should -Not -BeNullOrEmpty
+        Test-TransientError -Exception $exception | Should -Be $Transient
+    }
+
     It 'creates a user with a key that is not a UPN' {
         $script:Provider.CreateIdentity('emp-1001', @{ UserPrincipalName = 'ann@contoso.com' }, 't').Changed | Should -BeTrue
         ($script:Calls[0].Body | ConvertFrom-Json).userPrincipalName | Should -Be 'ann@contoso.com'

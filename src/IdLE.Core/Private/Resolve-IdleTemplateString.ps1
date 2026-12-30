@@ -252,8 +252,6 @@ function Resolve-IdleTemplateString {
     # Commit the normalized (escape-processed) string for template matching
     $stringValue = $normalizedValue
 
-    # Parse and resolve placeholders
-    $result = $stringValue
     $pattern = '\{\{([^}]+)\}\}'
     $matches = [regex]::Matches($stringValue, $pattern)
 
@@ -293,10 +291,12 @@ function Resolve-IdleTemplateString {
         return $resolvedValue
     }
 
-    # For mixed templates (string interpolation), process all placeholders and convert to string
+    # For mixed templates (string interpolation), process all placeholders and convert to string.
+    # The result is built from left to right: an inserted value is never searched for templates or escapes.
+    $result = [System.Text.StringBuilder]::new()
+    $position = 0
 
     foreach ($match in $matches) {
-        $placeholder = $match.Groups[0].Value
         $path = $match.Groups[1].Value.Trim()
 
         # Validate path pattern and allowed roots using helper functions
@@ -309,15 +309,11 @@ function Resolve-IdleTemplateString {
         # Type validation: only scalar-ish types allowed
         & $validateScalarType $resolvedValue $path $true
 
-        # Convert to string
-        $stringReplacement = [string]$resolvedValue
-
-        # Replace placeholder
-        $result = $result.Replace($placeholder, $stringReplacement)
+        $null = $result.Append($stringValue.Substring($position, $match.Index - $position).Replace($litOpenPlaceholder, '{{'))
+        $null = $result.Append([string]$resolvedValue)
+        $position = $match.Index + $match.Length
     }
 
-    # Post-process: restore \{{ escape sequences → literal {{
-    $result = $result.Replace($litOpenPlaceholder, '{{')
-
-    return $result
+    $null = $result.Append($stringValue.Substring($position).Replace($litOpenPlaceholder, '{{'))
+    return $result.ToString()
 }

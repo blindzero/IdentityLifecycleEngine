@@ -111,6 +111,22 @@ Describe 'Template Substitution' {
             $plan.Steps[0].With.Message | Should -Be 'User John Doe (jdoe@example.com) is joining.'
         }
 
+        It 'does not resolve a template in an inserted value: <Value> (regression)' -ForEach @(
+            @{ Value = '{{Request.Intent.UserPrincipalName}}' }
+            @{ Value = "a$([char]0xE001)b" }
+        ) {
+            $wfPath = Get-TemplateTestFixture 'template-multiple'
+            $req = New-IdleTestRequest -LifecycleEvent 'Joiner' -Intent @{ DisplayName = $Value; UserPrincipalName = 'jdoe@example.com' }
+            $providers = @{
+                StepRegistry = @{ 'Test.IdLE.Step.Test' = 'Invoke-IdleTestNoopStep' }
+                StepMetadata = New-IdleTestStepMetadata -StepTypes @('Test.IdLE.Step.Test')
+            }
+
+            $plan = New-IdlePlan -WorkflowPath $wfPath -Request $req -Providers $providers
+
+            $plan.Steps[0].With.Message | Should -BeExactly "User $Value (jdoe@example.com) is joining."
+        }
+
         It 'resolves multiple Context placeholders in a single string' {
             $wfPath = Get-TemplateTestFixture 'template-context-multiple'
 

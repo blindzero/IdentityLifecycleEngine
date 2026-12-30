@@ -5,7 +5,7 @@ function ConvertTo-IdleSchemaValue {
 
     .DESCRIPTION
     Key schema properties: Type (String, Int, Bool, Hashtable, Array, Any), Required, Default,
-    AllowedValues, AllowEmpty, Keys, AllowAdditionalKeys, Items (see docs/extend/steps.md).
+    AllowedValues, AllowEmpty, Format, Keys, AllowAdditionalKeys, Items (see docs/extend/steps.md).
 
     Normalization:
     - Hashtable keys declared in Keys use the declared casing; Defaults are applied for absent keys.
@@ -100,6 +100,12 @@ function ConvertTo-IdleSchemaValue {
                 }
                 $allowedList = [string]::Join(', ', @($Schema['AllowedValues']))
                 throw (New-IdleSchemaError 'WithValueNotAllowed' "$Path must be one of: $allowedList (got '$Value').")
+            }
+            if ($Schema['Format'] -eq 'EventType') {
+                $eventTypeError = Get-IdleIdentifierNamespaceError -Kind WorkflowEventType -Identifier $Value
+                if ($null -ne $eventTypeError) {
+                    throw (New-IdleSchemaError 'WithValueNotAllowed' "${Path}: $eventTypeError")
+                }
             }
             return $Value
         }

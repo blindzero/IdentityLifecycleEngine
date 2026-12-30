@@ -19,7 +19,7 @@ function Invoke-IdleStepMailboxOutOfOfficeEnsure {
     - Config.InternalMessage: Reply to senders in the organization.
     - Config.ExternalMessage: Reply to other senders.
     - Config.ExternalAudience: Which other senders get a reply: nobody, only contacts of the user, or all.
-    - Config.MessageFormat: `Text` or `Html`. Default: `Text`.
+    - Config.MessageFormat: `Text` or `Html`. Deprecated, has no effect: the texts can always be HTML.
 
     .PARAMETER Provider
     Provider handle created by the engine (see docs/extend/steps.md).
@@ -51,7 +51,6 @@ function Invoke-IdleStepMailboxOutOfOfficeEnsure {
           Mode            = 'Scheduled'
           Start           = '2026-02-01T00:00:00Z'
           End             = '2026-02-15T00:00:00Z'
-          MessageFormat   = 'Html'
           InternalMessage = '<p>I am back on <strong>16 February</strong>.</p>'
         }
       }
@@ -72,6 +71,9 @@ function Invoke-IdleStepMailboxOutOfOfficeEnsure {
     )
 
     $config = $With.Config
+    if ($config.ContainsKey('MessageFormat')) {
+        Write-Warning "DEPRECATED: With.Config.MessageFormat is deprecated in v1.0 and will be removed in v2.0. Remove the key, it has no effect."
+    }
     if ($config.Mode -eq 'Scheduled' -and (-not $config.ContainsKey('Start') -or -not $config.ContainsKey('End'))) {
         throw "Mailbox.OutOfOffice.Ensure with Mode 'Scheduled' requires With.Config.Start and With.Config.End."
     }

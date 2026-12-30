@@ -202,12 +202,27 @@ Describe 'Invoke-IdlePlan - ExecutionOptions' {
             @{ Name = 'a profile that is no hashtable'; Options = @{ RetryProfiles = @{ P = 1 } }; Expected = "*'P' must be a hashtable*" }
             @{ Name = 'an empty DefaultRetryProfile'; Options = @{ DefaultRetryProfile = ' ' }; Expected = '*must not be an empty string*' }
             @{ Name = 'InitialDelayMilliseconds above the limit'; Options = @{ RetryProfiles = @{ P = @{ InitialDelayMilliseconds = 60001 } } }; Expected = '*InitialDelayMilliseconds must be an integer between*' }
+            @{ Name = 'InitialDelayMilliseconds above the default of MaxDelayMilliseconds'; Options = @{ RetryProfiles = @{ P = @{ InitialDelayMilliseconds = 10000 } } }; Expected = '*MaxDelayMilliseconds (5000) must be >= InitialDelayMilliseconds (10000)*' }
             @{ Name = 'BackoffFactor below 1'; Options = @{ RetryProfiles = @{ P = @{ BackoffFactor = 0.5 } } }; Expected = '*BackoffFactor must be a number >= 1.0*' }
             @{ Name = 'MaxDelayMilliseconds above the limit'; Options = @{ RetryProfiles = @{ P = @{ MaxDelayMilliseconds = 300001 } } }; Expected = '*MaxDelayMilliseconds must be an integer between*' }
             @{ Name = 'JitterRatio above 1'; Options = @{ RetryProfiles = @{ P = @{ JitterRatio = 1.5 } } }; Expected = '*JitterRatio must be a number between*' }
         ) {
             InModuleScope 'IdLE.Core' -Parameters @{ Options = $Options; Expected = $Expected } {
                 { Assert-IdleExecutionOptions -ExecutionOptions $Options } | Should -Throw -ExpectedMessage $Expected
+            }
+        }
+
+        # An error would break hosts that already pass such options.
+        It 'warns about <Name>' -ForEach @(
+            @{ Name = 'an unknown key'; Options = @{ RetryProfile = @{} }; Expected = "*unknown key 'RetryProfile'*RetryProfiles, DefaultRetryProfile*" }
+            @{ Name = 'an unknown key in a profile'; Options = @{ RetryProfiles = @{ P = @{ MaxAttempt = 9 } } }; Expected = "*'P'*unknown key 'MaxAttempt'*MaxAttempts*" }
+            @{ Name = 'DefaultRetryProfile without RetryProfiles'; Options = @{ DefaultRetryProfile = 'P' }; Expected = "*DefaultRetryProfile 'P' has no effect*" }
+        ) {
+            InModuleScope 'IdLE.Core' -Parameters @{ Options = $Options; Expected = $Expected } {
+                $warnings = @(Assert-IdleExecutionOptions -ExecutionOptions $Options 3>&1)
+
+                $warnings.Count | Should -Be 1
+                [string]$warnings[0] | Should -BeLike $Expected
             }
         }
 
@@ -219,7 +234,7 @@ Describe 'Invoke-IdlePlan - ExecutionOptions' {
                         P = @{ MaxAttempts = 3; InitialDelayMilliseconds = 100; BackoffFactor = 2; MaxDelayMilliseconds = 1000; JitterRatio = 0.2 }
                     }
                 }
-                { Assert-IdleExecutionOptions -ExecutionOptions $options } | Should -Not -Throw
+                @(Assert-IdleExecutionOptions -ExecutionOptions $options 3>&1).Count | Should -Be 0
             }
         }
     }
