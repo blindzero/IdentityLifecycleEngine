@@ -138,7 +138,7 @@ function Copy-IdleRedactedObject {
             $isOrdered = $InnerValue -is [System.Collections.Specialized.OrderedDictionary]
             $copy = if ($isOrdered) { [ordered]@{} } else { @{} }
 
-            $keys = @($InnerValue.Keys)
+            $keys = @($InnerValue.PSBase.Keys)
 
             if (-not $isOrdered) {
                 # Deterministic ordering for regular dictionaries / hashtables.

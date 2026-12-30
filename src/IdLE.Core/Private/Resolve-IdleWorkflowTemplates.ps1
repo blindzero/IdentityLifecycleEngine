@@ -88,7 +88,7 @@ function Resolve-IdleWorkflowTemplates {
     # Hashtables/dictionaries: recurse on values
     if ($Value -is [System.Collections.IDictionary]) {
         $resolved = @{}
-        foreach ($key in $Value.Keys) {
+        foreach ($key in $Value.PSBase.Keys) {
             $resolved[$key] = Resolve-IdleWorkflowTemplates -Value $Value[$key] -Request $Request -StepName $StepName -Path "$Path.$key" -Segments (@($Segments) + [string]$key) -DeferredList $DeferredList
         }
         return $resolved

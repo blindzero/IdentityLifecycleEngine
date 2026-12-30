@@ -62,7 +62,7 @@ function Assert-IdleNoScriptBlock {
 
     # Hashtable / Dictionary
     if ($InputObject -is [System.Collections.IDictionary]) {
-        foreach ($key in $InputObject.Keys) {
+        foreach ($key in $InputObject.PSBase.Keys) {
             Assert-IdleNoScriptBlock -InputObject $InputObject[$key] -Path "$Path.$key"
         }
         return
