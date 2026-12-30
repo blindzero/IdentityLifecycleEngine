@@ -114,6 +114,7 @@ not set (used by the mailbox steps: `ExchangeOnline`). Steps without `Provider` 
 | `Default` | all | Applied when the key is absent; must match `Type`; not combined with `Required`. |
 | `AllowedValues` | `String`, `Int` | Strings match case-insensitively and are normalized to the listed casing. |
 | `AllowEmpty` | `String`, `Array` | Allow `''` / `@()` (default: not allowed). |
+| `Format` | `String` | `EventType`: a type for an event that the workflow defines. `IdLE.*`, `Information`, `Warning`, `Error` and `Custom` are rejected, see [Event types](events.md#event-types). |
 | `Keys` | `Hashtable` | Nested key schemas; unknown nested keys fail. Without `Keys`, any content is accepted. |
 | `AllowAdditionalKeys` | `Hashtable`, `WithSchema` | Accept keys not listed in `Keys`. |
 | `Items` | `Array` | Key schema for every element. |
@@ -253,7 +254,7 @@ Error messages start with the code, followed by the step name, the step type and
 | `WithKeyMissing` | Required key absent or `$null`. | Plan |
 | `WithKeyUnknown` | Key not in the schema (and no `AllowAdditionalKeys`). | Plan |
 | `WithKeyTypeMismatch` | Value does not match `Type`. | Plan |
-| `WithValueNotAllowed` | Value not in `AllowedValues`, or empty without `AllowEmpty`. | Plan (State templates: execution) |
+| `WithValueNotAllowed` | Value not in `AllowedValues`, empty without `AllowEmpty`, or not valid for `Format`. | Plan (State templates: execution) |
 | `InvalidStateSchema` | Invalid `StateSchema` (missing `Keys`, invalid key schema, ...). | Catalog load |
 | `StateReferenceNotAllowed` | `State.*` in `Condition`, or in `With.Provider` / `AuthSessionName` / `AuthSessionOptions`. | Plan |
 | `StateReferenceInvalid` | No step name after `State`, or the step name is not an identifier. | Plan |

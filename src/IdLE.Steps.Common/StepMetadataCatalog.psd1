@@ -20,7 +20,7 @@
         WithSchema           = @{
             Keys = @{
                 Message = @{ Type = 'String' }
-                Type    = @{ Type = 'String' }
+                Type    = @{ Type = 'String'; Format = 'EventType' }
                 Level   = @{ Type = 'String'; AllowedValues = @('Information', 'Warning', 'Error'); Default = 'Information' }
             }
         }

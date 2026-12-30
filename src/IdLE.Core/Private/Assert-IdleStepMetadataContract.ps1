@@ -35,7 +35,7 @@ function Assert-IdleStepMetadataContract {
     $prefix = "$SourceName entry for step type '$StepType'"
     $commonKeys = @('Provider', 'AuthSessionName', 'AuthSessionOptions')
     $types = @('String', 'Int', 'Bool', 'Hashtable', 'Array', 'Any')
-    $keySchemaProperties = @('Type', 'Required', 'Default', 'AllowedValues', 'AllowEmpty', 'Keys', 'AllowAdditionalKeys', 'Items')
+    $keySchemaProperties = @('Type', 'Required', 'Default', 'AllowedValues', 'AllowEmpty', 'Format', 'Keys', 'AllowAdditionalKeys', 'Items')
     $example = "WithSchema = @{ Keys = @{ IdentityKey = @{ Type = 'String'; Required = `$true } } }"
 
     # StateSchema errors use their own code; the key schema format is shared with WithSchema.
@@ -73,6 +73,7 @@ function Assert-IdleStepMetadataContract {
         $applicability = @{
             AllowedValues       = @('String', 'Int')
             AllowEmpty          = @('String', 'Array')
+            Format              = @('String')
             Keys                = @('Hashtable')
             AllowAdditionalKeys = @('Hashtable')
             Items               = @('Array')
@@ -94,6 +95,10 @@ function Assert-IdleStepMetadataContract {
                     throw (New-IdleContractError "$Path.AllowedValues must only contain $type values.")
                 }
             }
+        }
+
+        if ($KeySchema.ContainsKey('Format') -and $KeySchema['Format'] -ne 'EventType') {
+            throw (New-IdleContractError "$Path.Format must be 'EventType' (got '$($KeySchema['Format'])').")
         }
 
         if ($KeySchema.ContainsKey('Keys')) {

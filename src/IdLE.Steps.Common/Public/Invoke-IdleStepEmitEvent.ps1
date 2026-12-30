@@ -49,17 +49,7 @@ function Invoke-IdleStepEmitEvent {
 
     $message = if ($With.ContainsKey('Message')) { [string]$With.Message } else { "Event emitted by step '$([string]$Step.Name)'." }
 
-    $eventType = 'IdLE.Step.EmitEvent.Emitted'
-    if ($With.ContainsKey('Type')) {
-        $eventType = [string]$With.Type
-        # 'IdLE.*' event types are reserved for events emitted by IdLE itself.
-        if ($eventType.StartsWith('IdLE.', [System.StringComparison]::OrdinalIgnoreCase)) {
-            throw [System.ArgumentException]::new(
-                "ReservedNamespace: Event type '$eventType' uses the reserved prefix 'IdLE.'. Workflow-defined event types must not start with 'IdLE.'.",
-                'With.Type'
-            )
-        }
-    }
+    $eventType = if ($With.ContainsKey('Type')) { [string]$With.Type } else { 'IdLE.Step.EmitEvent.Emitted' }
 
     $Context.EventSink.WriteEvent($eventType, $message, [string]$Step.Name, @{ StepType = [string]$Step.Type }, [string]$With.Level)
 }

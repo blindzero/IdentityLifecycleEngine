@@ -227,6 +227,8 @@ Describe 'Step contract' {
             @{ Case = 'Required and Default'; Metadata = @{ WithSchema = @{ Keys = @{ A = @{ Type = 'String'; Required = $true; Default = 'x' } } } }; Expected = 'InvalidWithSchema' }
             @{ Case = 'Default not matching Type'; Metadata = @{ WithSchema = @{ Keys = @{ A = @{ Type = 'Int'; Default = 'x' } } } }; Expected = 'InvalidWithSchema' }
             @{ Case = 'AllowedValues on Bool'; Metadata = @{ WithSchema = @{ Keys = @{ A = @{ Type = 'Bool'; AllowedValues = @($true) } } } }; Expected = 'InvalidWithSchema' }
+            @{ Case = 'unknown Format'; Metadata = @{ WithSchema = @{ Keys = @{ A = @{ Type = 'String'; Format = 'Mail' } } } }; Expected = 'InvalidWithSchema' }
+            @{ Case = 'Format on Int'; Metadata = @{ WithSchema = @{ Keys = @{ A = @{ Type = 'Int'; Format = 'EventType' } } } }; Expected = 'InvalidWithSchema' }
             @{ Case = 'common key declared in Keys'; Metadata = @{ WithSchema = @{ Keys = @{ Provider = @{ Type = 'String' } } } }; Expected = 'InvalidWithSchema' }
             @{ Case = 'invalid Provider entry'; Metadata = @{ Provider = @{ Alias = 'x' }; WithSchema = @{ Keys = @{} } }; Expected = 'InvalidWithSchema' }
         ) {
