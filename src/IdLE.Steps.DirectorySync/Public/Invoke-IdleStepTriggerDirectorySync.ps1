@@ -76,6 +76,8 @@ function Invoke-IdleStepTriggerDirectorySync {
     }
 
     $stepName = [string]$Step.Name
+    # Details for the event if the step fails.
+    $failure = @{}
 
     try {
         # Trigger sync cycle
@@ -120,12 +122,11 @@ function Invoke-IdleStepTriggerDirectorySync {
 
                     $lastState = if ($null -ne $stateResult) { $stateResult.State } else { 'Unknown' }
 
-                    $Context.EventSink.WriteEvent('IdLE.Step.DirectorySync.Failed', "Sync cycle wait timeout after ${timeoutSeconds}s", $stepName, @{
-                            TimeoutSeconds = $timeoutSeconds
-                            ElapsedSeconds = [int]$elapsed
-                            LastKnownState = $lastState
-                        }, 'Error')
-
+                    $failure = @{
+                        TimeoutSeconds = $timeoutSeconds
+                        ElapsedSeconds = [int]$elapsed
+                        LastKnownState = $lastState
+                    }
                     throw "TriggerDirectorySync: Timeout waiting for sync cycle to complete after ${timeoutSeconds}s. Last known state: $lastState"
                 }
 
@@ -169,9 +170,8 @@ function Invoke-IdleStepTriggerDirectorySync {
         return @{ Changed = $changed }
     }
     catch {
-        $Context.EventSink.WriteEvent('IdLE.Step.DirectorySync.Failed', "Failed to trigger or wait for sync cycle: $_", $stepName, @{
-                Error = $_.Exception.Message
-            }, 'Error')
+        $failure.Error = $_.Exception.Message
+        $Context.EventSink.WriteEvent('IdLE.Step.DirectorySync.Failed', "Failed to trigger or wait for sync cycle: $_", $stepName, $failure, 'Error')
         throw
     }
 }

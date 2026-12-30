@@ -146,7 +146,7 @@ Rules:
 | `IdLE.Step.DirectorySync.Waiting` | Information | `TimeoutSeconds`, `PollIntervalSeconds` |
 | `IdLE.Step.DirectorySync.Polled` | Information | `Attempt`, `State`, `InProgress`, `ElapsedSeconds` |
 | `IdLE.Step.DirectorySync.Completed` | Information | `Attempts`, `ElapsedSeconds` (waited) or `PolicyType` (not waited) |
-| `IdLE.Step.DirectorySync.Failed` | Error | `TimeoutSeconds`, `ElapsedSeconds`, `LastKnownState` (timeout) or `Error` |
+| `IdLE.Step.DirectorySync.Failed` | Error | `Error`; after a timeout also `TimeoutSeconds`, `ElapsedSeconds`, `LastKnownState` |
 | `IdLE.Step.PruneEntitlements.Planned` | Information | `Kind`, `KeepCount`, `PruneCount` |
 | `IdLE.Step.PruneEntitlements.EntitlementRevoked` | Information | `Kind`, `EntitlementId` |
 | `IdLE.Step.PruneEntitlements.EntitlementSkipped` | Warning | `Kind`, `EntitlementId`, `Reason` |
