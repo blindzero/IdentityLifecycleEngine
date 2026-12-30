@@ -37,9 +37,8 @@ tags, see [Versions and compatibility](./compatibility.md).
 3. Merge the changes with a pull request, and wait until CI on `main` is green. If the pull request contains a snapshot,
    continue immediately: the website already shows the new version.
 
-4. Optional: test the package without a tag. Start **Actions → Release → Run workflow** for `main` with a tag name such as
-   `dryrun-20260101`. Leave `publish_release` and `publish_psgallery` on **false**. The package is in the artifacts of the
-   run.
+4. Optional: test the package without a tag. Start **Actions → Release → Run workflow** for `main`. As the tag name, use
+   the new version with a label, for example `v1.2.0-dryrun`. Leave `publish_release` and `publish_psgallery` on **false**. The files of the release are in the artifacts of the run.
 
 5. Create the tag on the newest commit of `main` and push it:
 
@@ -50,8 +49,8 @@ tags, see [Versions and compatibility](./compatibility.md).
    git push origin v1.2.0
    ```
 
-   The [release workflow](./ci.md#release-workflow) checks the release, builds the package, tests the installation and
-   creates the release on GitHub.
+   The [release workflow](./ci.md#release-workflow) checks the version, builds the ZIP file and creates the release on
+   GitHub. Then it builds the package for the PowerShell Gallery and tests the installation.
 
 6. For a stable release, approve the job for the PowerShell Gallery in the run of the workflow.
 

@@ -25,7 +25,7 @@ in the package `IdLE`. From 1.0 on, documented contracts work in all 1.x version
 
 | Case | Rule |
 | --- | --- |
-| A contract changes | IdLE also supports the old form, for example with an alias. It writes a warning if the old form is used. |
+| A contract changes | IdLE also supports the old form in all 1.x versions. It has an alias, or IdLE converts it to the new form. IdLE writes a warning if the old form is used. |
 | Users must change their own workflows, host scripts, step types or providers | Breaking change, needs a new major version |
 
 ## Breaking changes
@@ -40,6 +40,7 @@ These changes need a new major version, unless the old form still works.
 | Handler of a step type | Change the parameters that it gets, or the result that it may return |
 | Metadata of a step type | Remove or rename a key, or reject metadata that was valid before |
 | Provider | Remove, rename or add a required method, or change its parameters or its result |
+| Broker, event sink | Rename the method that the engine calls, add another required method, or change the parameters or the result |
 | Event type of IdLE | Remove or rename it, or remove a documented data field |
 | Capability | Remove or rename it |
 
