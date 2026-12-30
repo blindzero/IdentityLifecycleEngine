@@ -105,6 +105,29 @@ Describe 'Copy-IdleRedactedObject - deterministic redaction utility' {
                 $copy.self | Should -Be '[REDACTED]'
             }
 
+            It 'copies an object that is used in several places, because this is no cycle (regression)' {
+                $shared = [pscustomobject]@{ name = 'Sales' }
+                $list = [string[]]@('a', 'b')
+                $value = @{ first = $shared; second = @{ again = $shared }; oldValue = $list; newValue = $list }
+
+                $copy = Copy-IdleRedactedObject -Value $value
+
+                $copy.first.name | Should -Be 'Sales'
+                $copy.second.again.name | Should -Be 'Sales'
+                $copy.oldValue | Should -Be @('a', 'b')
+                $copy.newValue | Should -Be @('a', 'b')
+            }
+
+            It 'handles a cycle over several objects' {
+                $parent = [pscustomobject]@{ name = 'parent'; child = $null }
+                $parent.child = @{ name = 'child'; parents = @($parent) }
+
+                $copy = Copy-IdleRedactedObject -Value $parent
+
+                $copy.child.name | Should -Be 'child'
+                $copy.child.parents | Should -Be @('[REDACTED]')
+            }
+
             It 'supports a custom redaction marker' {
                 $input = @{
                     password = 'secret'
