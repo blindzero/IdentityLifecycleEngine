@@ -44,7 +44,7 @@ function Test-IdleWorkflowStepInput {
     $reportedTypes = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
     foreach ($step in @($Steps)) {
-        # Structural problems (no hashtable, missing Name or Type) are reported by Test-IdleStepDefinition.
+        # Structural problems (no hashtable, missing Name or Type) are reported by Test-IdleWorkflowSchema.
         if ($step -isnot [System.Collections.IDictionary]) { continue }
 
         $stepName = [string]$step['Name']
