@@ -167,9 +167,9 @@ host process, it returns `@{ AuthSessionType = 'HostProcess' }`. The provider re
 `IdLE.HostProcessAuthSession`. A provider that does not support this identity, or that does not know the form of a session,
 must fail. It must not use another identity.
 
-During execution, the engine acquires the session on the first call of a provider method that needs it. It passes the
-session to the `AuthSession` parameter of the method. The step selects the session with `With.AuthSessionName` (`Name`) and
-`With.AuthSessionOptions` (`Options`):
+The engine acquires the session on the first call of a provider method that needs it, during execution and for context
+resolvers during planning. It passes the session to the `AuthSession` parameter of the method. The step or context resolver
+selects the session with `With.AuthSessionName` (`Name`) and `With.AuthSessionOptions` (`Options`):
 
 - `Name` identifies the requested session (e.g. `Graph`, `ExchangeOnline`, `Ldap`, ...).
 - `Options` is an optional **data-only** hashtable.
@@ -198,7 +198,7 @@ The broker must expose a method:
 
 ### Enrichment
 
-The execution context may enrich the broker request with common run metadata, such as:
+The engine adds these values of the request to `Options`, if the request contains them:
 
 - `CorrelationId`
 - `Actor`

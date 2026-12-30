@@ -70,6 +70,9 @@ function Invoke-IdleContextResolvers {
 
     $readOnlyCapabilities = @(Get-IdleReadOnlyCapabilities)
     $resolvedOutputs = @{}
+    $providerContext = New-IdleProviderContext -Providers $Providers `
+        -CorrelationId (Get-IdlePropertyValue -Object $Request -Name 'CorrelationId') `
+        -Actor (Get-IdlePropertyValue -Object $Request -Name 'Actor')
 
     $i = 0
     foreach ($resolver in @($Resolvers)) {
@@ -124,11 +127,13 @@ function Invoke-IdleContextResolvers {
 
         # --- Auth session ---
         # Supports With.AuthSessionName + With.AuthSessionOptions using the same pattern as steps.
-        $authSession = $null
-        $authBroker = Get-IdleAuthSessionBroker -Providers $Providers
         $authSessionKey = 'Default'
-        if ($with.Contains('AuthSessionName') -and -not [string]::IsNullOrWhiteSpace([string]$with.AuthSessionName)) {
-            $authSessionKey = [string]$with.AuthSessionName
+        if ([string]::IsNullOrWhiteSpace([string]$with['AuthSessionName'])) {
+            Write-IdleAuthSessionOptionsWarning -With $with -Source $resolverPath
+        }
+        else {
+            $authSessionKey = [string]$with['AuthSessionName']
+            Assert-IdleContextPathSegment -Value $authSessionKey -Label 'AuthSessionName' -ResolverPath $resolverPath
         }
 
         # Each resolver owns its scoped output path; a second resolver for the same capability, provider and
@@ -141,81 +146,32 @@ function Invoke-IdleContextResolvers {
         }
         $resolvedOutputs[$outputKey] = $resolverPath
 
-        if ($with -is [System.Collections.IDictionary] -and $with.Contains('AuthSessionName') -and -not [string]::IsNullOrWhiteSpace([string]$with.AuthSessionName)) {
-            $sessionName = [string]$with.AuthSessionName
-            $sessionOptions = if ($with.Contains('AuthSessionOptions')) { $with.AuthSessionOptions } else { $null }
-            if ($null -ne $sessionOptions -and $sessionOptions -isnot [hashtable]) {
-                throw [System.ArgumentException]::new("$resolverPath 'With.AuthSessionOptions' must be a hashtable.", 'Workflow')
-            }
-
-            # --- Validate auth session key as a context path segment ---
-            Assert-IdleContextPathSegment -Value $authSessionKey -Label 'AuthSessionName' -ResolverPath $resolverPath
-
-            if ($null -eq $authBroker) {
-                throw [System.ArgumentException]::new(
-                    "$resolverPath specifies With.AuthSessionName '$sessionName' but no AuthSessionBroker was found in Providers.",
-                    'Providers'
-                )
-            }
-
-            $needsAuthSession = $true
-        }
-        else {
-            # An empty name requests the default session of the broker, as for steps.
-            Write-IdleAuthSessionOptionsWarning -With $with -Source $resolverPath
-            $sessionName = ''
-            $sessionOptions = $null
-
-            $methodName = if ($capability -eq 'IdLE.Entitlement.List') { 'ListEntitlements' } else { 'GetIdentity' }
-            $providerMethod = $Providers[$resolvedProviderAlias].PSObject.Methods[$methodName]
-            $needsAuthSession = $null -ne $providerMethod -and (Test-IdleProviderMethodParameter -ProviderMethod $providerMethod -ParameterName 'AuthSession')
-
-            if ($needsAuthSession -and $null -eq $authBroker) {
-                throw [System.ArgumentException]::new(
-                    "${resolverPath}: Provider '$resolvedProviderAlias' needs an auth session, but no AuthSessionBroker was found in Providers.",
-                    'Providers'
-                )
-            }
-        }
-
-        if ($needsAuthSession) {
-            try {
-                $authSession = Request-IdleAuthSession -Broker $authBroker -Name $sessionName -Options $sessionOptions
-            }
-            catch {
-                throw [System.InvalidOperationException]::new("${resolverPath}: $($_.Exception.Message)", $_.Exception)
-            }
-        }
-
         # --- Dispatch ---
-        # Wrap in try/catch to ensure provider exceptions are always terminating and include
-        # resolver context in the error message, rather than silently continuing with a null
-        # result that later causes confusing template resolution failures.
-        $result = $null
+        # Every error stops the planning and names the resolver. Without the result, later errors would be confusing.
         try {
-            $result = Invoke-IdleResolverCapabilityDispatch `
-                -Capability $capability `
-                -ProviderAlias $resolvedProviderAlias `
-                -Providers $Providers `
-                -With $with `
-                -AuthSession $authSession `
-                -ResolverPath $resolverPath
+            $provider = New-IdleProviderHandle -Context $providerContext -Alias $resolvedProviderAlias `
+                -AuthSessionName $with['AuthSessionName'] -AuthSessionOptions $with['AuthSessionOptions']
+            $result = Invoke-IdleResolverCapabilityDispatch -Capability $capability -Provider $provider -With $with
         }
         catch {
+            # The handle is called as a method, which wraps every exception.
+            $exception = $_.Exception
+            if ($exception -is [System.Management.Automation.MethodInvocationException] -and $null -ne $exception.InnerException) {
+                $exception = $exception.InnerException
+            }
             throw [System.InvalidOperationException]::new(
-                "${resolverPath}: Provider '$resolvedProviderAlias' failed while resolving capability '$capability'. $($_.Exception.Message)",
-                $_.Exception
+                "${resolverPath}: Provider '$resolvedProviderAlias' failed while resolving capability '$capability'. $($exception.Message)",
+                $exception
             )
         }
 
-        # --- Annotate entitlement results with source metadata ---
+        # --- Add the source ---
+        $source = @{ SourceProvider = $resolvedProviderAlias; SourceAuthSessionName = $authSessionKey }
         if ($capability -eq 'IdLE.Entitlement.List') {
-            $result = @(Add-IdleEntitlementSourceMetadata -Entitlements @($result) -SourceProvider $resolvedProviderAlias -SourceAuthSessionName $authSessionKey)
+            $result = @($result | Where-Object { $null -ne $_ } | ForEach-Object { Add-IdleSourceMetadata -InputObject $_ @source })
         }
-
-        # --- Annotate profile result with source metadata ---
-        if ($capability -eq 'IdLE.Identity.Read') {
-            $result = Add-IdleProfileSourceMetadata -Profile $result -SourceProvider $resolvedProviderAlias -SourceAuthSessionName $authSessionKey
+        elseif ($null -ne $result) {
+            $result = Add-IdleSourceMetadata -InputObject $result @source
         }
 
         # --- Write to provider/auth-scoped path (source of truth) ---
@@ -272,128 +228,45 @@ function Assert-IdleContextPathSegment {
     }
 }
 
-function Add-IdleEntitlementSourceMetadata {
+function Add-IdleSourceMetadata {
     <#
     .SYNOPSIS
-    Annotates each entitlement entry with SourceProvider and SourceAuthSessionName metadata.
+    Adds SourceProvider and SourceAuthSessionName to an entitlement or a profile.
 
     .DESCRIPTION
-    Ensures every entitlement returned by IdLE.Entitlement.List resolvers carries source
-    information to support auditing, per-provider filtering, and merged view semantics.
+    The views combine the results of several providers and sessions. These properties show where an entry comes from.
 
-    .PARAMETER Entitlements
-    Array of entitlement objects (hashtables or PSCustomObjects).
+    .PARAMETER InputObject
+    Entitlement or profile. A hashtable is copied, an object gets two new properties.
 
     .PARAMETER SourceProvider
-    The provider alias that produced these entitlements.
+    Provider alias.
 
     .PARAMETER SourceAuthSessionName
-    The auth session key used ('Default' if no explicit session was specified).
-
-    .OUTPUTS
-    Object[]
+    Name of the auth session, or 'Default'.
     #>
     [CmdletBinding()]
-    [OutputType([object[]])]
     param(
-        [Parameter()]
-        [AllowNull()]
-        [AllowEmptyCollection()]
-        [object[]] $Entitlements,
+        [Parameter(Mandatory)]
+        [object] $InputObject,
 
         [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
         [string] $SourceProvider,
 
         [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
         [string] $SourceAuthSessionName
     )
 
-    if ($null -eq $Entitlements -or $Entitlements.Count -eq 0) {
-        return @()
+    $source = @{ SourceProvider = $SourceProvider; SourceAuthSessionName = $SourceAuthSessionName }
+
+    if ($InputObject -is [System.Collections.IDictionary]) {
+        $copy = @{}
+        foreach ($key in $InputObject.PSBase.Keys) { $copy[$key] = $InputObject[$key] }
+        foreach ($key in $source.Keys) { $copy[$key] = $source[$key] }
+        return $copy
     }
 
-    $result = [System.Collections.Generic.List[object]]::new()
-    foreach ($item in $Entitlements) {
-        if ($null -eq $item) {
-            # Skip null entries; provider implementations must not return null items in an entitlement list.
-            continue
-        }
-
-        if ($item -is [System.Collections.IDictionary]) {
-            $enriched = @{}
-            foreach ($key in $item.Keys) { $enriched[$key] = $item[$key] }
-            $enriched['SourceProvider'] = $SourceProvider
-            $enriched['SourceAuthSessionName'] = $SourceAuthSessionName
-            $result.Add($enriched)
-        }
-        else {
-            # PSCustomObject or other reference type — add properties non-destructively
-            $item | Add-Member -MemberType NoteProperty -Name 'SourceProvider' -Value $SourceProvider -Force
-            $item | Add-Member -MemberType NoteProperty -Name 'SourceAuthSessionName' -Value $SourceAuthSessionName -Force
-            $result.Add($item)
-        }
-    }
-
-    return @($result)
-}
-
-function Add-IdleProfileSourceMetadata {
-    <#
-    .SYNOPSIS
-    Annotates a profile object with SourceProvider and SourceAuthSessionName metadata.
-
-    .DESCRIPTION
-    Ensures every profile returned by IdLE.Identity.Read resolvers carries source
-    information to support auditing and view semantics (including identifying which
-    provider/session a profile came from in aggregated views).
-
-    .PARAMETER Profile
-    The profile object (hashtable or PSCustomObject) to annotate.
-
-    .PARAMETER SourceProvider
-    The provider alias that produced the profile.
-
-    .PARAMETER SourceAuthSessionName
-    The auth session key used ('Default' if no explicit session was specified).
-
-    .OUTPUTS
-    Object
-    #>
-    [CmdletBinding()]
-    [OutputType([object])]
-    param(
-        [Parameter()]
-        [AllowNull()]
-        [object] $Profile,
-
-        [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string] $SourceProvider,
-
-        [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string] $SourceAuthSessionName
-    )
-
-    if ($null -eq $Profile) {
-        return $null
-    }
-
-    if ($Profile -is [System.Collections.IDictionary]) {
-        $enriched = @{}
-        foreach ($key in $Profile.Keys) { $enriched[$key] = $Profile[$key] }
-        $enriched['SourceProvider'] = $SourceProvider
-        $enriched['SourceAuthSessionName'] = $SourceAuthSessionName
-        return $enriched
-    }
-    else {
-        # PSCustomObject or other reference type — add properties non-destructively
-        $Profile | Add-Member -MemberType NoteProperty -Name 'SourceProvider' -Value $SourceProvider -Force
-        $Profile | Add-Member -MemberType NoteProperty -Name 'SourceAuthSessionName' -Value $SourceAuthSessionName -Force
-        return $Profile
-    }
+    return $InputObject | Add-Member -NotePropertyMembers $source -Force -PassThru
 }
 
 function Build-IdleContextResolverViews {
@@ -463,156 +336,37 @@ function Build-IdleContextResolverViews {
         return
     }
 
-    if ($Capability -eq 'IdLE.Entitlement.List') {
-        $globalList = [System.Collections.Generic.List[object]]::new()
-        $perProviderLists = @{}
-        $perSessionLists = @{}
-        $perProviderSessionLists = @{}
+    # View path -> all values, sorted by provider alias and then by auth session key. Every view is written, also without
+    # values, so that it never contains data of an earlier run.
+    $views = [ordered]@{ 'Views' = [System.Collections.Generic.List[object]]::new() }
+    foreach ($providerAlias in @($providersNode.Keys | Sort-Object)) {
+        $providerNode = $providersNode[$providerAlias]
+        if ($providerNode -isnot [System.Collections.IDictionary]) { continue }
 
-        # Stable ordering: sorted by ProviderAlias, then AuthSessionKey
-        $sortedProviders = @($providersNode.Keys | Sort-Object)
-        foreach ($providerAlias in $sortedProviders) {
-            $providerNode = $providersNode[$providerAlias]
-            if ($null -eq $providerNode -or -not ($providerNode -is [System.Collections.IDictionary])) { continue }
+        $providerView = "Views.Providers.$providerAlias"
+        $views[$providerView] = [System.Collections.Generic.List[object]]::new()
 
-            # Always initialize tracking for this provider so stale views are overwritten even when empty.
-            if (-not $perProviderLists.Contains($providerAlias)) {
-                $perProviderLists[$providerAlias] = [System.Collections.Generic.List[object]]::new()
-            }
-            if (-not $perProviderSessionLists.Contains($providerAlias)) {
-                $perProviderSessionLists[$providerAlias] = @{}
-            }
+        foreach ($authKey in @($providerNode.Keys | Sort-Object)) {
+            if ($providerNode[$authKey] -isnot [System.Collections.IDictionary]) { continue }
 
-            $sortedAuthKeys = @($providerNode.Keys | Sort-Object)
-            foreach ($authKey in $sortedAuthKeys) {
-                $authNode = $providerNode[$authKey]
-                if ($null -eq $authNode -or -not ($authNode -is [System.Collections.IDictionary])) { continue }
-
-                # Always initialize tracking for this session so stale views are overwritten even when empty.
-                if (-not $perSessionLists.Contains($authKey)) {
-                    $perSessionLists[$authKey] = [System.Collections.Generic.List[object]]::new()
-                }
-                if (-not $perProviderSessionLists[$providerAlias].Contains($authKey)) {
-                    $perProviderSessionLists[$providerAlias][$authKey] = [System.Collections.Generic.List[object]]::new()
-                }
-
-                # Navigate the CapabilitySubPath within the auth node; null means not yet populated.
-                $items = Get-IdleValueByPath -Object $authNode -Path $CapabilitySubPath
-                if ($null -eq $items) { continue }
-
-                foreach ($item in @($items)) {
-                    $globalList.Add($item)
-                    $perProviderLists[$providerAlias].Add($item)
-                    $perSessionLists[$authKey].Add($item)
-                    $perProviderSessionLists[$providerAlias][$authKey].Add($item)
-                }
-            }
-        }
-
-        # Always write all views (including empty arrays) to ensure stale data from prior runs is cleared.
-        Set-IdleContextValue -Context $Context -Path "Views.$CapabilitySubPath" -Value @($globalList)
-
-        foreach ($providerAlias in ($perProviderLists.Keys | Sort-Object)) {
-            Set-IdleContextValue -Context $Context -Path "Views.Providers.$providerAlias.$CapabilitySubPath" -Value @($perProviderLists[$providerAlias])
-        }
-
-        foreach ($authKey in ($perSessionLists.Keys | Sort-Object)) {
-            Set-IdleContextValue -Context $Context -Path "Views.Sessions.$authKey.$CapabilitySubPath" -Value @($perSessionLists[$authKey])
-        }
-
-        foreach ($pAlias in ($perProviderSessionLists.Keys | Sort-Object)) {
-            foreach ($aKey in ($perProviderSessionLists[$pAlias].Keys | Sort-Object)) {
-                Set-IdleContextValue -Context $Context -Path "Views.Providers.$pAlias.Sessions.$aKey.$CapabilitySubPath" -Value @($perProviderSessionLists[$pAlias][$aKey])
-            }
-        }
-        return
-    }
-
-    if ($Capability -eq 'IdLE.Identity.Read') {
-        # Profile views use last-non-null-wins with deterministic (sorted) ordering.
-        # When multiple profiles exist for a view scope, the last non-null profile in sort order wins.
-        # All views (including null) are always written to clear stale data from prior runs.
-        $globalProfile = $null
-        $perProviderProfiles = @{}
-        $perSessionProfiles = @{}
-        $perProviderSessionProfiles = @{}
-
-        # Stable ordering: sorted by ProviderAlias, then AuthSessionKey
-        $sortedProviders = @($providersNode.Keys | Sort-Object)
-        foreach ($providerAlias in $sortedProviders) {
-            $providerNode = $providersNode[$providerAlias]
-            if ($null -eq $providerNode -or -not ($providerNode -is [System.Collections.IDictionary])) { continue }
-
-            # Always initialize tracking for this provider so stale views are overwritten even when null.
-            if (-not $perProviderProfiles.Contains($providerAlias)) {
-                $perProviderProfiles[$providerAlias] = $null
-            }
-            if (-not $perProviderSessionProfiles.Contains($providerAlias)) {
-                $perProviderSessionProfiles[$providerAlias] = @{}
-            }
-
-            $sortedAuthKeys = @($providerNode.Keys | Sort-Object)
-            foreach ($authKey in $sortedAuthKeys) {
-                $authNode = $providerNode[$authKey]
-                if ($null -eq $authNode -or -not ($authNode -is [System.Collections.IDictionary])) { continue }
-
-                # Always initialize tracking for this session so stale views are overwritten even when null.
-                if (-not $perSessionProfiles.Contains($authKey)) {
-                    $perSessionProfiles[$authKey] = $null
-                }
-
-                $profile = Get-IdleValueByPath -Object $authNode -Path $CapabilitySubPath
-
-                # Aggregated views use last-non-null-wins semantics.
-                if ($null -ne $profile) { $globalProfile = $profile }
-                if ($null -ne $profile) { $perProviderProfiles[$providerAlias] = $profile }
-                if ($null -ne $profile) { $perSessionProfiles[$authKey] = $profile }
-
-                # Per-provider+session view: always write exact value (even null).
-                $perProviderSessionProfiles[$providerAlias][$authKey] = $profile
-            }
-        }
-
-        # Always write all views (including null) to ensure stale data from prior runs is cleared.
-        Set-IdleContextValue -Context $Context -Path "Views.$CapabilitySubPath" -Value $globalProfile
-
-        foreach ($pAlias in ($perProviderProfiles.Keys | Sort-Object)) {
-            Set-IdleContextValue -Context $Context -Path "Views.Providers.$pAlias.$CapabilitySubPath" -Value $perProviderProfiles[$pAlias]
-        }
-
-        foreach ($aKey in ($perSessionProfiles.Keys | Sort-Object)) {
-            Set-IdleContextValue -Context $Context -Path "Views.Sessions.$aKey.$CapabilitySubPath" -Value $perSessionProfiles[$aKey]
-        }
-
-        foreach ($pAlias in ($perProviderSessionProfiles.Keys | Sort-Object)) {
-            foreach ($aKey in ($perProviderSessionProfiles[$pAlias].Keys | Sort-Object)) {
-                Set-IdleContextValue -Context $Context -Path "Views.Providers.$pAlias.Sessions.$aKey.$CapabilitySubPath" -Value $perProviderSessionProfiles[$pAlias][$aKey]
+            $values = @(Get-IdleValueByPath -Object $providerNode[$authKey] -Path $CapabilitySubPath | Where-Object { $null -ne $_ })
+            foreach ($view in 'Views', $providerView, "Views.Sessions.$authKey", "$providerView.Sessions.$authKey") {
+                if (-not $views.Contains($view)) { $views[$view] = [System.Collections.Generic.List[object]]::new() }
+                $views[$view].AddRange($values)
             }
         }
     }
-}
 
-function Get-IdleAuthSessionBroker {
-    <#
-    .SYNOPSIS
-    Extracts the AuthSessionBroker from a Providers map (if present).
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter()]
-        [AllowNull()]
-        [object] $Providers
-    )
-
-    if ($null -eq $Providers -or -not ($Providers -is [System.Collections.IDictionary])) {
-        return $null
+    foreach ($view in $views.Keys) {
+        if ($Capability -eq 'IdLE.Entitlement.List') {
+            $value = $views[$view].ToArray()
+        }
+        else {
+            # A profile is one object: the last one counts.
+            $value = $views[$view] | Select-Object -Last 1
+        }
+        Set-IdleContextValue -Context $Context -Path "$view.$CapabilitySubPath" -Value $value
     }
-
-    if ($Providers.ContainsKey('AuthSessionBroker')) {
-        return $Providers['AuthSessionBroker']
-    }
-
-    return $null
 }
 
 function Select-IdleResolverProviderAlias {
@@ -647,7 +401,7 @@ function Select-IdleResolverProviderAlias {
 
     if (-not [string]::IsNullOrWhiteSpace($ProviderAlias)) {
         # Explicit provider alias
-        if ($null -eq $Providers -or -not ($Providers -is [System.Collections.IDictionary]) -or -not $Providers.ContainsKey($ProviderAlias)) {
+        if ($null -eq $Providers -or -not ($Providers -is [System.Collections.IDictionary]) -or -not $Providers.Contains($ProviderAlias)) {
             throw [System.ArgumentException]::new(
                 "$ResolverPath references provider '$ProviderAlias' but no provider with that alias was found in the Providers map.",
                 'Providers'
@@ -666,7 +420,6 @@ function Select-IdleResolverProviderAlias {
         foreach ($alias in $sortedAliases) {
             $p = $Providers[$alias]
             if ($null -eq $p) { continue }
-            if (-not ($p -is [psobject])) { continue }
             if (-not ($p.PSObject.Methods.Name -contains 'GetCapabilities')) { continue }
 
             $caps = $p.GetCapabilities()
@@ -700,12 +453,16 @@ function Select-IdleResolverProviderAlias {
 function Invoke-IdleResolverCapabilityDispatch {
     <#
     .SYNOPSIS
-    Dispatches a read-only capability call to the provider.
+    Calls the provider method of a read-only capability.
 
-    .DESCRIPTION
-    Maps the capability identifier to the appropriate provider method and invokes it
-    with parameters extracted from the With hashtable. Passes AuthSession to methods
-    that support it (backwards-compatible).
+    .PARAMETER Capability
+    Capability of the resolver.
+
+    .PARAMETER Provider
+    Provider handle (see New-IdleProviderHandle).
+
+    .PARAMETER With
+    With of the resolver: IdentityKey, and Kind for IdLE.Entitlement.List.
     #>
     [CmdletBinding()]
     param(
@@ -714,112 +471,35 @@ function Invoke-IdleResolverCapabilityDispatch {
         [string] $Capability,
 
         [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string] $ProviderAlias,
-
-        [Parameter(Mandatory)]
         [ValidateNotNull()]
-        [object] $Providers,
-
-        [Parameter()]
-        [AllowNull()]
-        [System.Collections.IDictionary] $With,
-
-        [Parameter()]
-        [AllowNull()]
-        [object] $AuthSession,
+        [object] $Provider,
 
         [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string] $ResolverPath
+        [System.Collections.IDictionary] $With
     )
 
-    $provider = $Providers[$ProviderAlias]
-
-    switch ($Capability) {
-        'IdLE.Entitlement.List' {
-            if ($null -eq $With -or -not $With.Contains('IdentityKey') -or [string]::IsNullOrWhiteSpace([string]$With.IdentityKey)) {
-                throw [System.ArgumentException]::new(
-                    "$ResolverPath with capability 'IdLE.Entitlement.List' requires With.IdentityKey (non-empty string).",
-                    'Workflow'
-                )
-            }
-
-            $identityKey = [string]$With.IdentityKey
-
-            # Optional Kind narrows the listing (e.g. Entra ID then skips Administrative Unit calls and
-            # does not need their Graph permissions).
-            $kind = $null
-            if ($With.Contains('Kind') -and $null -ne $With.Kind) {
-                if ($With.Kind -isnot [string] -or [string]::IsNullOrWhiteSpace($With.Kind)) {
-                    throw [System.ArgumentException]::new(
-                        "$ResolverPath with capability 'IdLE.Entitlement.List': With.Kind must be a non-empty string.",
-                        'Workflow'
-                    )
-                }
-                $kind = [string]$With.Kind
-            }
-
-            $method = $provider.PSObject.Methods['ListEntitlements']
-            if ($null -eq $method) {
-                throw [System.InvalidOperationException]::new(
-                    "${ResolverPath}: Provider '$ProviderAlias' does not implement 'ListEntitlements', which is required for capability 'IdLE.Entitlement.List'."
-                )
-            }
-
-            # Contract order: ListEntitlements(IdentityKey[, AuthSession][, Kind]).
-            $arguments = [System.Collections.Generic.List[object]]::new()
-            $arguments.Add($identityKey)
-            $supportsAuthSession = Test-IdleProviderMethodParameter -ProviderMethod $method -ParameterName 'AuthSession'
-            $passKind = $null -ne $kind -and (Test-IdleProviderMethodParameter -ProviderMethod $method -ParameterName 'Kind')
-            if ($supportsAuthSession -and ($null -ne $AuthSession -or $passKind)) {
-                $arguments.Add($AuthSession)
-            }
-            if ($passKind) {
-                $arguments.Add($kind)
-            }
-
-            $entitlements = @($method.Invoke($arguments.ToArray()))
-            if ($null -eq $kind) {
-                return $entitlements
-            }
-
-            # Filtered here as well so that providers without a Kind parameter behave the same.
-            return @($entitlements | Where-Object {
-                    [string]::Equals([string](Get-IdlePropertyValue -Object $_ -Name 'Kind'), $kind, [System.StringComparison]::OrdinalIgnoreCase)
-                })
-        }
-
-        'IdLE.Identity.Read' {
-            if ($null -eq $With -or -not $With.Contains('IdentityKey') -or [string]::IsNullOrWhiteSpace([string]$With.IdentityKey)) {
-                throw [System.ArgumentException]::new(
-                    "$ResolverPath with capability 'IdLE.Identity.Read' requires With.IdentityKey (non-empty string).",
-                    'Workflow'
-                )
-            }
-
-            $identityKey = [string]$With.IdentityKey
-
-            $method = $provider.PSObject.Methods['GetIdentity']
-            if ($null -eq $method) {
-                throw [System.InvalidOperationException]::new(
-                    "${ResolverPath}: Provider '$ProviderAlias' does not implement 'GetIdentity', which is required for capability 'IdLE.Identity.Read'."
-                )
-            }
-
-            $supportsAuthSession = Test-IdleProviderMethodParameter -ProviderMethod $method -ParameterName 'AuthSession'
-            if ($supportsAuthSession -and $null -ne $AuthSession) {
-                return $provider.GetIdentity($identityKey, $AuthSession)
-            }
-            return $provider.GetIdentity($identityKey)
-        }
-
-        default {
-            throw [System.InvalidOperationException]::new(
-                "${ResolverPath}: No dispatch defined for capability '$Capability'. This is an engine bug."
-            )
-        }
+    $identityKey = [string]$With['IdentityKey']
+    if ([string]::IsNullOrWhiteSpace($identityKey)) {
+        throw [System.ArgumentException]::new("Capability '$Capability' requires With.IdentityKey (non-empty string).", 'Workflow')
     }
+
+    if ($Capability -eq 'IdLE.Identity.Read') {
+        return $Provider.Invoke('GetIdentity', @($identityKey))
+    }
+
+    # Optional Kind narrows the listing (e.g. Entra ID then skips Administrative Unit calls and does not need their
+    # Graph permissions).
+    $kind = $With['Kind']
+    if ($null -ne $kind -and ($kind -isnot [string] -or [string]::IsNullOrWhiteSpace($kind))) {
+        throw [System.ArgumentException]::new('With.Kind must be a non-empty string.', 'Workflow')
+    }
+
+    [object[]] $arguments = @($identityKey)
+    if ($null -ne $kind -and $Provider.HasParameter('ListEntitlements', 'Kind')) { $arguments += $kind }
+    $entitlements = @($Provider.Invoke('ListEntitlements', $arguments))
+
+    # Filtered here as well, so that providers without a Kind parameter behave the same.
+    return $entitlements | Where-Object { $null -eq $kind -or [string](Get-IdlePropertyValue -Object $_ -Name 'Kind') -eq $kind }
 }
 
 function Set-IdleContextValue {

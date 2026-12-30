@@ -308,6 +308,21 @@ Describe 'New-IdlePlan - ContextResolvers' {
             $viewEntitlements[0].Id | Should -Be 'auth-grp'
         }
 
+        # Before, these values were only in the options during execution.
+        It 'gives CorrelationId and Actor to the broker (regression)' {
+            $broker = [pscustomobject]@{ Options = $null }
+            $broker | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value { param($Name, $Options) $this.Options = $Options; 'token' }
+            $provider = [pscustomobject]@{}
+            $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value { @('IdLE.Entitlement.List') }
+            $provider | Add-Member -MemberType ScriptMethod -Name ListEntitlements -Value { param($IdentityKey, $AuthSession) }
+            $request = New-IdleRequest -LifecycleEvent 'Joiner' -Actor 'HR system' -CorrelationId 'c-1'
+
+            $null = New-IdlePlan -WorkflowPath (Join-Path $script:FixturesPath 'resolver-with-auth-session.psd1') -Request $request -Providers @{ Identity = $provider; AuthSessionBroker = $broker }
+
+            $broker.Options.Actor | Should -Be 'HR system'
+            $broker.Options.CorrelationId | Should -Be 'c-1'
+        }
+
         Context 'without AuthSessionName' {
             BeforeEach {
                 $script:SessionWorkflow = New-IdleTestWorkflowFile -FileName 'resolver-default-session.psd1' -Content @'
@@ -346,7 +361,7 @@ Describe 'New-IdlePlan - ContextResolvers' {
 
             # Otherwise the provider for Active Directory uses the account of the host process, although nobody selected it.
             It 'does not call the provider <Case>' -ForEach @(
-                @{ Case = 'without a broker'; Broker = { $null }; Message = '*needs an auth session, but no AuthSessionBroker was found*' }
+                @{ Case = 'without a broker'; Broker = { $null }; Message = '*No AuthSessionBroker configured*' }
                 @{ Case = 'if the broker has no default session'; Message = '*No default auth session*'
                     Broker = { New-IdleAuthSession -SessionMap @{ @{ AuthSessionName = 'AD' } = 'token' } -AuthSessionType 'OAuth' }
                 }

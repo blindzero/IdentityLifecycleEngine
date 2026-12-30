@@ -116,66 +116,9 @@ function Invoke-IdlePlanObject {
     # StepRegistry is constructed via helper to ensure built-in steps and host-provided steps can co-exist.
     $stepRegistry = Get-IdleStepRegistry -Providers $effectiveProviders
 
-    $context = [pscustomobject]@{
-        PSTypeName = 'IdLE.ExecutionContext'
-        Plan       = $Plan
-        Providers  = $effectiveProviders
-        EventSink  = $engineEventSink
-    }
-
-    # Expose common run metadata on the execution context so providers can enrich session acquisition requests
-    # without having to parse the plan structure themselves.
-    $null = $context | Add-Member -MemberType NoteProperty -Name CorrelationId -Value $corr -Force
-    $null = $context | Add-Member -MemberType NoteProperty -Name Actor -Value $actor -Force
-
-    # Session acquisition boundary:
-    # - Providers MUST NOT implement their own authentication flows.
-    # - The host supplies an AuthSessionBroker in Providers.AuthSessionBroker.
-    # - Options must be data-only (no ScriptBlocks).
-    $null = $context | Add-Member -MemberType ScriptMethod -Name AcquireAuthSession -Value {
-        [CmdletBinding()]
-        param(
-            # An empty name requests the broker's default session (DefaultAuthSession).
-            [Parameter(Mandatory)]
-            [AllowEmptyString()]
-            [string] $Name,
-
-            [Parameter()]
-            [AllowNull()]
-            [hashtable] $Options
-        )
-
-        $providers = $this.Providers
-        $broker = $null
-
-        if ($providers -is [System.Collections.IDictionary]) {
-            if ($providers.Contains('AuthSessionBroker')) {
-                $broker = $providers['AuthSessionBroker']
-            }
-        }
-        else {
-            if ($null -ne $providers -and $providers.PSObject.Properties.Name -contains 'AuthSessionBroker') {
-                $broker = $providers.AuthSessionBroker
-            }
-        }
-
-        if ($null -eq $broker) {
-            throw [System.InvalidOperationException]::new(
-                'No AuthSessionBroker configured. Provide Providers.AuthSessionBroker to acquire auth sessions during execution.'
-            )
-        }
-
-        $normalizedOptions = if ($null -eq $Options) { @{} } else { $Options }
-        Assert-IdleNoScriptBlockInAuthSessionOptions -InputObject $normalizedOptions -Path 'AuthSessionOptions'
-
-        # Copy options to avoid mutating caller-owned hashtables.
-        $optionsCopy = Copy-IdleDataObject -Value $normalizedOptions
-
-        if ($null -ne $this.CorrelationId) { $optionsCopy['CorrelationId'] = $this.CorrelationId }
-        if ($null -ne $this.Actor) { $optionsCopy['Actor'] = $this.Actor }
-
-        return Request-IdleAuthSession -Broker $broker -Name $Name -Options $optionsCopy
-    } -Force
+    $context = New-IdleProviderContext -Providers $effectiveProviders -CorrelationId $corr -Actor $actor
+    $context.PSObject.TypeNames.Insert(0, 'IdLE.ExecutionContext')
+    $context | Add-Member -NotePropertyMembers @{ Plan = $Plan; EventSink = $engineEventSink }
 
     $context.EventSink.WriteEvent(
         'IdLE.Run.Started',
