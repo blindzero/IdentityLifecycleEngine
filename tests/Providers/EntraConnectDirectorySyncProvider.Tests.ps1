@@ -158,7 +158,13 @@ $script:States = [System.Collections.Generic.Queue[object]]::new()
 $script:Started = 0
 function Set-TestSyncState { param([object[]] $State) $script:Started = 0; $script:States.Clear(); foreach ($s in $State) { $script:States.Enqueue($s) } }
 function Get-TestSyncStart { $script:Started }
-function Start-ADSyncSyncCycle { [CmdletBinding()] param($PolicyType) $script:Started++; [pscustomobject]@{ Result = 'Success' } }
+function Start-ADSyncSyncCycle {
+    [CmdletBinding()] param($PolicyType)
+    # The real command refuses a second cycle.
+    if ($script:States.Peek() -eq $true) { throw 'A synchronization is already in progress.' }
+    $script:Started++
+    [pscustomobject]@{ Result = 'Success' }
+}
 function Get-ADSyncScheduler {
     [CmdletBinding()] param()
     # The last state stays.
@@ -194,6 +200,14 @@ function Get-ADSyncScheduler {
 
             Get-TestSyncStart | Should -Be 1
             $script:Provider.GetSyncCycleState('sync01', $script:Credential).InProgress | Should -BeTrue
+        }
+
+        It 'StartSyncCycle fails if another cycle is already in progress, and does not wait for that one' {
+            Set-TestSyncState -State $true, $false
+
+            { $script:Provider.StartSyncCycle('Delta', 'sync01', $script:Credential) } | Should -Throw '*Failed to start sync cycle: A synchronization is already in progress*'
+
+            Get-TestSyncStart | Should -Be 0
         }
 
         It 'StartSyncCycle fails if the cycle does not start in time' {
