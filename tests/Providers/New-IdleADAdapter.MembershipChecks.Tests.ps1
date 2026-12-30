@@ -33,8 +33,10 @@ BeforeAll {
         return
     }
 
-    # Now source the adapter (which will use our mocked functions)
+    # Now source the adapter and the function that runs its commands (which will use our mocked functions)
     . $adapterPath
+    . (Join-Path -Path (Split-Path -Path $adapterPath -Parent) -ChildPath 'Invoke-IdleADCommand.ps1')
+    . (Join-Path -Path (Split-Path -Path $adapterPath -Parent) -ChildPath 'Set-IdleADTransientMarker.ps1')
 }
 
 Describe 'New-IdleADAdapter membership checks' {

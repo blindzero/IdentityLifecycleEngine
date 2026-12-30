@@ -23,8 +23,7 @@ namespace Microsoft.ActiveDirectory.Management {
 '@
     }
 
-    # Messages of the real cmdlets. Both contain words that sound like "the user does not exist".
-    $script:ServerDown = [Microsoft.ActiveDirectory.Management.ADServerDownException]::new('Unable to contact the server. This may be because this server does not exist, it is currently down, or it does not have the Active Directory Web Services running.')
+    # Message of a real cmdlet. It contains words that sound like "the user does not exist".
     $script:WrongServer = [System.ArgumentException]::new('Server instance not found on the given port.')
     $script:NotFound = [Microsoft.ActiveDirectory.Management.ADIdentityNotFoundException]::new('Directory object not found.')
 
@@ -43,7 +42,11 @@ namespace Microsoft.ActiveDirectory.Management {
         }
         function script:Get-ADDefaultDomainPasswordPolicy { [CmdletBinding()] param($Credential) }
         function script:Remove-ADUser { [CmdletBinding()] param($Identity, $Confirm, $Credential) }
-        function script:Set-ADUser { [CmdletBinding()] param($Identity, $Manager, $Clear, $Credential) }
+        function script:Set-ADUser { [CmdletBinding()] param($Identity, $Manager, $Department, $Enabled, $Clear, $Credential) }
+        function script:Move-ADObject { [CmdletBinding()] param($Identity, $TargetPath, $Credential) }
+        function script:Get-ADGroupMember { [CmdletBinding()] param($Identity, $Credential) }
+        function script:Add-ADGroupMember { [CmdletBinding()] param($Identity, $Members, $Credential) }
+        function script:Remove-ADGroupMember { [CmdletBinding()] param($Identity, $Members, $Confirm, $Credential) }
     }
 
     function Get-TestError {
@@ -64,7 +67,8 @@ namespace Microsoft.ActiveDirectory.Management {
 
 AfterAll {
     InModuleScope 'IdLE.Provider.AD' {
-        'Get-ADUser', 'Get-ADGroup', 'Get-ADPrincipalGroupMembership', 'New-ADUser', 'Get-ADDefaultDomainPasswordPolicy', 'Remove-ADUser', 'Set-ADUser' |
+        'Get-ADUser', 'Get-ADGroup', 'Get-ADPrincipalGroupMembership', 'New-ADUser', 'Get-ADDefaultDomainPasswordPolicy', 'Remove-ADUser', 'Set-ADUser',
+        'Move-ADObject', 'Get-ADGroupMember', 'Add-ADGroupMember', 'Remove-ADGroupMember' |
             ForEach-Object { Remove-Item -Path "Function:\$_" }
     }
 }
@@ -77,6 +81,9 @@ Describe 'AD provider: errors of a lookup' {
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; MemberOf = @() } }
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann' } }
         $script:Provider = New-IdleADIdentityProvider -AllowDelete
+
+        # A new object for each test, because the adapter marks the exception itself.
+        $script:ServerDown = [Microsoft.ActiveDirectory.Management.ADServerDownException]::new('Unable to contact the server. This may be because this server does not exist, it is currently down, or it does not have the Active Directory Web Services running.')
     }
 
     It 'reports a server that is not reachable: <Name>' -ForEach @(
@@ -109,6 +116,57 @@ Describe 'AD provider: errors of a lookup' {
 
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { throw $script:WrongServer }
         Test-TransientError -Exception (Get-TestError -Action { $script:Provider.DeleteIdentity('ann', $null) }) | Should -BeFalse
+    }
+
+    # Before, only the lookups were marked, so a step failed if the server went down after the lookup.
+    It 'marks a server that is down as a transient error of <Command> (regression)' -ForEach @(
+        @{ Command = 'Set-ADUser'; Action = { $script:Provider.DisableIdentity('ann', $null) } }
+        @{ Command = 'Set-ADUser'; Action = { $script:Provider.EnableIdentity('ann', $null) } }
+        @{ Command = 'Set-ADUser'; Action = { $script:Provider.EnsureAttribute('ann', 'Department', 'IT', $null) } }
+        @{ Command = 'Move-ADObject'; Action = { $script:Provider.MoveIdentity('ann', 'OU=Leavers', $null) } }
+        @{ Command = 'Remove-ADUser'; Action = { $script:Provider.DeleteIdentity('ann', $null) } }
+        @{ Command = 'Add-ADGroupMember'; Action = { $script:Provider.GrantEntitlement('ann', @{ Kind = 'Group'; Id = 'Sales' }, $null) } }
+        @{ Command = 'Remove-ADGroupMember'; Action = { $script:Provider.RevokeEntitlement('ann', @{ Kind = 'Group'; Id = 'Sales' }, $null) } }
+    ) {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; Enabled = $null; MemberOf = @() } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroup -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=Sales' } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroupMember -MockWith { if ($Command -eq 'Remove-ADGroupMember') { [pscustomobject]@{ DistinguishedName = 'CN=ann' } } }
+        foreach ($failure in @{ Error = $script:ServerDown; Transient = $true }, @{ Error = [System.TimeoutException]::new('timeout'); Transient = $true }, @{ Error = $script:WrongServer; Transient = $false }) {
+            $script:Failure = $failure.Error
+            Mock -ModuleName 'IdLE.Provider.AD' -CommandName $Command -MockWith { throw $script:Failure }
+
+            $exception = Get-TestError -Action $Action
+
+            $exception.GetBaseException().Message | Should -Be $failure.Error.Message
+            Test-TransientError -Exception $exception | Should -Be $failure.Transient
+        }
+    }
+
+    # The first attempt can have created the account. The second one would find it, and the generated password would be lost.
+    It 'does not mark an error of New-ADUser as transient' {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -MockWith { throw $script:ServerDown }
+
+        Test-TransientError -Exception (Get-TestError -Action { $script:Provider.CreateIdentity('ann', @{ Enabled = $false }, $null) }) | Should -BeFalse
+    }
+
+    It 'uses the credential of the auth session for every command' {
+        $credential = [pscredential]::new('admin', (ConvertTo-SecureString -String 'x' -AsPlainText -Force))
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -ParameterFilter { $Credential.UserName -eq 'admin' } -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; Enabled = $true; MemberOf = @() } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { throw 'no credential' }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroup -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=Sales' } }
+        $commands = 'Set-ADUser', 'Move-ADObject', 'Remove-ADUser', 'Get-ADGroup', 'Get-ADGroupMember', 'Add-ADGroupMember'
+        $commands | Where-Object { $_ -ne 'Get-ADGroup' } | ForEach-Object { Mock -ModuleName 'IdLE.Provider.AD' -CommandName $_ -MockWith { } }
+
+        $null = $script:Provider.DisableIdentity('ann', $credential)
+        $null = $script:Provider.MoveIdentity('ann', 'OU=Leavers', $credential)
+        $null = $script:Provider.GrantEntitlement('ann', @{ Kind = 'Group'; Id = 'Sales' }, $credential)
+        $null = $script:Provider.ListEntitlements('ann', $credential)
+        $null = $script:Provider.DeleteIdentity('ann', $credential)
+
+        foreach ($command in $commands) {
+            Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName $command -Times 1 -Exactly -ParameterFilter { $Credential.UserName -eq 'admin' }
+        }
     }
 
     It 'still treats a missing object as "not found"' {
