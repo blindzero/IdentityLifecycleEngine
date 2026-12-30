@@ -15,7 +15,7 @@ IdLE does not repeat the calls of [context resolvers](./context-resolver.md) dur
 
 | Provider | Transient errors |
 | --- | --- |
-| Active Directory | No domain controller can be reached, timeout |
+| Active Directory | No domain controller can be reached, timeout. Exception: errors while an account is created, because a second attempt could lose its generated password. |
 | Entra ID | HTTP status 408, 429 and 5xx, failed connections, timeout |
 | Exchange Online | Throttling, server errors, "service unavailable", "bad gateway" |
 | Entra Connect, Mock | None |

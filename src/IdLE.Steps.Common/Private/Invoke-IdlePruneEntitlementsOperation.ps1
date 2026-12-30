@@ -30,6 +30,11 @@ function Invoke-IdlePruneEntitlementsOperation {
         $Context.EventSink.WriteEvent($Type, $Message, $StepName, $Data, $Level)
     }
 
+    function Join-IdlePruneFailure {
+        param([object[]] $Failure)
+        return @($Failure | ForEach-Object { "'$($_.Id)' ($($_.Error))" }) -join '; '
+    }
+
     $identityKey = [string]$With.IdentityKey
     $kind = [string]$With.Kind
 
@@ -93,100 +98,41 @@ function Invoke-IdlePruneEntitlementsOperation {
 
     $changed = $false
     $skippedItems = @()
+    # The step fails for these errors, but only after all other changes.
+    $failures = [System.Collections.Generic.List[object]]::new()
+    $failureTexts = @()
 
     # 3. Revoke each entitlement in remove-set
-    if ($Provider.HasMethod('BulkRevokeEntitlements') -and $toRemove.Count -gt 0) {
-        # Bulk path: provider batches operations and returns per-item results with distinct status
-        $bulkResults = @($Provider.Invoke('BulkRevokeEntitlements', @($identityKey, $toRemove)))
-
-        foreach ($br in $bulkResults) {
-            $entitlementId = [string]$br.Entitlement.Id
-            if ($br.Error) {
-                $skippedItems += [pscustomobject]@{ EntitlementId = $entitlementId; Reason = [string]$br.Error }
-                Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.EntitlementSkipped' `
-                    -Message "PruneEntitlements: skipped non-removable entitlement '$entitlementId': $($br.Error)" `
-                    -Data @{ Kind = $kind; EntitlementId = $entitlementId; Reason = [string]$br.Error } -Level 'Warning'
-            }
-            else {
-                if ($br.Changed) { $changed = $true }
-                Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.EntitlementRevoked' `
-                    -Message "PruneEntitlements: revoked entitlement '$entitlementId'" `
-                    -Data @{ Kind = $kind; EntitlementId = $entitlementId }
-            }
+    foreach ($revoke in @(Invoke-IdleEntitlementChange -Action Revoke -Provider $Provider -IdentityKey $identityKey -Entitlement $toRemove)) {
+        if (-not $revoke.Error) {
+            if ($revoke.Changed) { $changed = $true }
+            Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.EntitlementRevoked' `
+                -Message "PruneEntitlements: revoked entitlement '$($revoke.Id)'" `
+                -Data @{ Kind = $kind; EntitlementId = $revoke.Id }
+        }
+        elseif ($revoke.IsTransient) {
+            # Not "non-removable": the next attempt can remove it. If it never succeeds, the identity must not keep it unnoticed.
+            $failures.Add($revoke)
+        }
+        else {
+            # Non-removable or permission-denied entitlement: skip with warning
+            $skippedItems += [pscustomobject]@{ EntitlementId = $revoke.Id; Reason = $revoke.Error }
+            Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.EntitlementSkipped' `
+                -Message "PruneEntitlements: skipped non-removable entitlement '$($revoke.Id)': $($revoke.Error)" `
+                -Data @{ Kind = $kind; EntitlementId = $revoke.Id; Reason = $revoke.Error } -Level 'Warning'
         }
     }
-    else {
-        # Per-item path: each revoke is attempted independently
-        foreach ($ent in $toRemove) {
-            $entitlementId = [string]$ent.Id
-            try {
-                $revokeResult = $Provider.Invoke('RevokeEntitlement', @($identityKey, $ent))
-                if ($revokeResult -and $revokeResult.Changed) {
-                    $changed = $true
-                }
-
-                Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.EntitlementRevoked' `
-                    -Message "PruneEntitlements: revoked entitlement '$entitlementId'" `
-                    -Data @{ Kind = $kind; EntitlementId = $entitlementId }
-            }
-            catch {
-                # Non-removable or permission-denied entitlement: skip with warning
-                $reason = $_.Exception.Message
-                $skippedItems += [pscustomobject]@{ EntitlementId = $entitlementId; Reason = $reason }
-                Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.EntitlementSkipped' `
-                    -Message "PruneEntitlements: skipped non-removable entitlement '$entitlementId': $reason" `
-                    -Data @{ Kind = $kind; EntitlementId = $entitlementId; Reason = $reason } -Level 'Warning'
-            }
-        }
+    if ($failures.Count -gt 0) {
+        $failureTexts += "$($failures.Count) entitlement(s) could not be removed from '$identityKey': $(Join-IdlePruneFailure $failures)"
     }
 
     # 4. EnsureKeep: grant any explicit Keep items that are missing
-    if ($EnsureKeep -and $keepItems.Count -gt 0) {
-        $toEnsure = @($keepItems | Where-Object { $k = $_
-                @($current | Where-Object {
-                        [string]::Equals([string]$_.Id, [string]$k.Id, [System.StringComparison]::OrdinalIgnoreCase)
-                    }
-                ).Count -eq 0
-            }
-        )
-
-        # All entries are tried before the step fails, so that one missing entitlement does not prevent the others.
-        $grants = if ($Provider.HasMethod('BulkGrantEntitlements') -and $toEnsure.Count -gt 0) {
-            foreach ($br in @($Provider.Invoke('BulkGrantEntitlements', @($identityKey, $toEnsure)))) {
-                @{
-                    Id        = [string]$br.Entitlement.Id
-                    Changed   = [bool]$br.Changed
-                    Error     = [string]$br.Error
-                    Exception = $null
-                    # The marker of the retry logic is on exceptions, a bulk result has only a text.
-                    Transient = $br.PSObject.Properties.Name -contains 'IsTransient' -and $br.IsTransient -eq $true
-                }
-            }
-        }
-        else {
-            foreach ($k in $toEnsure) {
-                $grant = @{ Id = [string]$k.Id; Changed = $false; Error = ''; Exception = $null; Transient = $false }
-                try {
-                    $result = $Provider.Invoke('GrantEntitlement', @($identityKey, $k))
-
-                    # Providers without a result object are assumed to have changed the assignment.
-                    $grant.Changed = $null -eq $result -or $result.PSObject.Properties.Name -notcontains 'Changed' -or [bool]$result.Changed
-                }
-                catch {
-                    $grant.Error = $_.Exception.Message
-                    $grant.Exception = $_.Exception
-                    # PowerShell wraps an exception of a script method, so the marker is on an inner exception.
-                    # Test-IdleTransientError in IdLE.Core defines the marker, but it is not available in this module.
-                    for ($inner = $_.Exception; $null -ne $inner; $inner = $inner.InnerException) {
-                        if ($inner.Data['Idle.IsTransient'] -eq $true) { $grant.Transient = $true }
-                    }
-                }
-                $grant
-            }
-        }
-
+    if ($EnsureKeep) {
+        $currentIds = @($current | ForEach-Object { [string]$_.Id })
+        $toEnsure = @($keepItems | Where-Object { $currentIds -notcontains [string]$_.Id })
         $failedGrants = @()
-        foreach ($grant in @($grants)) {
+
+        foreach ($grant in @(Invoke-IdleEntitlementChange -Action Grant -Provider $Provider -IdentityKey $identityKey -Entitlement $toEnsure)) {
             if ($grant.Error) {
                 $failedGrants += $grant
                 Write-IdlePruneEvent -Type 'IdLE.Step.PruneEntitlements.KeepGrantFailed' `
@@ -200,18 +146,19 @@ function Invoke-IdlePruneEntitlementsOperation {
                     -Data @{ Kind = $kind; EntitlementId = $grant.Id }
             }
         }
-
         if ($failedGrants.Count -gt 0) {
-            $list = @($failedGrants | ForEach-Object { "'$($_.Id)' ($($_.Error))" }) -join '; '
-            $exception = [System.InvalidOperationException]::new(
-                "PruneEntitlements: $($failedGrants.Count) entitlement(s) of With.Keep could not be added to '$identityKey': $list",
-                $failedGrants[0].Exception)
-            # The engine repeats the step if at least one error is transient: the next attempt can add this entry.
-            if (@($failedGrants | Where-Object { $_.Transient }).Count -gt 0) {
-                $exception.Data['Idle.IsTransient'] = $true
-            }
-            throw $exception
+            $failures.AddRange([object[]]$failedGrants)
+            $failureTexts += "$($failedGrants.Count) entitlement(s) of With.Keep could not be added to '$identityKey': $(Join-IdlePruneFailure $failedGrants)"
         }
+    }
+
+    if ($failures.Count -gt 0) {
+        $exception = [System.InvalidOperationException]::new("PruneEntitlements: $($failureTexts -join ' ')", $failures[0].Exception)
+        # The engine repeats the step if at least one error is transient: the next attempt can make this change.
+        if (@($failures | Where-Object { $_.IsTransient }).Count -gt 0) {
+            $exception.Data['Idle.IsTransient'] = $true
+        }
+        throw $exception
     }
 
     return @{

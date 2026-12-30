@@ -27,7 +27,7 @@ Keys of `With`. The values can contain [templates](./templates.md) with `Request
 | `IdentityKey` | String | Yes | Key of the identity |
 | `Provider` | String | No | Provider alias. Required if more than one provider has the capability. |
 | `AuthSessionName` | String | No | Name of the auth session. Without this key, the context resolver uses the default session of the broker. |
-| `AuthSessionOptions` | Hashtable | No | Options for the broker, only used together with `AuthSessionName` |
+| `AuthSessionOptions` | Hashtable | No | Options for the broker, only used together with `AuthSessionName`. Without it, planning writes a warning. |
 | `Kind` | String | No | Only for `IdLE.Entitlement.List`: return only entitlements of this kind, for example `Group`. For Entra ID, `Group` avoids the permissions for administrative units. |
 
 The provider alias and `AuthSessionName` contain only letters, digits, `-` and `_`. They have at most 64 characters.

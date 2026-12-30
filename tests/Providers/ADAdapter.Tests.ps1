@@ -1,3 +1,7 @@
+# The tests need passwords as test data.
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '')]
+param()
+
 Set-StrictMode -Version Latest
 
 # Runs the provider with the real adapter. Only the ActiveDirectory cmdlets are replaced.
@@ -19,8 +23,7 @@ namespace Microsoft.ActiveDirectory.Management {
 '@
     }
 
-    # Messages of the real cmdlets. Both contain words that sound like "the user does not exist".
-    $script:ServerDown = [Microsoft.ActiveDirectory.Management.ADServerDownException]::new('Unable to contact the server. This may be because this server does not exist, it is currently down, or it does not have the Active Directory Web Services running.')
+    # Message of a real cmdlet. It contains words that sound like "the user does not exist".
     $script:WrongServer = [System.ArgumentException]::new('Server instance not found on the given port.')
     $script:NotFound = [Microsoft.ActiveDirectory.Management.ADIdentityNotFoundException]::new('Directory object not found.')
 
@@ -33,9 +36,17 @@ namespace Microsoft.ActiveDirectory.Management {
             [CmdletBinding()] param($Identity, $Credential)
             throw 'The server was unable to process the request due to an internal error.'
         }
-        function script:New-ADUser { [CmdletBinding()] param($Name, $SamAccountName, $Enabled, $AccountPassword, $ChangePasswordAtLogon, $Credential, [switch] $PassThru) }
+        function script:New-ADUser {
+            [CmdletBinding()] param($Name, $SamAccountName, $UserPrincipalName, $Path, $GivenName, $Surname, $DisplayName, $Description, $Department,
+                $Title, $EmailAddress, $Manager, $OtherAttributes, $Enabled, $AccountPassword, $ChangePasswordAtLogon, $Credential, [switch] $PassThru)
+        }
+        function script:Get-ADDefaultDomainPasswordPolicy { [CmdletBinding()] param($Credential) }
         function script:Remove-ADUser { [CmdletBinding()] param($Identity, $Confirm, $Credential) }
-        function script:Set-ADUser { [CmdletBinding()] param($Identity, $Manager, $Clear, $Credential) }
+        function script:Set-ADUser { [CmdletBinding()] param($Identity, $Manager, $Department, $Enabled, $Clear, $Credential) }
+        function script:Move-ADObject { [CmdletBinding()] param($Identity, $TargetPath, $Credential) }
+        function script:Get-ADGroupMember { [CmdletBinding()] param($Identity, $Credential) }
+        function script:Add-ADGroupMember { [CmdletBinding()] param($Identity, $Members, $Credential) }
+        function script:Remove-ADGroupMember { [CmdletBinding()] param($Identity, $Members, $Confirm, $Credential) }
     }
 
     function Get-TestError {
@@ -56,7 +67,8 @@ namespace Microsoft.ActiveDirectory.Management {
 
 AfterAll {
     InModuleScope 'IdLE.Provider.AD' {
-        'Get-ADUser', 'Get-ADGroup', 'Get-ADPrincipalGroupMembership', 'New-ADUser', 'Remove-ADUser', 'Set-ADUser' |
+        'Get-ADUser', 'Get-ADGroup', 'Get-ADPrincipalGroupMembership', 'New-ADUser', 'Get-ADDefaultDomainPasswordPolicy', 'Remove-ADUser', 'Set-ADUser',
+        'Move-ADObject', 'Get-ADGroupMember', 'Add-ADGroupMember', 'Remove-ADGroupMember' |
             ForEach-Object { Remove-Item -Path "Function:\$_" }
     }
 }
@@ -69,6 +81,9 @@ Describe 'AD provider: errors of a lookup' {
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; MemberOf = @() } }
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann' } }
         $script:Provider = New-IdleADIdentityProvider -AllowDelete
+
+        # A new object for each test, because the adapter marks the exception itself.
+        $script:ServerDown = [Microsoft.ActiveDirectory.Management.ADServerDownException]::new('Unable to contact the server. This may be because this server does not exist, it is currently down, or it does not have the Active Directory Web Services running.')
     }
 
     It 'reports a server that is not reachable: <Name>' -ForEach @(
@@ -101,6 +116,57 @@ Describe 'AD provider: errors of a lookup' {
 
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { throw $script:WrongServer }
         Test-TransientError -Exception (Get-TestError -Action { $script:Provider.DeleteIdentity('ann', $null) }) | Should -BeFalse
+    }
+
+    # Before, only the lookups were marked, so a step failed if the server went down after the lookup.
+    It 'marks a server that is down as a transient error of <Command> (regression)' -ForEach @(
+        @{ Command = 'Set-ADUser'; Action = { $script:Provider.DisableIdentity('ann', $null) } }
+        @{ Command = 'Set-ADUser'; Action = { $script:Provider.EnableIdentity('ann', $null) } }
+        @{ Command = 'Set-ADUser'; Action = { $script:Provider.EnsureAttribute('ann', 'Department', 'IT', $null) } }
+        @{ Command = 'Move-ADObject'; Action = { $script:Provider.MoveIdentity('ann', 'OU=Leavers', $null) } }
+        @{ Command = 'Remove-ADUser'; Action = { $script:Provider.DeleteIdentity('ann', $null) } }
+        @{ Command = 'Add-ADGroupMember'; Action = { $script:Provider.GrantEntitlement('ann', @{ Kind = 'Group'; Id = 'Sales' }, $null) } }
+        @{ Command = 'Remove-ADGroupMember'; Action = { $script:Provider.RevokeEntitlement('ann', @{ Kind = 'Group'; Id = 'Sales' }, $null) } }
+    ) {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; Enabled = $null; MemberOf = @() } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroup -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=Sales' } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroupMember -MockWith { if ($Command -eq 'Remove-ADGroupMember') { [pscustomobject]@{ DistinguishedName = 'CN=ann' } } }
+        foreach ($failure in @{ Error = $script:ServerDown; Transient = $true }, @{ Error = [System.TimeoutException]::new('timeout'); Transient = $true }, @{ Error = $script:WrongServer; Transient = $false }) {
+            $script:Failure = $failure.Error
+            Mock -ModuleName 'IdLE.Provider.AD' -CommandName $Command -MockWith { throw $script:Failure }
+
+            $exception = Get-TestError -Action $Action
+
+            $exception.GetBaseException().Message | Should -Be $failure.Error.Message
+            Test-TransientError -Exception $exception | Should -Be $failure.Transient
+        }
+    }
+
+    # The first attempt can have created the account. The second one would find it, and the generated password would be lost.
+    It 'does not mark an error of New-ADUser as transient' {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -MockWith { throw $script:ServerDown }
+
+        Test-TransientError -Exception (Get-TestError -Action { $script:Provider.CreateIdentity('ann', @{ Enabled = $false }, $null) }) | Should -BeFalse
+    }
+
+    It 'uses the credential of the auth session for every command' {
+        $credential = [pscredential]::new('admin', (ConvertTo-SecureString -String 'x' -AsPlainText -Force))
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -ParameterFilter { $Credential.UserName -eq 'admin' } -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=ann'; Enabled = $true; MemberOf = @() } }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith { throw 'no credential' }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADGroup -MockWith { [pscustomobject]@{ DistinguishedName = 'CN=Sales' } }
+        $commands = 'Set-ADUser', 'Move-ADObject', 'Remove-ADUser', 'Get-ADGroup', 'Get-ADGroupMember', 'Add-ADGroupMember'
+        $commands | Where-Object { $_ -ne 'Get-ADGroup' } | ForEach-Object { Mock -ModuleName 'IdLE.Provider.AD' -CommandName $_ -MockWith { } }
+
+        $null = $script:Provider.DisableIdentity('ann', $credential)
+        $null = $script:Provider.MoveIdentity('ann', 'OU=Leavers', $credential)
+        $null = $script:Provider.GrantEntitlement('ann', @{ Kind = 'Group'; Id = 'Sales' }, $credential)
+        $null = $script:Provider.ListEntitlements('ann', $credential)
+        $null = $script:Provider.DeleteIdentity('ann', $credential)
+
+        foreach ($command in $commands) {
+            Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName $command -Times 1 -Exactly -ParameterFilter { $Credential.UserName -eq 'admin' }
+        }
     }
 
     It 'still treats a missing object as "not found"' {
@@ -173,6 +239,107 @@ Describe 'AD provider: create a user without a generated password (regression)' 
     }
 }
 
+Describe 'AD provider: values for a new user' {
+    BeforeEach {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
+            [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
+        }
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADDefaultDomainPasswordPolicy -MockWith { throw 'not available' }
+        # Only the manager exists: boss, boss@contoso.com or the GUID.
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith {
+            if ("$($PesterBoundParameters['Filter'])" -like "*'boss*'" -or "$($PesterBoundParameters['Identity'])" -eq '22222222-2222-4222-8222-222222222222') {
+                return [pscustomobject]@{ DistinguishedName = 'CN=boss,DC=contoso,DC=com' }
+            }
+            if ($PesterBoundParameters.ContainsKey('Identity')) { throw $script:NotFound }
+        }
+        $script:Created = $null
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -MockWith {
+            $script:Created = $PesterBoundParameters
+            [pscustomobject]@{ DistinguishedName = 'CN=ann' }
+        }
+        $script:Provider = New-IdleADIdentityProvider
+
+        function ConvertFrom-TestSecureString {
+            param([securestring] $Value)
+            [pscredential]::new('x', $Value).GetNetworkCredential().Password
+        }
+    }
+
+    It 'uses <Name>' -ForEach @(
+        @{ Name = 'the key as SamAccountName and name'; Key = 'ann'; Attributes = @{}; Expected = @{ SamAccountName = 'ann'; Name = 'ann' } }
+        @{ Name = 'a given SamAccountName'; Key = 'ann'; Attributes = @{ SamAccountName = 'ann2' }; Expected = @{ SamAccountName = 'ann2' } }
+        @{ Name = 'the key as UPN'; Key = 'ann@contoso.com'; Attributes = @{ SamAccountName = 'ann' }; Expected = @{ UserPrincipalName = 'ann@contoso.com'; SamAccountName = 'ann' } }
+        @{ Name = 'a given UPN'; Key = 'ann@contoso.com'; Attributes = @{ SamAccountName = 'ann'; UserPrincipalName = 'a@contoso.com' }; Expected = @{ UserPrincipalName = 'a@contoso.com' } }
+        @{ Name = 'a given name'; Key = 'ann'; Attributes = @{ Name = 'N'; DisplayName = 'D'; GivenName = 'G'; Surname = 'S' }; Expected = @{ Name = 'N'; DisplayName = 'D' } }
+        @{ Name = 'the display name as name'; Key = 'ann'; Attributes = @{ DisplayName = 'D'; GivenName = 'G'; Surname = 'S' }; Expected = @{ Name = 'D' } }
+        @{ Name = 'given name and surname as name'; Key = 'ann'; Attributes = @{ GivenName = 'G'; Surname = 'S' }; Expected = @{ Name = 'G S' } }
+        @{ Name = 'the key as name if the surname is missing'; Key = 'ann'; Attributes = @{ GivenName = 'G' }; Expected = @{ Name = 'ann'; GivenName = 'G' } }
+        @{ Name = 'the key as name if the given name is missing'; Key = 'ann'; Attributes = @{ Surname = 'S' }; Expected = @{ Name = 'ann'; Surname = 'S' } }
+        @{ Name = 'all other attributes'; Key = 'ann'
+            Attributes = @{ Path = 'OU=Users,DC=contoso,DC=com'; Description = 'X'; Department = 'IT'; Title = 'T'; EmailAddress = 'ann@contoso.com'; OtherAttributes = @{ info = 'I' } }
+            Expected = @{ Path = 'OU=Users,DC=contoso,DC=com'; Description = 'X'; Department = 'IT'; Title = 'T'; EmailAddress = 'ann@contoso.com' }
+        }
+        @{ Name = 'the DN of the manager'; Key = 'ann'; Attributes = @{ Manager = 'CN=boss,DC=contoso,DC=com' }; Expected = @{ Manager = 'CN=boss,DC=contoso,DC=com' } }
+        @{ Name = 'the DN for the sAMAccountName of the manager'; Key = 'ann'; Attributes = @{ Manager = 'boss' }; Expected = @{ Manager = 'CN=boss,DC=contoso,DC=com' } }
+        @{ Name = 'the DN for the UPN of the manager'; Key = 'ann'; Attributes = @{ Manager = 'boss@contoso.com' }; Expected = @{ Manager = 'CN=boss,DC=contoso,DC=com' } }
+        @{ Name = 'the DN for the GUID of the manager'; Key = 'ann'; Attributes = @{ Manager = '22222222-2222-4222-8222-222222222222' }; Expected = @{ Manager = 'CN=boss,DC=contoso,DC=com' } }
+    ) {
+        $Attributes.Enabled = $false
+
+        $script:Provider.CreateIdentity($Key, $Attributes, $null).Changed | Should -BeTrue
+
+        foreach ($parameter in $Expected.Keys) { $script:Created[$parameter] | Should -Be $Expected[$parameter] }
+        $script:Created.Enabled | Should -BeFalse
+        $script:Created.ContainsKey('AccountPassword') | Should -BeFalse
+        if ($Attributes.ContainsKey('OtherAttributes')) { $script:Created.OtherAttributes.info | Should -Be 'I' }
+    }
+
+    It 'rejects <Name>' -ForEach @(
+        @{ Name = 'a UPN as key without SamAccountName'; Key = 'ann@contoso.com'; Attributes = @{}; Message = '*SamAccountName is required*' }
+        @{ Name = 'a GUID as key without SamAccountName'; Key = '11111111-1111-4111-8111-111111111111'; Attributes = @{}; Message = '*SamAccountName is required*' }
+        @{ Name = 'a manager that is not a text'; Key = 'ann'; Attributes = @{ Manager = 12345 }; Message = '*Manager must be a string*' }
+        @{ Name = 'an empty manager'; Key = 'ann'; Attributes = @{ Manager = '   ' }; Message = '*Manager cannot be an empty*' }
+        @{ Name = 'a manager that does not exist'; Key = 'ann'; Attributes = @{ Manager = 'nobody' }; Message = '*Could not find user*' }
+        @{ Name = 'two passwords'; Key = 'ann'; Attributes = @{ AccountPassword = 'x'; AccountPasswordAsPlainText = 'x' }; Message = '*Ambiguous password configuration*' }
+        @{ Name = 'AccountPassword without a value'; Key = 'ann'; Attributes = @{ AccountPassword = $null }; Message = '*AccountPassword: Value cannot be null*' }
+        @{ Name = 'a number as AccountPassword'; Key = 'ann'; Attributes = @{ AccountPassword = 12345 }; Message = '*Expected a SecureString or ProtectedString*' }
+        @{ Name = 'a text as AccountPassword that is no protected string'; Key = 'ann'; Attributes = @{ AccountPassword = 'Aa1!example' }; Message = '*Expected a ProtectedString*' }
+        @{ Name = 'AccountPasswordAsPlainText without a value'; Key = 'ann'; Attributes = @{ AccountPasswordAsPlainText = $null }; Message = '*AccountPasswordAsPlainText: Value cannot be null*' }
+        @{ Name = 'a number as AccountPasswordAsPlainText'; Key = 'ann'; Attributes = @{ AccountPasswordAsPlainText = 12345 }; Message = '*Expected a string but received type*' }
+        @{ Name = 'an empty AccountPasswordAsPlainText'; Key = 'ann'; Attributes = @{ AccountPasswordAsPlainText = '' }; Message = '*cannot be null or empty*' }
+    ) {
+        { $script:Provider.CreateIdentity($Key, $Attributes, $null) } | Should -Throw $Message
+
+        Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -Times 0 -Exactly
+    }
+
+    It 'sets the password from <Name>' -ForEach @(
+        @{ Name = 'a SecureString'; Attributes = { @{ AccountPassword = ConvertTo-SecureString -String 'Aa1!example' -AsPlainText -Force } } }
+        @{ Name = 'a protected string'; Attributes = { @{ AccountPassword = ConvertTo-SecureString -String 'Aa1!example' -AsPlainText -Force | ConvertFrom-SecureString } } }
+        @{ Name = 'plain text'; Attributes = { @{ AccountPasswordAsPlainText = 'Aa1!example' } } }
+    ) {
+        $result = $script:Provider.CreateIdentity('ann', (& $Attributes), $null)
+
+        ConvertFrom-TestSecureString -Value $script:Created.AccountPassword | Should -BeExactly 'Aa1!example'
+        $script:Created.Enabled | Should -BeTrue
+        $script:Created.ChangePasswordAtLogon | Should -BeTrue
+        $result.PSObject.Properties.Name | Should -Not -Contain 'PasswordGenerated'
+    }
+
+    It 'generates a password for an enabled account and returns it (plain text: <PlainText>)' -ForEach @(@{ PlainText = $false }, @{ PlainText = $true }) {
+        $result = $script:Provider.CreateIdentity('ann', @{ AllowPlainTextPasswordOutput = $PlainText; ResetOnFirstLogin = $false }, $null)
+
+        $password = ConvertFrom-TestSecureString -Value $script:Created.AccountPassword
+        $password.Length | Should -Be 24
+        $script:Created.ChangePasswordAtLogon | Should -BeFalse
+        $result.PasswordGenerated | Should -BeTrue
+        $result.PasswordGenerationPolicyUsed | Should -Be 'Fallback'
+        ConvertFrom-TestSecureString -Value (ConvertTo-SecureString -String $result.GeneratedAccountPasswordProtected) | Should -BeExactly $password
+        if ($PlainText) { $result.GeneratedAccountPasswordPlainText | Should -BeExactly $password }
+        else { $result.PSObject.Properties.Name | Should -Not -Contain 'GeneratedAccountPasswordPlainText' }
+    }
+}
+
 Describe 'AD provider: manager (regression)' {
     BeforeEach {
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
@@ -184,7 +351,7 @@ Describe 'AD provider: manager (regression)' {
             if ($filter -like "*'ann'*") {
                 return [pscustomobject]@{ DistinguishedName = 'CN=ann,DC=contoso,DC=com'; Manager = 'CN=boss,DC=contoso,DC=com' }
             }
-            if ($filter -like "*'new'*") { return [pscustomobject]@{ DistinguishedName = 'CN=new,DC=contoso,DC=com' } }
+            if ($filter -like "*'new'*") { return [pscustomobject]@{ DistinguishedName = 'CN=new,DC=contoso,DC=com'; Manager = $null } }
             if ($filter -like "*'nobody'*") { return }
             [pscustomobject]@{ DistinguishedName = 'CN=boss,DC=contoso,DC=com' }
         }
@@ -205,6 +372,14 @@ Describe 'AD provider: manager (regression)' {
         (New-IdleADIdentityProvider).EnsureAttribute('ann', 'Manager', 'new', $null).Changed | Should -BeTrue
 
         Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName Set-ADUser -Times 1 -Exactly -ParameterFilter { $Manager -eq 'CN=new,DC=contoso,DC=com' }
+    }
+
+    It 'clears the manager, and reports no change if there is none' {
+        (New-IdleADIdentityProvider).EnsureAttribute('ann', 'Manager', $null, $null).Changed | Should -BeTrue
+        Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName Set-ADUser -Times 1 -Exactly -ParameterFilter { $Clear -eq 'manager' }
+
+        # The user "new" has no manager.
+        (New-IdleADIdentityProvider).EnsureAttribute('new', 'Manager', $null, $null).Changed | Should -BeFalse
     }
 
     It 'reports a manager that does not exist' {

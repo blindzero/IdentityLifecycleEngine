@@ -458,6 +458,35 @@ Describe 'Invoke-IdlePlan - Runtime Preconditions' {
             }
         }
 
+        Context 'Types of request values (regression)' {
+            It 'compares a value of the type <Name> in a Precondition like in a Condition' -ForEach @(
+                @{ Name = 'enum'; Value = [System.DayOfWeek]::Monday; Text = 'Monday' }
+                @{ Name = 'TimeSpan'; Value = [timespan]::FromHours(2); Text = '02:00:00' }
+                @{ Name = 'DateTimeOffset'; Value = [datetimeoffset]::new(2026, 2, 1, 8, 0, 0, [timespan]::Zero); Text = '02/01/2026 08:00:00 +00:00' }
+                @{ Name = 'Int16'; Value = [int16]5; Text = '5' }
+                @{ Name = 'Boolean'; Value = $true; Text = 'True' }
+            ) {
+                $wfPath = New-IdleTestWorkflowFile -BasePath $TestDrive -FileName "type-$Name.psd1" -Content @"
+@{
+    Name           = 'Types'
+    LifecycleEvent = 'Joiner'
+    Steps          = @(
+        @{
+            Name         = 'Report'
+            Type         = 'IdLE.Step.EmitEvent'
+            Condition    = @{ Equals = @{ Path = 'Request.Intent.Value'; Value = '$Text' } }
+            Precondition = @{ Equals = @{ Path = 'Request.Intent.Value'; Value = '$Text' } }
+        }
+    )
+}
+"@
+                $plan = New-IdlePlan -WorkflowPath $wfPath -Request (New-IdleTestRequest -Intent @{ Value = $Value }) -Providers @{}
+
+                $plan.Steps[0].Status | Should -Be 'Planned'
+                (Invoke-IdlePlan -Plan $plan).Status | Should -Be 'Completed'
+            }
+        }
+
         Context 'Request.Context.Current alias cleanup on Fail/Blocked' {
             It 'removes Context.Current after precondition failure with OnPreconditionFalse=Blocked' {
                 $wfPath = Join-Path -Path $script:FixturesPath -ChildPath 'current-cleanup-blocked.psd1'

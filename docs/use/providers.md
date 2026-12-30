@@ -41,7 +41,7 @@ A step selects its auth session with these keys in `With`:
 If the step has no `AuthSessionName`:
 
 - Mailbox steps use the provider alias as the name, for example `ExchangeOnline`.
-- All other steps get the default auth session, and `AuthSessionOptions` has no effect.
+- All other steps get the default auth session. `AuthSessionOptions` has no effect then, and planning writes a warning.
 
 The step fails if there is no broker, or if the broker has no auth session for it. The same applies to
 [context resolvers](./workflows/context-resolver.md). Exception: the mock provider needs a broker only for steps with

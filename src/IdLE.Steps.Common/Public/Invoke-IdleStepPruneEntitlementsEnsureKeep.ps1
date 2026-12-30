@@ -8,7 +8,8 @@ function Invoke-IdleStepPruneEntitlementsEnsureKeep {
     `IdLE.Step.PruneEntitlements`. Patterns are not possible, because IdLE cannot add a pattern.
 
     Without `Keep`, the step removes all entitlements of this kind. If one cannot be removed, the step writes a warning event
-    and continues.
+    and continues. After a transient error, for example throttling, IdLE repeats the step. If the error does not disappear, the
+    step fails.
 
     If an entitlement in `Keep` cannot be added, the step fails after it has tried all others. The other entitlements are
     already removed then.

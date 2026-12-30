@@ -188,20 +188,9 @@ function New-IdleADAdapter {
         $params = @{
             Filter     = "UserPrincipalName -eq '$escapedUpn'"
             Properties = '*'
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
         }
 
-        try {
-            $user = Get-ADUser @params
-            return $user
-        }
-        catch {
-            Set-IdleADTransientMarker -Exception $_.Exception
-            throw
-        }
+        return Invoke-IdleADCommand -CommandName 'Get-ADUser' -Parameters $params -Credential $this.Credential
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name GetUserBySam -Value {
@@ -218,20 +207,9 @@ function New-IdleADAdapter {
         $params = @{
             Filter     = "sAMAccountName -eq '$escapedSam'"
             Properties = '*'
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
         }
 
-        try {
-            $user = Get-ADUser @params
-            return $user
-        }
-        catch {
-            Set-IdleADTransientMarker -Exception $_.Exception
-            throw
-        }
+        return Invoke-IdleADCommand -CommandName 'Get-ADUser' -Parameters $params -Credential $this.Credential
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByGuid -Value {
@@ -244,21 +222,15 @@ function New-IdleADAdapter {
         $params = @{
             Identity   = $Guid
             Properties = '*'
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
         }
 
         try {
-            $user = Get-ADUser @params
-            return $user
+            return Invoke-IdleADCommand -CommandName 'Get-ADUser' -Parameters $params -Credential $this.Credential
         }
         catch {
             if (Test-IdleADNotFoundError -Exception $_.Exception) {
                 return $null
             }
-            Set-IdleADTransientMarker -Exception $_.Exception
             throw
         }
     } -Force
@@ -343,9 +315,9 @@ function New-IdleADAdapter {
         }
 
         $params = @{
-            Name        = $derivedName
-            Enabled     = $Enabled
-            ErrorAction = 'Stop'
+            Name     = $derivedName
+            Enabled  = $Enabled
+            PassThru = $true
         }
 
         if ($effectiveAttributes.ContainsKey('SamAccountName')) {
@@ -492,11 +464,7 @@ function New-IdleADAdapter {
             }
         }
 
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
-        }
-
-        $user = New-ADUser @params -PassThru
+        $user = Invoke-IdleADCommand -CommandName 'New-ADUser' -Parameters $params -Credential $this.Credential
 
         # Return user with optional password generation info
         if ($null -ne $generatedPasswordInfo) {
@@ -529,12 +497,7 @@ function New-IdleADAdapter {
         $null = $CurrentValue  # Contract parameter; reserved for future change-detection optimization
 
         $params = @{
-            Identity    = $Identity
-            ErrorAction = 'Stop'
-        }
-
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
+            Identity = $Identity
         }
 
         # Use the EnsureAttributes contract to determine if this is a named Set-ADUser parameter.
@@ -563,7 +526,7 @@ function New-IdleADAdapter {
             }
         }
 
-        Set-ADUser @params
+        Invoke-IdleADCommand -CommandName 'Set-ADUser' -Parameters $params -Credential $this.Credential
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name DisableUser -Value {
@@ -573,16 +536,7 @@ function New-IdleADAdapter {
             [string] $Identity
         )
 
-        $params = @{
-            Identity    = $Identity
-            Enabled     = $false
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
-        }
-
-        Set-ADUser @params
+        Invoke-IdleADCommand -CommandName 'Set-ADUser' -Parameters @{ Identity = $Identity; Enabled = $false } -Credential $this.Credential
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name EnableUser -Value {
@@ -592,16 +546,7 @@ function New-IdleADAdapter {
             [string] $Identity
         )
 
-        $params = @{
-            Identity    = $Identity
-            Enabled     = $true
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
-        }
-
-        Set-ADUser @params
+        Invoke-IdleADCommand -CommandName 'Set-ADUser' -Parameters @{ Identity = $Identity; Enabled = $true } -Credential $this.Credential
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name MoveObject -Value {
@@ -615,16 +560,7 @@ function New-IdleADAdapter {
             [string] $TargetPath
         )
 
-        $params = @{
-            Identity    = $Identity
-            TargetPath  = $TargetPath
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
-        }
-
-        Move-ADObject @params
+        Invoke-IdleADCommand -CommandName 'Move-ADObject' -Parameters @{ Identity = $Identity; TargetPath = $TargetPath } -Credential $this.Credential
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name DeleteUser -Value {
@@ -634,16 +570,7 @@ function New-IdleADAdapter {
             [string] $Identity
         )
 
-        $params = @{
-            Identity    = $Identity
-            Confirm     = $false
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
-        }
-
-        Remove-ADUser @params
+        Invoke-IdleADCommand -CommandName 'Remove-ADUser' -Parameters @{ Identity = $Identity; Confirm = $false } -Credential $this.Credential
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name GetGroupById -Value {
@@ -654,23 +581,17 @@ function New-IdleADAdapter {
         )
 
         $params = @{
-            Identity    = $Identity
-            Properties  = @('DistinguishedName', 'Name', 'sAMAccountName', 'ObjectGuid')
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
+            Identity   = $Identity
+            Properties = @('DistinguishedName', 'Name', 'sAMAccountName', 'ObjectGuid')
         }
 
         try {
-            $group = Get-ADGroup @params
-            return $group
+            return Invoke-IdleADCommand -CommandName 'Get-ADGroup' -Parameters $params -Credential $this.Credential
         }
         catch {
             if (Test-IdleADNotFoundError -Exception $_.Exception) {
                 return $null
             }
-            Set-IdleADTransientMarker -Exception $_.Exception
             throw
         }
     } -Force
@@ -728,16 +649,7 @@ function New-IdleADAdapter {
         }
         # If $isMember is $null (check failed), proceed to Add-ADGroupMember for authoritative error
 
-        $params = @{
-            Identity    = $GroupIdentity
-            Members     = $MemberIdentity
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
-        }
-
-        Add-ADGroupMember @params
+        Invoke-IdleADCommand -CommandName 'Add-ADGroupMember' -Parameters @{ Identity = $GroupIdentity; Members = $MemberIdentity } -Credential $this.Credential
         return $true
     } -Force
 
@@ -761,17 +673,7 @@ function New-IdleADAdapter {
         }
         # If $isMember is $null (check failed), proceed to Remove-ADGroupMember for authoritative error
 
-        $params = @{
-            Identity    = $GroupIdentity
-            Members     = $MemberIdentity
-            Confirm     = $false
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
-        }
-
-        Remove-ADGroupMember @params
+        Invoke-IdleADCommand -CommandName 'Remove-ADGroupMember' -Parameters @{ Identity = $GroupIdentity; Members = $MemberIdentity; Confirm = $false } -Credential $this.Credential
         return $true
     } -Force
 
@@ -785,22 +687,7 @@ function New-IdleADAdapter {
         # Not Get-ADPrincipalGroupMembership: on some domain controllers it fails for every account with "The server was unable to
         # process the request due to an internal error", while Get-ADUser works.
         # memberOf never contains the primary group, which Active Directory does not allow to remove.
-        $params = @{
-            Identity    = $Identity
-            Properties  = @('MemberOf')
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
-        }
-
-        try {
-            $user = Get-ADUser @params
-        }
-        catch {
-            Set-IdleADTransientMarker -Exception $_.Exception
-            throw
-        }
+        $user = Invoke-IdleADCommand -CommandName 'Get-ADUser' -Parameters @{ Identity = $Identity; Properties = @('MemberOf') } -Credential $this.Credential
 
         foreach ($groupDn in $user.MemberOf) {
             [pscustomobject]@{ DistinguishedName = [string]$groupDn }
@@ -823,22 +710,11 @@ function New-IdleADAdapter {
         }
 
         $params = @{
-            Filter      = $filterString
-            Properties  = @('ObjectGuid', 'sAMAccountName', 'UserPrincipalName')
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) {
-            $params['Credential'] = $this.Credential
+            Filter     = $filterString
+            Properties = @('ObjectGuid', 'sAMAccountName', 'UserPrincipalName')
         }
 
-        try {
-            $users = Get-ADUser @params
-            return $users
-        }
-        catch {
-            Set-IdleADTransientMarker -Exception $_.Exception
-            throw
-        }
+        return Invoke-IdleADCommand -CommandName 'Get-ADUser' -Parameters $params -Credential $this.Credential
     } -Force
 
     return $adapter

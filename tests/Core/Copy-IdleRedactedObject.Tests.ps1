@@ -105,6 +105,29 @@ Describe 'Copy-IdleRedactedObject - deterministic redaction utility' {
                 $copy.self | Should -Be '[REDACTED]'
             }
 
+            It 'copies an object that is used in several places, because this is no cycle (regression)' {
+                $shared = [pscustomobject]@{ name = 'Sales' }
+                $list = [string[]]@('a', 'b')
+                $value = @{ first = $shared; second = @{ again = $shared }; oldValue = $list; newValue = $list }
+
+                $copy = Copy-IdleRedactedObject -Value $value
+
+                $copy.first.name | Should -Be 'Sales'
+                $copy.second.again.name | Should -Be 'Sales'
+                $copy.oldValue | Should -Be @('a', 'b')
+                $copy.newValue | Should -Be @('a', 'b')
+            }
+
+            It 'handles a cycle over several objects' {
+                $parent = [pscustomobject]@{ name = 'parent'; child = $null }
+                $parent.child = @{ name = 'child'; parents = @($parent) }
+
+                $copy = Copy-IdleRedactedObject -Value $parent
+
+                $copy.child.name | Should -Be 'child'
+                $copy.child.parents | Should -Be @('[REDACTED]')
+            }
+
             It 'supports a custom redaction marker' {
                 $input = @{
                     password = 'secret'
@@ -175,6 +198,22 @@ Describe 'Copy-IdleRedactedObject - deterministic redaction utility' {
                 $copy.userName | Should -Be 'testuser'
                 $copy.GeneratedAccountPasswordPlainText | Should -Be '[REDACTED]'
                 $copy.otherField | Should -Be 'visible'
+            }
+
+
+            It 'redacts properties of a value type of the host, even if it can be formatted' {
+                if (-not ('IdleTestConnection' -as [type])) {
+                    Add-Type -TypeDefinition 'public struct IdleTestConnection : System.IFormattable { public string Server { get; set; } public string Token { get; set; } public string ToString(string format, System.IFormatProvider provider) { return Server; } }'
+                }
+                $connection = [IdleTestConnection]::new()
+                $connection.Server = 'srv1'
+                $connection.Token = 'abc123'
+
+                $copy = Copy-IdleRedactedObject -Value @{ connection = $connection; duration = [timespan]::FromHours(2) }
+
+                $copy.connection.Server | Should -Be 'srv1'
+                $copy.connection.Token | Should -Be '[REDACTED]'
+                $copy.duration | Should -Be ([timespan]::FromHours(2))
             }
 
             It 'redacts GeneratedAccountPasswordProtected key' {
