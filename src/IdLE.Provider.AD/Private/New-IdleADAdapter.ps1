@@ -779,14 +779,15 @@ function New-IdleADAdapter {
         param(
             [Parameter(Mandatory)]
             [ValidateNotNullOrEmpty()]
-            [string] $Identity,
-
-            [Parameter()]
-            [bool] $ExcludePrimaryGroup = $false
+            [string] $Identity
         )
 
+        # Not Get-ADPrincipalGroupMembership: in some domains it fails for every account with "The server was unable to
+        # process the request due to an internal error", while Get-ADUser works.
+        # memberOf never contains the primary group, which Active Directory does not allow to remove.
         $params = @{
             Identity    = $Identity
+            Properties  = @('MemberOf')
             ErrorAction = 'Stop'
         }
         if ($null -ne $this.Credential) {
@@ -794,69 +795,16 @@ function New-IdleADAdapter {
         }
 
         try {
-            $groups = Get-ADPrincipalGroupMembership @params
-            if ($ExcludePrimaryGroup) {
-                $primaryGroupDN = $this.GetPrimaryGroupDN($Identity)
-                if ($null -ne $primaryGroupDN) {
-                    $groups = @($groups | Where-Object { $_.DistinguishedName -ne $primaryGroupDN })
-                }
-            }
-            return $groups
+            $user = Get-ADUser @params
         }
         catch {
             Set-IdleADTransientMarker -Exception $_.Exception
             throw
         }
-    } -Force
 
-    $adapter | Add-Member -MemberType ScriptMethod -Name GetPrimaryGroupDN -Value {
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $UserIdentity
-        )
-
-        # Strategy: the 'MemberOf' attribute on user objects is a direct (non-constructed) LDAP
-        # attribute that lists every group the user belongs to EXCEPT the primary group — by
-        # Active Directory design, the primary group is never included in MemberOf.
-        # Get-ADPrincipalGroupMembership returns ALL groups including the primary group.
-        # Therefore: PrimaryGroup DN = (AllGroups − MemberOf).
-        # This approach works on all AD DC versions and does not rely on any computed/constructed
-        # attribute (primaryGroup, primaryGroupToken) or SID string operations.
-
-        $userParams = @{
-            Identity    = $UserIdentity
-            Properties  = @('MemberOf')
-            ErrorAction = 'Stop'
+        foreach ($groupDn in $user.MemberOf) {
+            [pscustomobject]@{ DistinguishedName = [string]$groupDn }
         }
-        if ($null -ne $this.Credential) { $userParams['Credential'] = $this.Credential }
-
-        $allGroupsParams = @{
-            Identity    = $UserIdentity
-            ErrorAction = 'Stop'
-        }
-        if ($null -ne $this.Credential) { $allGroupsParams['Credential'] = $this.Credential }
-
-        try {
-            $user = Get-ADUser @userParams
-            $memberOfSet = [System.Collections.Generic.HashSet[string]]::new(
-                [string[]]@($user.MemberOf),
-                [System.StringComparer]::OrdinalIgnoreCase
-            )
-
-            $allGroups = Get-ADPrincipalGroupMembership @allGroupsParams
-            foreach ($g in $allGroups) {
-                if (-not $memberOfSet.Contains($g.DistinguishedName)) {
-                    return $g.DistinguishedName
-                }
-            }
-        }
-        catch {
-            # Fail-open: cannot determine primary group → do not filter anything
-            Write-Verbose "GetPrimaryGroupDN: could not determine primary group for '$UserIdentity': $_"
-        }
-
-        return $null
     } -Force
 
     $adapter | Add-Member -MemberType ScriptMethod -Name ListUsers -Value {

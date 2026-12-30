@@ -61,7 +61,7 @@ Describe 'AD identity provider' {
                 PasswordGenerationRequireDigit = $true
                 PasswordGenerationRequireSpecial = $true
                 PasswordGenerationSpecialCharSet = '!@#$%&*+-_=?'
-                # Configurable: set to a DN string to simulate a primary group for all users
+                # DN of the primary group of all users. Active Directory never returns it in memberOf.
                 PrimaryGroupDN = $null
             }
 
@@ -548,6 +548,7 @@ Describe 'AD identity provider' {
                 if ($null -ne $user.Groups) {
                     foreach ($groupEntry in $user.Groups) {
                         $groupDn = if ($groupEntry -is [string]) { $groupEntry } else { $groupEntry.Id }
+                        if ($groupDn -eq $this.PrimaryGroupDN) { continue }
                         $groups += [pscustomobject]@{
                             DistinguishedName = $groupDn
                             Name = ($groupDn -split ',')[0] -replace '^CN=', ''
@@ -555,12 +556,6 @@ Describe 'AD identity provider' {
                     }
                 }
                 return $groups
-            } -Force
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name GetPrimaryGroupDN -Value {
-                param([string]$UserIdentity)
-                # Configurable via $this.PrimaryGroupDN; $null = no primary group filtering
-                return $this.PrimaryGroupDN
             } -Force
 
             $adapter | Add-Member -MemberType ScriptMethod -Name ListUsers -Value {
