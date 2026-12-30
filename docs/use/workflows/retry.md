@@ -15,11 +15,14 @@ IdLE does not repeat the calls of [context resolvers](./context-resolver.md) dur
 
 | Provider | Transient errors |
 | --- | --- |
-| Active Directory | No domain controller can be reached, timeout. Exception: errors while an account is created, because a second attempt could lose its generated password. |
+| Active Directory | No domain controller can be reached, timeout |
 | Entra ID | HTTP status 408, 429 and 5xx, failed connections, timeout |
 | Exchange Online | Throttling, server errors, "service unavailable", "bad gateway" |
 | Entra Connect, Mock | None |
 | Other providers | Errors that the provider marks: `$exception.Data['Idle.IsTransient'] = $true` |
+
+Exception: if the creation of an account fails, IdLE runs the step again only after throttling. After all other errors, the
+account can exist already, and a second attempt would lose its generated password.
 
 ## Retry profile
 

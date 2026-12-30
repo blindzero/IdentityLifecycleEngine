@@ -101,6 +101,12 @@ function New-IdleEntraIDAdapter {
                 $isTransient = $true
             }
 
+            # After most errors, it is not known if a new account was created. The next attempt would find it, and a generated
+            # password would be lost. Only throttling says that Graph did not process the request.
+            if ($Method -eq 'POST' -and $Uri -eq "$($this.BaseUri)/users") {
+                $isTransient = $statusCode -eq 429
+            }
+
             # Callers must not search for a status in the message, because the request ID can contain the same digits.
             $errorKind = 'Other'
             if ($statusCode -eq 404) {
@@ -275,6 +281,10 @@ function New-IdleEntraIDAdapter {
         $uri += '&$select=id,userPrincipalName,mail,displayName,givenName,surname,accountEnabled,department,jobTitle,officeLocation,companyName'
 
         $users = $this.InvokeGraphRequest('GET', $uri, $AccessToken, $null)
+
+        if ($users.value -and $users.value.Count -gt 1) {
+            throw "Multiple users found with mail '$Mail'. Use the object ID or the UPN."
+        }
 
         if ($users.value -and $users.value.Count -gt 0) {
             return $users.value[0]
