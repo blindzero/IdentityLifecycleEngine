@@ -44,6 +44,14 @@ Describe 'New-IdleADPassword - Policy-aware password generation' {
         }
 
         Context 'Password generation with fallback configuration' {
+            # Get-Random is not cryptographically secure.
+            It 'does not use Get-Random (regression)' {
+                Mock Get-ADDefaultDomainPasswordPolicy { throw 'Domain policy not available' }
+                Mock Get-Random { throw 'not secure' }
+
+                (New-IdleADPassword).PlainText.Length | Should -Be 24
+            }
+
             It 'Generates password with default fallback settings when policy cannot be read' {
                 # Mock Get-ADDefaultDomainPasswordPolicy to simulate failure
                 Mock Get-ADDefaultDomainPasswordPolicy {
