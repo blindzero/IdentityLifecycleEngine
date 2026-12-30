@@ -28,7 +28,11 @@ namespace Microsoft.ActiveDirectory.Management {
         # A parameter that is not declared here fails. All parameters exist in the real cmdlets.
         function script:Get-ADUser { [CmdletBinding()] param($Filter, $Identity, $Properties, $Credential) }
         function script:Get-ADGroup { [CmdletBinding()] param($Identity, $Properties, $Credential) }
-        function script:Get-ADPrincipalGroupMembership { [CmdletBinding()] param($Identity, $Credential) }
+        # On some domain controllers, this cmdlet fails for every account. The provider must not need it.
+        function script:Get-ADPrincipalGroupMembership {
+            [CmdletBinding()] param($Identity, $Credential)
+            throw 'The server was unable to process the request due to an internal error.'
+        }
         function script:New-ADUser { [CmdletBinding()] param($Name, $SamAccountName, $Enabled, $AccountPassword, $ChangePasswordAtLogon, $Credential, [switch] $PassThru) }
         function script:Remove-ADUser { [CmdletBinding()] param($Identity, $Confirm, $Credential) }
         function script:Set-ADUser { [CmdletBinding()] param($Identity, $Manager, $Clear, $Credential) }
@@ -74,7 +78,7 @@ Describe 'AD provider: errors of a lookup' {
         @{ Name = 'lookup of a manager by GUID'; Command = 'Get-ADUser'; Action = { $script:Provider.Adapter.ResolveManagerDN($script:Guid) } }
         @{ Name = 'lookup of a group'; Command = 'Get-ADGroup'; Action = { $script:Provider.ResolveGroup('Sales', $null) } }
         @{ Name = 'list identities'; Command = 'Get-ADUser'; Action = { $script:Provider.ListIdentities(@{}, $null) } }
-        @{ Name = 'list entitlements'; Command = 'Get-ADPrincipalGroupMembership'; Action = { $script:Provider.ListEntitlements('ann', $null) } }
+        @{ Name = 'list entitlements'; Command = 'Get-ADUser'; Action = { $script:Provider.Adapter.GetUserGroups('CN=ann') } }
         @{ Name = 'create, lookup fails'; Command = 'Get-ADUser'; Action = { $script:Provider.CreateIdentity('ann', @{ Enabled = $false }, $null) } }
         @{ Name = 'delete, lookup fails'; Command = 'Get-ADUser'; Action = { $script:Provider.DeleteIdentity('ann', $null) } }
         @{ Name = 'delete, delete fails'; Command = 'Remove-ADUser'; Action = { $script:Provider.DeleteIdentity('ann', $null) } }
@@ -115,6 +119,35 @@ Describe 'AD provider: errors of a lookup' {
         Mock -ModuleName 'IdLE.Provider.AD' -CommandName Remove-ADUser -MockWith { throw $script:NotFound }
 
         $script:Provider.DeleteIdentity('ann', $null).Changed | Should -BeFalse
+    }
+}
+
+Describe 'AD provider: groups of a user (regression)' {
+    BeforeEach {
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Test-IdleADPrerequisites -MockWith {
+            [pscustomobject]@{ IsHealthy = $true; MissingRequired = @(); MissingOptional = @(); Notes = @() }
+        }
+        $script:Provider = New-IdleADIdentityProvider
+    }
+
+    It 'lists <Count> group(s) from memberOf if Get-ADPrincipalGroupMembership fails' -ForEach @(
+        @{ Count = 0; Groups = @() }
+        @{ Count = 1; Groups = @('CN=Sales,DC=contoso,DC=com') }
+        @{ Count = 2; Groups = @('CN=Sales,DC=contoso,DC=com', 'CN=Sales\, EMEA,DC=contoso,DC=com') }
+    ) {
+        $script:Groups = $Groups
+        # As the real cmdlet: memberOf is only in the object if it was requested.
+        Mock -ModuleName 'IdLE.Provider.AD' -CommandName Get-ADUser -MockWith {
+            $user = [pscustomobject]@{ DistinguishedName = 'CN=ann' }
+            if ($Properties -contains 'MemberOf') { $user | Add-Member -NotePropertyName MemberOf -NotePropertyValue $script:Groups }
+            $user
+        }
+
+        $entitlements = @($script:Provider.ListEntitlements('ann', $null))
+
+        $entitlements.Count | Should -Be $Count
+        @($entitlements | ForEach-Object { $_.Id }) | Should -Be $Groups
+        @($entitlements | Where-Object { $_.Kind -ne 'Group' }).Count | Should -Be 0
     }
 }
 

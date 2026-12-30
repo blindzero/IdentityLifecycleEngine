@@ -52,6 +52,13 @@ $providers = @{
 - `TargetContainer` of `IdLE.Step.MoveIdentity` is the distinguished name of the OU.
 - The provider reads only direct memberships, and never the primary group. So the steps never remove the primary group.
 
+:::warning
+
+The provider supports the groups of one domain. In a forest with several domains, it can miss memberships in groups of other
+domains. The prune steps then do not remove these groups, and do not report them. Check them by hand.
+
+:::
+
 ## Attributes
 
 ### CreateIdentity
