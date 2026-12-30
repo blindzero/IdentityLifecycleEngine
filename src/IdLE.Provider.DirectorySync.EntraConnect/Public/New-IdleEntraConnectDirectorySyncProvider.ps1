@@ -32,8 +32,10 @@ function New-IdleEntraConnectDirectorySyncProvider {
     param()
 
     $provider = [pscustomobject]@{
-        PSTypeName = 'IdLE.Provider.EntraConnectDirectorySync'
-        Name       = 'EntraConnectDirectorySyncProvider'
+        PSTypeName              = 'IdLE.Provider.EntraConnectDirectorySync'
+        Name                    = 'EntraConnectDirectorySyncProvider'
+        # Maximum time until a triggered cycle must be in progress
+        SyncStartTimeoutSeconds = 60
     }
 
     $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value {
@@ -112,7 +114,8 @@ function New-IdleEntraConnectDirectorySyncProvider {
         Triggers an Entra Connect sync cycle.
 
         .DESCRIPTION
-        Triggers a sync cycle via Start-ADSyncSyncCycle on the remote Entra Connect server.
+        Triggers a sync cycle via Start-ADSyncSyncCycle on the remote Entra Connect server, and returns when it is
+        in progress. Fails if it does not start within SyncStartTimeoutSeconds.
 
         .PARAMETER PolicyType
         The sync policy type: 'Delta' or 'Initial'.
@@ -152,12 +155,25 @@ function New-IdleEntraConnectDirectorySyncProvider {
         try {
             $remoteSession = $this.NewRemoteSession($ComputerName, $AuthSession)
 
+            # Start-ADSyncSyncCycle returns some seconds before the cycle starts. Without this check, a caller that waits
+            # for the end would see "not in progress" at once, and take this as the end.
+            # A cycle imports, synchronizes and exports for every connector, so it takes longer than one interval of the loop.
+            # The script runs on the server, which can have Windows PowerShell 5.1.
             $syncScript = {
-                param([string] $RemotePolicyType)
+                param([string] $RemotePolicyType, [int] $StartTimeoutSeconds)
                 Import-Module -Name ADSync -ErrorAction Stop
-                Start-ADSyncSyncCycle -PolicyType $RemotePolicyType -ErrorAction Stop
+                $null = Start-ADSyncSyncCycle -PolicyType $RemotePolicyType -ErrorAction Stop
+                $watch = [System.Diagnostics.Stopwatch]::StartNew()
+                while ($true) {
+                    if ((Get-ADSyncScheduler -ErrorAction Stop).SyncCycleInProgress) { return $true }
+                    if ($watch.Elapsed.TotalSeconds -ge $StartTimeoutSeconds) { return $false }
+                    Start-Sleep -Milliseconds 500
+                }
             }
-            $this.InvokeRemoteCommand($remoteSession, $syncScript, @($PolicyType)) | Out-Null
+            $isRunning = $this.InvokeRemoteCommand($remoteSession, $syncScript, @($PolicyType, $this.SyncStartTimeoutSeconds))
+            if ($isRunning -isnot [bool] -or -not $isRunning) {
+                throw "The sync cycle on '$ComputerName' was triggered, but was not in progress within $($this.SyncStartTimeoutSeconds) seconds."
+            }
 
             return [pscustomobject]@{
                 Started = $true
@@ -198,7 +214,7 @@ function New-IdleEntraConnectDirectorySyncProvider {
         .OUTPUTS
         PSCustomObject with properties:
         - InProgress (bool): indicates whether a sync cycle is currently running
-        - State (string): 'InProgress', 'Idle', or 'Unknown'
+        - State (string): 'InProgress' or 'Idle'
         - Details (hashtable, optional): additional state information
         #>
         param(
@@ -229,24 +245,18 @@ function New-IdleEntraConnectDirectorySyncProvider {
 
             # Determine if sync is in progress
             # Get-ADSyncScheduler returns an object with SyncCycleInProgress property
-            $inProgress = $false
-            $state = 'Unknown'
+            # Without this information, the cycle can still be in progress. A caller must not take it as the end.
+            if ($null -eq $scheduler -or $scheduler.PSObject.Properties.Name -notcontains 'SyncCycleInProgress') {
+                throw "The scheduler on '$ComputerName' did not return if a sync cycle is in progress."
+            }
+
+            $inProgress = [bool]$scheduler.SyncCycleInProgress
+            $state = if ($inProgress) { 'InProgress' } else { 'Idle' }
+
+            # Additional details
             $details = @{}
-
-            if ($null -ne $scheduler) {
-                # Extract relevant properties
-                if ($scheduler.PSObject.Properties.Name -contains 'SyncCycleInProgress') {
-                    $inProgress = [bool]$scheduler.SyncCycleInProgress
-                    $state = if ($inProgress) { 'InProgress' } else { 'Idle' }
-                }
-
-                # Capture additional details for diagnostics
-                if ($scheduler.PSObject.Properties.Name -contains 'AllowedSyncCycleInterval') {
-                    $details['AllowedSyncCycleInterval'] = $scheduler.AllowedSyncCycleInterval
-                }
-                if ($scheduler.PSObject.Properties.Name -contains 'NextSyncCyclePolicyType') {
-                    $details['NextSyncCyclePolicyType'] = $scheduler.NextSyncCyclePolicyType
-                }
+            foreach ($name in 'AllowedSyncCycleInterval', 'NextSyncCyclePolicyType') {
+                if ($scheduler.PSObject.Properties.Name -contains $name) { $details[$name] = $scheduler.$name }
             }
 
             return [pscustomobject]@{

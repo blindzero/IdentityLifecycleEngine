@@ -265,6 +265,19 @@ Describe 'Invoke-IdleStepTriggerDirectorySync (DirectorySync step)' {
             { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw -ErrorId * -ExpectedMessage '*Timeout*'
         }
 
+        It 'counts the time until the start for TimeoutSeconds' {
+            $script:MockProvider | Add-Member -MemberType ScriptMethod -Name StartSyncCycle -Value {
+                param($PolicyType, $ComputerName, $AuthSession)
+                [System.Threading.Thread]::Sleep(1200)
+                [pscustomobject]@{ Started = $true }
+            } -Force
+            $step = $script:StepTemplate
+            $step.With.Wait = $true
+            $step.With.TimeoutSeconds = 1
+
+            { Invoke-IdleTestStepHandler -Context $script:Context -Step $step } | Should -Throw -ExpectedMessage '*Timeout*'
+        }
+
         It 'polls provider state multiple times' {
             # Use the provider's PollCount property which is already initialized
             $script:MockProvider.PollCount = 0
