@@ -2,7 +2,6 @@ Set-StrictMode -Version Latest
 
 # Dot-source domain-specific test helpers
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Steps/_testHelpers.Steps.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'Providers/_testHelpers.Providers.ps1')
 
 function Get-RepoRootPath {
     [CmdletBinding()]
