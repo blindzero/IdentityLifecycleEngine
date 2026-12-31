@@ -9,14 +9,11 @@ BeforeAll {
         param([string] $ProviderName, [string] $Attributes, [switch] $Exists)
 
         $adapter = [pscustomobject]@{ Exists = [bool]$Exists; Password = $null }
-        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByUpn -Value {
-            param($Upn, $AccessToken)
-            if ($this.Exists) { @{ id = [guid]::NewGuid().ToString(); ObjectGuid = [guid]::NewGuid(); userPrincipalName = $Upn } }
-        }
-
-        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByMail -Value { param($Mail, $AccessToken) $null }
-
         if ($ProviderName -eq 'AD') {
+            $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByUpn -Value {
+                param($Upn)
+                if ($this.Exists) { [pscustomobject]@{ ObjectGuid = [guid]::NewGuid(); UserPrincipalName = $Upn } }
+            }
             $adapter | Add-Member -MemberType ScriptMethod -Name NewUser -Value {
                 param($IdentityKey, $Attributes, $Enabled)
                 $user = [pscustomobject]@{ ObjectGuid = [guid]::NewGuid() }
@@ -34,9 +31,11 @@ BeforeAll {
             $broker = New-IdleAuthSession -AuthSessionType 'HostProcess'
         }
         else {
-            $adapter | Add-Member -MemberType ScriptMethod -Name CreateUser -Value {
-                param($Payload, $AccessToken)
-                $this.Password = $Payload.passwordProfile.password
+            $adapter | Add-Member -MemberType ScriptMethod -Name Connect -Value { $this }
+            $adapter | Add-Member -MemberType ScriptMethod -Name GetAll -Value { if ($this.Exists) { [pscustomobject]@{ id = [guid]::NewGuid().ToString() } } }
+            $adapter | Add-Member -MemberType ScriptMethod -Name Invoke -Value {
+                param($Method, $Path, $Body)
+                $this.Password = $Body.passwordProfile.password
             }
             $provider = New-IdleEntraIDIdentityProvider -Adapter $adapter
             $broker = New-IdleAuthSession -DefaultAuthSession 'token' -AuthSessionType 'OAuth'
