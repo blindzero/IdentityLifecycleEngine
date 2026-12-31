@@ -45,7 +45,20 @@ Authoritative docs:
 - Avoid drive-by refactors unless the issue is specifically about refactoring.
 - Minimal changes, no unrelated refactors.
 
-### 2.3 Determinism over cleverness
+### 2.3 Pull requests start as drafts
+
+Every push to a pull request that is not a draft starts a Claude review, which uses the limits of the maintainer's plan or
+paid API credits. Drafts only run CI.
+
+1. Always create a pull request as a draft (`gh pr create --draft`, or `draft: true` in an API or MCP tool).
+2. Finish the work in the draft: push all commits, get CI green, go through the checklist in section 8, run the
+   `idle-pr-review` skill locally if you can, and update the branch with `main`.
+3. Mark it as ready (`gh pr ready`) only when no further push is planned, and only one pull request at a time if several
+   wait for a merge. An update with `main` is a push too.
+4. Collect all fixes for review findings and push them once. If you need more than one push, convert the pull request
+   back to a draft first (`gh pr ready --undo`).
+
+### 2.4 Determinism over cleverness
 
 - Prefer explicit validation and deterministic behavior.
 - Avoid “magic” behavior, hidden fallbacks, or implicit global state.
@@ -162,7 +175,7 @@ Follow `docs/about/security.md`.
 
 ## 8. PR checklist (Definition of Done)
 
-Before proposing or finalizing a PR, ensure:
+Before you mark a draft PR as ready for review (see section 2.3), ensure:
 
 - [ ] Changes are scoped to a single issue/theme
 - [ ] All tests pass (`Invoke-Pester -Path ./tests`)

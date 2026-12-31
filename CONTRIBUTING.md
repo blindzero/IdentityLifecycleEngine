@@ -44,8 +44,8 @@ One logical change per commit, in English: `<area>: <short description>`, for ex
 
 ## Pull requests
 
-Open the pull request against `main`. External contributors use a fork. Keep it small: one issue or one topic. Describe the
-change and name the issue.
+Open the pull request against `main` as a draft, and mark it as ready when it is complete and CI is green. External
+contributors use a fork. Keep it small: one issue or one topic. Describe the change and name the issue.
 
 ### Definition of Done
 

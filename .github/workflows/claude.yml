@@ -2,7 +2,9 @@ name: Claude
 
 # Interactive @claude assistant in issues and pull requests.
 # Runs only for OWNER / MEMBER / COLLABORATOR comments (in addition to the action's own write-access check).
-# Authentication: Workload Identity Federation (GitHub OIDC), no static API key.
+# Authentication: the Claude plan of the maintainer if the secret CLAUDE_CODE_OAUTH_TOKEN exists, otherwise Workload
+# Identity Federation (GitHub OIDC), paid with API credits. There is no fallback at a usage limit: a second run could
+# repeat changes that the first run already made.
 
 on:
   issue_comment:
@@ -54,16 +56,21 @@ jobs:
       - name: Run Claude
         uses: anthropics/claude-code-action@v1
         with:
+          # Empty if the secret does not exist. Then the federation below is used.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Identifiers, not credentials. Set as repository variables after the Claude Console setup.
-          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
-          anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          # The federation is only configured without the secret, so that only one login method is set.
+          anthropic_organization_id: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && vars.ANTHROPIC_ORGANIZATION_ID || '' }}
+          anthropic_service_account_id: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && vars.ANTHROPIC_SERVICE_ACCOUNT_ID || '' }}
+          anthropic_workspace_id: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && vars.ANTHROPIC_WORKSPACE_ID || '' }}
           # Issue and issue-comment events run on the default branch (OIDC sub "ref:refs/heads/main");
           # PR review events run in the PR context (OIDC sub "pull_request").
           anthropic_federation_rule_id: >-
-            ${{ (github.event_name == 'issue_comment' || github.event_name == 'issues')
-              && vars.ANTHROPIC_FEDERATION_RULE_ID_MAIN
-              || vars.ANTHROPIC_FEDERATION_RULE_ID_PR }}
+            ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == ''
+              && ((github.event_name == 'issue_comment' || github.event_name == 'issues')
+                && vars.ANTHROPIC_FEDERATION_RULE_ID_MAIN
+                || vars.ANTHROPIC_FEDERATION_RULE_ID_PR)
+              || '' }}
           use_commit_signing: true
           claude_args: |
             --model claude-sonnet-5-5
