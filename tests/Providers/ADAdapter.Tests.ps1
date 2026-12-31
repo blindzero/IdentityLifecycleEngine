@@ -340,6 +340,14 @@ Describe 'AD provider: values for a new user' {
         Should -Invoke -ModuleName 'IdLE.Provider.AD' -CommandName New-ADUser -Times 0 -Exactly
     }
 
+    # Before, the error contained the text. It is in the result and the events of the run.
+    It 'does not write AccountPassword to the error if it is a password as plain text (regression)' {
+        $exception = Get-TestError -Action { $script:Provider.CreateIdentity('ann', @{ AccountPassword = 'Aa1!example' }, $null) }
+
+        $exception | Should -Not -BeNullOrEmpty
+        "$exception" | Should -Not -BeLike '*Aa1!example*'
+    }
+
     It 'sets the password from <Name>' -ForEach @(
         @{ Name = 'a SecureString'; Attributes = { @{ AccountPassword = ConvertTo-SecureString -String 'Aa1!example' -AsPlainText -Force } } }
         @{ Name = 'a protected string'; Attributes = { @{ AccountPassword = ConvertTo-SecureString -String 'Aa1!example' -AsPlainText -Force | ConvertFrom-SecureString } } }
