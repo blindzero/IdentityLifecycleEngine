@@ -92,7 +92,17 @@ const config = {
             'extend/steps.md'],
         },
 
-        blog: false, // Disable blog plugin - maybe enable later
+        // Posts are in /website/blog, see /website/README.md
+        blog: {
+          path: 'blog',
+          routeBasePath: 'blog', // posts at /blog/...
+          blogTitle: 'IdLE Blog',
+          blogDescription: 'News and background about IdLE, the Identity Lifecycle Engine',
+          blogSidebarTitle: 'Recent posts',
+          // Authors come from authors.yml, and the list shows only the intro of each post. Fail the build otherwise.
+          onInlineAuthors: 'throw',
+          onUntruncatedBlogPosts: 'throw',
+        },
 
         theme: {
           customCss: require.resolve('./src/css/custom.css'),
@@ -122,6 +132,7 @@ const config = {
           { to: '/docs/use/intro-use', label: 'Use IdLE', position: 'left'},
           { to: '/docs/extend/extensibility', label: 'Extend IdLE', position: 'left'},
           { to: '/docs/reference/intro-reference', label: 'Reference', position: 'left'},
+          { to: '/blog', label: 'Blog', position: 'left'},
           ...(hasDocsVersions ? [{ type: 'docsVersionDropdown', position: 'right' }] : []),
           {
             href: `https://github.com/${repoOwner}/${repoName}`,
@@ -145,6 +156,7 @@ const config = {
           {
             title: 'Project',
             items: [
+              { label: 'Blog', to: '/blog' },
               { label: 'GitHub', href: `https://github.com/${repoOwner}/${repoName}` },
               { label: 'Releases', href: `https://github.com/${repoOwner}/${repoName}/releases` },
               { label: 'Issues', href: `https://github.com/${repoOwner}/${repoName}/issues` },
@@ -186,7 +198,7 @@ const config = {
       {
         indexDocs: true,
         indexPages: true,
-        indexBlog: false,
+        indexBlog: true,
         docsRouteBasePath: '/docs',
       },
     ],

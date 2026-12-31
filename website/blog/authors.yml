@@ -1,0 +1,7 @@
+# Authors of the blog posts. A post refers to the key, for example `authors: [blindzero]`.
+blindzero:
+  name: Matthias Fleschütz
+  title: Creator of IdLE
+  socials:
+    github: blindzero
+    linkedin: matthiasfleschuetz
