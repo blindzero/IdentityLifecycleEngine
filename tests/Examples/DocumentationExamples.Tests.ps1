@@ -582,9 +582,7 @@ Describe 'docs/reference/providers/provider-ad.md' {
         $documented = @([regex]::Matches($text, '(?m)^\| `(\w+)` \| `(\w+)` \|') | ForEach-Object { "$($_.Groups[1].Value) = $($_.Groups[2].Value)" })
 
         $expected = InModuleScope 'IdLE.Provider.AD' {
-            foreach ($name in (Get-IdleADAttributeContract -Operation 'EnsureAttributes').Keys | Where-Object { $_ -ne 'OtherAttributes' }) {
-                "$name = $(Get-IdleADAttributeLDAPField -AttributeName $name)"
-            }
+            foreach ($entry in (Get-IdleADLdapAttributeName).GetEnumerator()) { "$($entry.Key) = $($entry.Value)" }
         }
 
         $documented | Sort-Object | Should -BeExactly ($expected | Sort-Object)
