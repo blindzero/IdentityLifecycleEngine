@@ -49,9 +49,10 @@ const config = {
     v4: true, // Improve compatibility with the upcoming Docusaurus v4
   },
 
-  // GitHub Pages Project site:
-  url: `https://${repoOwner}.github.io`,
-  baseUrl: `/${repoName}/`,
+  // GitHub Pages serves the site under its custom domain (repository settings > Pages), so it is at the root path.
+  // Without the custom domain, the base URL would have to be `/${repoName}/`.
+  url: 'https://idleengine.io',
+  baseUrl: '/',
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.

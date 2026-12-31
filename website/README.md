@@ -72,9 +72,9 @@ npm run build
 
 ## Deployment
 
-The website is hosted on GitHub Pages: <https://blindzero.github.io/IdentityLifecycleEngine/>.
-The main address is <https://idleengine.io>, which redirects there. Use it in links to the website.
-`idle-engine.io` is a second redirect to the same place.
+The website is hosted on GitHub Pages under the custom domain <https://idleengine.io>. Use this address in links to the
+website. The custom domain is set in the repository settings under **Pages**, and `url` and `baseUrl` in
+`docusaurus.config.js` must match it. `idle-engine.io` redirects to the main address.
 
 | Workflow | When | What |
 | --- | --- | --- |
