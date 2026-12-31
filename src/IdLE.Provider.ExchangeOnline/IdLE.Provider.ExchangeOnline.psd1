@@ -6,7 +6,7 @@
     Copyright         = '(c) Matthias Fleschuetz. All rights reserved.'
     Description       = 'Exchange Online mailbox provider implementation for IdLE (requires ExchangeOnlineManagement module).'
     PowerShellVersion = '7.0'
-    HelpInfoUri       = 'https://blindzero.github.io/IdentityLifecycleEngine/'
+    HelpInfoUri       = 'https://idleengine.io/'
 
     FunctionsToExport = @(
         'New-IdleExchangeOnlineProvider'

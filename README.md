@@ -36,7 +36,7 @@ pwsh -File ./examples/Invoke-IdleDemo.ps1 -All
 
 ## Documentation
 
-- Website: [idle-engine.io](https://idle-engine.io)
+- Website: [idleengine.io](https://idleengine.io)
 - On GitHub: [docs](docs/index.md)
 - [Examples](examples/README.md): demo workflows, and templates for real systems
 

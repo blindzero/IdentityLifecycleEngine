@@ -3,7 +3,7 @@ title: Documentation
 doc_type: navigation
 ---
 
-The documentation is easier to read on the website: [idle-engine.io](https://idle-engine.io). This page is for readers on
+The documentation is easier to read on the website: [idleengine.io](https://idleengine.io). This page is for readers on
 GitHub.
 
 ## Read

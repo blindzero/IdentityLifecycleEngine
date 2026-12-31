@@ -6,7 +6,7 @@
     Copyright         = '(c) Matthias Fleschuetz. All rights reserved.'
     Description       = 'Common built-in steps for IdLE.'
     PowerShellVersion = '7.0'
-    HelpInfoUri       = 'https://blindzero.github.io/IdentityLifecycleEngine/'
+    HelpInfoUri       = 'https://idleengine.io/'
 
     RequiredModules   = @('IdLE.Core')
 
