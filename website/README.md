@@ -39,6 +39,31 @@ npm run sync-assets
 
 See [docs/develop/documentation.md](../docs/develop/documentation.md#documentation-versions).
 
+## Blog
+
+The posts are in `website/blog/` and appear under `/blog`. Each post is a file `<YYYY-MM-DD>-<slug>.md`:
+
+````markdown
+---
+slug: my-post
+title: My post
+description: One sentence for search results and link previews
+authors: [blindzero]
+---
+
+The introduction, which the list of posts shows.
+
+{/* truncate */}
+
+The rest of the post.
+````
+
+- Authors are defined in `website/blog/authors.yml`.
+- The build fails without the line `{/* truncate */}` or with an author that is not in this file.
+- Link to the documentation with `/docs/...`, for example `/docs/use/quickstart`. These links show the latest release.
+- With `draft: true` in the front matter, a post appears only in the local preview (`npm start`).
+- Do not change the slug of a published post, because other sites link to it.
+
 ## Build
 
 ```powershell
