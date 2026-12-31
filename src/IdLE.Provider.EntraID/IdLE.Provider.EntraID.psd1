@@ -6,7 +6,7 @@
     Copyright         = '(c) Matthias Fleschuetz. All rights reserved.'
     Description       = 'Microsoft Entra ID (Azure AD) provider implementation for IdLE using Microsoft Graph API.'
     PowerShellVersion = '7.0'
-    HelpInfoUri       = 'https://blindzero.github.io/IdentityLifecycleEngine/'
+    HelpInfoUri       = 'https://idleengine.io/'
 
     FunctionsToExport = @(
         'New-IdleEntraIDIdentityProvider'

@@ -73,7 +73,8 @@ npm run build
 ## Deployment
 
 The website is hosted on GitHub Pages: <https://blindzero.github.io/IdentityLifecycleEngine/>.
-`idle-engine.io` redirects to this address.
+The main address is <https://idleengine.io>, which redirects there. Use it in links to the website.
+`idle-engine.io` is a second redirect to the same place.
 
 | Workflow | When | What |
 | --- | --- | --- |
