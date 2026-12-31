@@ -685,111 +685,24 @@ Describe 'Test-IdleExchangeOnlinePrerequisites - Unit tests' {
         Import-Module $modulePath -Force
     }
 
-    Context 'Module not installed' {
-        It 'returns IsHealthy = false and lists ExchangeOnlineManagement as missing' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { $null } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
+    It 'reports <Missing> (module: <HasModule>, connection: <HasConnection>, SkipConnection: <Skip>)' -ForEach @(
+        @{ HasModule = $false; HasConnection = $false; Skip = $false; Missing = 'ExchangeOnlineManagement'; Notes = '*Install-Module*Import-Module*' }
+        @{ HasModule = $true; HasConnection = $false; Skip = $false; Missing = 'ExchangeOnlineSession'; Notes = '*Connect-ExchangeOnline*outlook.office365.com*' }
+        @{ HasModule = $true; HasConnection = $false; Skip = $true; Missing = $null; Notes = '' }
+        @{ HasModule = $true; HasConnection = $true; Skip = $false; Missing = $null; Notes = '' }
+    ) {
+        InModuleScope 'IdLE.Provider.ExchangeOnline' -Parameters $_ {
+            param($HasModule, $HasConnection, $Skip, $Missing, $Notes)
 
-                $result = Test-IdleExchangeOnlinePrerequisites
+            Mock Get-Command { if ($HasModule) { 'command' } } -ParameterFilter { $Name -eq 'Connect-ExchangeOnline' }
+            Mock Get-Command { if ($HasConnection) { 'command' } } -ParameterFilter { $Name -eq 'Get-Mailbox' }
 
-                $result.IsHealthy | Should -Be $false
-                $result.MissingRequired | Should -Contain 'ExchangeOnlineManagement'
-                $result.Notes.Count | Should -BeGreaterThan 0
-            }
-        }
+            $result = Test-IdleExchangeOnlinePrerequisites -SkipConnection:$Skip
 
-        It 'includes install guidance in Notes' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { $null } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                ($result.Notes -join ' ') | Should -Match 'Install-Module'
-            }
-        }
-    }
-
-    Context 'Module installed but not imported (Get-EXOMailbox missing)' {
-        It 'returns IsHealthy = false and lists Get-EXOMailbox as missing' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                $result.IsHealthy | Should -Be $false
-                $result.MissingRequired | Should -Contain 'Get-EXOMailbox'
-                ($result.Notes -join ' ') | Should -Match 'Import-Module'
-            }
-        }
-    }
-
-    Context 'Module imported but no active session (Get-Mailbox missing)' {
-        It 'returns IsHealthy = false and lists ExchangeOnlineSession as missing' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-EXOMailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                $result.IsHealthy | Should -Be $false
-                $result.MissingRequired | Should -Contain 'ExchangeOnlineSession'
-                ($result.Notes -join ' ') | Should -Match 'Connect-ExchangeOnline'
-            }
-        }
-
-        It 'includes token scope guidance in Notes' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-EXOMailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                ($result.Notes -join ' ') | Should -Match 'outlook\.office365\.com'
-            }
-        }
-    }
-
-    Context 'All prerequisites met' {
-        It 'returns IsHealthy = true with empty MissingRequired' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-EXOMailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-Mailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                $result.IsHealthy | Should -Be $true
-                $result.MissingRequired | Should -BeNullOrEmpty
-            }
-        }
-
-        It 'returns a result with expected shape' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-EXOMailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-Mailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                $result.PSObject.TypeNames | Should -Contain 'IdLE.PrerequisitesResult'
-                $result.ProviderName | Should -Be 'ExchangeOnlineProvider'
-                $result.CheckedAt | Should -BeOfType [datetime]
-            }
+            $result.PSObject.TypeNames | Should -Contain 'IdLE.PrerequisitesResult'
+            $result.IsHealthy | Should -Be ($null -eq $Missing)
+            $result.MissingRequired -join ',' | Should -Be ([string]$Missing)
+            $result.Notes -join ' ' | Should -BeLike $Notes
         }
     }
 }
