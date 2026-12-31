@@ -188,6 +188,15 @@ Describe 'Entra ID provider with the real adapter' {
         $result.IsTransient | Should -Be $Transient
     }
 
+    # Before PowerShell 7.4, Invoke-RestMethod replaces characters that are not in Latin-1.
+    It 'sends only ASCII characters (regression)' {
+        $null = $script:Provider.CreateIdentity('emp-1001', @{ UserPrincipalName = 'lukasz@contoso.com'; DisplayName = 'Łukasz Müller' }, 't')
+
+        $body = @($script:Calls | Where-Object { $_.Call -eq 'POST /users' })[0].Body
+        $body | Should -Match '^[\x20-\x7e]+$'
+        ($body | ConvertFrom-Json).displayName | Should -BeExactly 'Łukasz Müller'
+    }
+
     It 'compares <Name> with the current value: <Current> -> <Desired>' -ForEach @(
         @{ Name = 'UsageLocation'; Current = 'DE'; Desired = $null; Changed = $true }
         @{ Name = 'UsageLocation'; Current = 'DE'; Desired = 'DE'; Changed = $false }

@@ -59,7 +59,8 @@ function New-IdleEntraIDAdapter {
                 $params['Body'] = $Body
             }
             else {
-                $params['Body'] = $Body | ConvertTo-Json -Depth 10 -Compress
+                # Before PowerShell 7.4, Invoke-RestMethod does not send UTF-8. Escaped characters do not depend on the encoding.
+                $params['Body'] = $Body | ConvertTo-Json -Depth 10 -Compress -EscapeHandling EscapeNonAscii
             }
         }
 
