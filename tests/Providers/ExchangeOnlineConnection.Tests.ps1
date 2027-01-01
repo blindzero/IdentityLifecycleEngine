@@ -46,7 +46,6 @@ BeforeAll {
         function Add-FakeCall { param($Text) $State.Calls += $Text }
         function Get-FakeState { $State }
         function Get-ConnectionInformation { [CmdletBinding()] param() $State.Connections }
-        function Get-EXOMailbox { }
 
         function Disconnect-ExchangeOnline {
             [CmdletBinding(SupportsShouldProcess)]
@@ -105,10 +104,6 @@ Describe 'Exchange Online provider: connection of the auth session' {
         $script:State.Connects = @()
         $script:State.ConnectError = $null
         $script:State.Commands = @('Get-Mailbox', 'Set-Mailbox')
-
-        Mock -ModuleName 'IdLE.Provider.ExchangeOnline' -CommandName Get-Module -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' } -MockWith {
-            [pscustomobject]@{ Name = 'ExchangeOnlineManagement' }
-        }
 
         $script:TwoSessions = New-IdleAuthSession -AuthSessionType 'OAuth' -SessionMap @{
             @{ Role = 'Admin' }  = New-TestSession -Token 'admin'

@@ -1,38 +1,20 @@
 function Format-IdleExchangeOnlineAutoReplyMessage {
     <#
     .SYNOPSIS
-    Formats Exchange Online auto-reply messages for stable idempotency comparison.
+    Converts the text of an automatic reply into a form for the comparison.
 
     .DESCRIPTION
-    Exchange Online may introduce server-side canonicalization when storing automatic reply messages,
-    such as adding HTML/body wrappers, normalizing line endings, or adjusting whitespace.
+    Exchange Online changes a text when it stores it. It adds and removes tags and comments, moves line breaks, and writes
+    characters, attributes and styles in another way, for example `&` as `&amp;` and `<br/>` as `<br>`. The text before and
+    after that has the same form here.
 
-    This helper performs minimal, deterministic normalization to ensure that functionally equivalent
-    messages are recognized as identical during idempotency checks.
-
-    Normalization operations:
-    - Normalize line endings (CRLF to LF)
-    - Remove common HTML wrappers added by Exchange (<html>, <head>, <body>)
-    - Trim leading/trailing whitespace
-    - Normalize consecutive whitespace sequences in HTML (multiple spaces/tabs to single space)
-
-    This function does NOT sanitize or validate HTML. It only normalizes structural differences
-    introduced by server-side canonicalization.
+    Spaces and line breaks next to a tag do not count, because Exchange Online adds line breaks there.
 
     .PARAMETER Message
-    The auto-reply message string to normalize (plain text or HTML).
+    Text of the automatic reply, as plain text or HTML.
 
     .OUTPUTS
-    System.String - The normalized message string.
-
-    .EXAMPLE
-    $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $currentMessage
-    if ($normalized -eq (Format-IdleExchangeOnlineAutoReplyMessage -Message $desiredMessage)) {
-        # Messages are functionally equivalent
-    }
-
-    .NOTES
-    This is a private helper function used by the ExchangeOnline provider for idempotency checks.
+    System.String
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -43,52 +25,18 @@ function Format-IdleExchangeOnlineAutoReplyMessage {
         [string] $Message
     )
 
-    if ([string]::IsNullOrEmpty($Message)) {
-        return ''
+    # Exchange Online adds or removes these parts. It keeps the attributes of a body, and it writes a style into a comment.
+    $text = $Message -replace '<!DOCTYPE[^>]*>|</?(html|head)\b[^>]*>|</?t?body\s*>|<meta\b[^>]*>|(?s:<title\b.*?</title>)', ''
+    $text = $text -replace '(?s)(<style\b.*?</style>)|<!--.*?-->', '$1'
+
+    # In tags and styles, quotes, spaces, semicolons and the case of names do not count. The case of a value does, for
+    # example in a link. The mark keeps a tag different from the text &lt;p&gt;, which is <p> after the decoding.
+    # Not \s around a tag, because it also matches a non-breaking space.
+    $text = $text -replace '(?s)[ \t\r\n]*(<style\b.*?</style>|</?[a-z][^>]*>)[ \t\r\n]*', {
+        $tag = [System.Net.WebUtility]::HtmlDecode($_.Groups[1].Value) -replace '</?\w+|\s[\w-]+\s*=', { $_.Value.ToLowerInvariant() }
+        '<tag:' + ($tag -replace '<!--|-->|[\s"'';]' -replace '/>$', '>')
     }
+    $text = $text -replace '[ \t\r\n]+', ' '
 
-    # Start with the original message
-    $normalized = $Message
-
-    # 1. Normalize line endings: CRLF -> LF
-    $normalized = $normalized -replace "`r`n", "`n"
-    $normalized = $normalized -replace "`r", "`n"
-
-    # 2. Remove common HTML wrappers that Exchange may add
-    # Remove <!DOCTYPE ...> declarations
-    $normalized = $normalized -replace '(?i)<!DOCTYPE[^>]*>', ''
-
-    # Remove <html> opening and closing tags (with optional attributes)
-    $normalized = $normalized -replace '(?i)<html[^>]*>', ''
-    $normalized = $normalized -replace '(?i)</html>', ''
-
-    # Remove <head> wrapper tags while preserving their inner content
-    $normalized = $normalized -replace '(?is)<head[^>]*>\s*(.*?)\s*</head>', '$1'
-
-    # Remove <body> opening and closing tags (with optional attributes)
-    $normalized = $normalized -replace '(?i)<body[^>]*>', ''
-    $normalized = $normalized -replace '(?i)</body>', ''
-
-    # 3. Trim leading/trailing whitespace (including newlines)
-    $normalized = $normalized.Trim()
-
-    # 4. Normalize whitespace conservatively
-    # Only collapse truly excessive whitespace that Exchange commonly adds
-    # This is conservative to avoid making intentionally different messages compare equal
-    # NOTE: This normalization is ONLY used for idempotency comparison, not for modifying
-    # the actual message sent to Exchange. The original message formatting is preserved.
-    
-    # Normalize 3+ consecutive spaces/tabs to 2 (preserves intentional double-spacing)
-    # This handles Exchange adding extra whitespace without collapsing intentional formatting
-    $normalized = $normalized -replace '[ \t]{3,}', '  '
-    
-    # 5. Normalize excessive empty lines (4+ consecutive newlines to 3)
-    # This is very conservative - only removes truly excessive blank lines
-    # Preserves intentional spacing while handling Exchange-added excessive gaps
-    $normalized = $normalized -replace '\n{4,}', "`n`n`n"
-
-    # 6. Final trim to remove any whitespace introduced by previous operations
-    $normalized = $normalized.Trim()
-
-    return $normalized
+    return [System.Net.WebUtility]::HtmlDecode($text).Trim()
 }

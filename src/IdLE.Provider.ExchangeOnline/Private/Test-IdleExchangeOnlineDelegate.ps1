@@ -9,16 +9,13 @@ function Test-IdleExchangeOnlineDelegate {
     their identifiers.
 
     .PARAMETER Adapter
-    Exchange Online adapter with the method ResolveRecipient.
+    Adapter of the connection.
 
     .PARAMETER CurrentEntry
     Delegates as returned by Exchange Online.
 
     .PARAMETER AssignedUser
     User from the workflow.
-
-    .PARAMETER ConnectionPrefix
-    Prefix of the connection (Connect of the adapter). Empty: the connection of the host.
 
     .PARAMETER Cache
     Resolved recipients, shared by all calls for one mailbox.
@@ -40,10 +37,6 @@ function Test-IdleExchangeOnlineDelegate {
         [ValidateNotNullOrEmpty()]
         [string] $AssignedUser,
 
-        [Parameter()]
-        [AllowNull()]
-        [string] $ConnectionPrefix,
-
         [Parameter(Mandatory)]
         [hashtable] $Cache
     )
@@ -54,7 +47,7 @@ function Test-IdleExchangeOnlineDelegate {
 
     foreach ($name in @($CurrentEntry) + $AssignedUser) {
         if (-not $Cache.ContainsKey($name)) {
-            $Cache[$name] = $Adapter.ResolveRecipient($name, $ConnectionPrefix)
+            $Cache[$name] = Resolve-IdleExchangeOnlineRecipient -Adapter $Adapter -Identity $name
         }
     }
 
@@ -71,7 +64,7 @@ function Test-IdleExchangeOnlineDelegate {
             $unresolved += $entry
             continue
         }
-        foreach ($identifier in $recipient.Values) {
+        foreach ($identifier in $recipient.PSBase.Values) {
             if ($userIdentifiers -contains $identifier) {
                 return [pscustomobject]@{ IsPresent = $true; Unresolved = @() }
             }

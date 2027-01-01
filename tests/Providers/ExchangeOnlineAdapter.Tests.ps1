@@ -29,7 +29,7 @@ BeforeAll {
         }
         function script:Get-Recipient { [CmdletBinding()] param($Identity, $ResultSize) }
         function script:Get-MailboxPermission { [CmdletBinding()] param($Identity) }
-        function script:Add-MailboxPermission { [CmdletBinding()] param($Identity, $User, $AccessRights) }
+        function script:Add-MailboxPermission { [CmdletBinding()] param($Identity, $User, $AccessRights, $Confirm) }
         function script:Remove-MailboxPermission { [CmdletBinding()] param($Identity, $User, $AccessRights, $Confirm) }
         function script:Get-RecipientPermission { [CmdletBinding()] param($Identity) }
         function script:Add-RecipientPermission { [CmdletBinding()] param($Identity, $Trustee, $AccessRights, $Confirm) }
@@ -207,15 +207,15 @@ Describe 'Exchange Online provider with the real adapter' {
     }
 
     It 'changes <Right> of <User> (<Ensure>) with <Command>' -ForEach @(
-        @{ Right = 'FullAccess'; User = 'new@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Identity=ann@contoso.com;User=new@contoso.com' }
-        @{ Right = 'FullAccess'; User = 'inherited@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Identity=ann@contoso.com;User=inherited@contoso.com' }
-        @{ Right = 'FullAccess'; User = 'reader@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Identity=ann@contoso.com;User=reader@contoso.com' }
+        @{ Right = 'FullAccess'; User = 'new@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Confirm=False;Identity=ann@contoso.com;User=new@contoso.com' }
+        @{ Right = 'FullAccess'; User = 'inherited@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Confirm=False;Identity=ann@contoso.com;User=inherited@contoso.com' }
+        @{ Right = 'FullAccess'; User = 'reader@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Confirm=False;Identity=ann@contoso.com;User=reader@contoso.com' }
         @{ Right = 'FullAccess'; User = 'old@contoso.com'; Ensure = 'Absent'; Command = 'Remove-MailboxPermission'; Expected = 'AccessRights=FullAccess;Confirm=False;Identity=ann@contoso.com;User=old@contoso.com' }
         @{ Right = 'SendAs'; User = 'new@contoso.com'; Ensure = 'Present'; Command = 'Add-RecipientPermission'; Expected = 'AccessRights=SendAs;Confirm=False;Identity=ann@contoso.com;Trustee=new@contoso.com' }
         @{ Right = 'SendAs'; User = 'old@contoso.com'; Ensure = 'Absent'; Command = 'Remove-RecipientPermission'; Expected = 'AccessRights=SendAs;Confirm=False;Identity=ann@contoso.com;Trustee=old@contoso.com' }
         @{ Right = 'FullAccess'; User = 'group@contoso.com'; Ensure = 'Absent'; Command = 'Remove-MailboxPermission'; Expected = 'AccessRights=FullAccess;Confirm=False;Identity=ann@contoso.com;User=group@contoso.com' }
         @{ Right = 'SendAs'; User = 'group@contoso.com'; Ensure = 'Absent'; Command = 'Remove-RecipientPermission'; Expected = 'AccessRights=SendAs;Confirm=False;Identity=ann@contoso.com;Trustee=group@contoso.com' }
-        @{ Right = 'FullAccess'; User = 'denied@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Identity=ann@contoso.com;User=denied@contoso.com' }
+        @{ Right = 'FullAccess'; User = 'denied@contoso.com'; Ensure = 'Present'; Command = 'Add-MailboxPermission'; Expected = 'AccessRights=FullAccess;Confirm=False;Identity=ann@contoso.com;User=denied@contoso.com' }
         @{ Right = 'SendAs'; User = 'denied@contoso.com'; Ensure = 'Present'; Command = 'Add-RecipientPermission'; Expected = 'AccessRights=SendAs;Confirm=False;Identity=ann@contoso.com;Trustee=denied@contoso.com' }
     ) {
         $permission = @{ AssignedUser = $User; Right = $Right; Ensure = $Ensure }
@@ -224,6 +224,31 @@ Describe 'Exchange Online provider with the real adapter' {
 
         Get-TestCall -Command $Command | Should -Be $Expected
         @($script:Calls | Where-Object { $_.Command -match '^(Add|Remove|Set)-' }).Count | Should -Be 1
+    }
+
+    It 'returns only its result if a command has an output' {
+        foreach ($command in 'Set-Mailbox', 'Add-MailboxPermission', 'Add-RecipientPermission', 'Set-MailboxAutoReplyConfiguration') {
+            $script:Data[$command] = [pscustomobject]@{ Identity = 'Ann' }
+        }
+        $permissions = foreach ($right in 'FullAccess', 'SendAs', 'SendOnBehalf') { @{ AssignedUser = 'new@contoso.com'; Right = $right; Ensure = 'Present' } }
+
+        @($script:Provider.EnsureMailboxPermissions('ann', $permissions, $null)).Changed | Should -Be @($true)
+        @($script:Provider.EnsureMailboxType('ann', 'Shared', $null)).Changed | Should -Be @($true)
+        @($script:Provider.EnsureOutOfOffice('ann', @{ Mode = 'Enabled' }, $null)).Changed | Should -Be @($true)
+    }
+
+    It 'checks the connection and reads the mailbox once in <Method>' -ForEach @(
+        @{ Method = 'GetMailbox'; Arguments = @() }
+        @{ Method = 'EnsureMailboxType'; Arguments = @('Shared') }
+        @{ Method = 'GetOutOfOffice'; Arguments = @() }
+        @{ Method = 'EnsureOutOfOffice'; Arguments = @(@{ Mode = 'Enabled' }) }
+        @{ Method = 'EnsureMailboxPermissions'; Arguments = @(, @(@{ AssignedUser = 'new@contoso.com'; Right = 'SendOnBehalf'; Ensure = 'Present' })) }
+    ) {
+        $null = $script:Provider.$Method.Invoke(@('ann') + $Arguments + $null)
+
+        @($script:Calls | Where-Object { $_.Command -eq 'Get-Mailbox' }).Count | Should -Be 1
+        # The other call is from New-IdleExchangeOnlineProvider.
+        Should -Invoke -ModuleName 'IdLE.Provider.ExchangeOnline' -CommandName Test-IdleExchangeOnlinePrerequisites -Times 2 -Exactly
     }
 
     It 'does not change <Right> of <User> (<Ensure>)' -ForEach @(
@@ -312,6 +337,20 @@ Describe 'Exchange Online provider with the real adapter' {
         $exception.GetBaseException().Message | Should -Be "Mailbox 'ann' not found."
     }
 
+    # Exchange Online also reports "not found" if the account has no permission. An empty list would mean that the
+    # delegate has no access, and the step would report success.
+    It 'fails if <Command> reports that the mailbox is not found' -ForEach @(
+        @{ Command = 'Get-MailboxPermission'; Right = 'FullAccess' }
+        @{ Command = 'Get-RecipientPermission'; Right = 'SendAs' }
+    ) {
+        $script:FailOn = $Command
+        $script:Failure = "The operation couldn't be performed because object 'ann' couldn't be found on 'DC01.PROD.OUTLOOK.COM'."
+
+        $exception = Get-TestError -Action { $script:Provider.EnsureMailboxPermissions('ann', @(@{ AssignedUser = 'old@contoso.com'; Right = $Right; Ensure = 'Absent' }), $null) }
+
+        $exception.Message | Should -BeLike "*'$Command' failed*couldn't be found*"
+    }
+
     It 'reports an error of <Command> and changes nothing after it' -ForEach @(
         @{ Command = 'Get-Mailbox'; Action = { $script:Provider.GetMailbox('ann', $null) } }
         @{ Command = 'Set-Mailbox'; Action = { $script:Provider.EnsureMailboxType('ann', 'Shared', $null) } }
@@ -328,6 +367,7 @@ Describe 'Exchange Online provider with the real adapter' {
         $script:FailOn = $Command
         foreach ($case in @(
                 @{ Message = 'The server is throttling requests.'; Transient = $true }
+                @{ Message = 'A server side error has occurred because of which the operation could not be completed.'; Transient = $true }
                 @{ Message = 'Access is denied. Bearer abc.def'; Transient = $false }
             )) {
             $script:Calls.Clear()

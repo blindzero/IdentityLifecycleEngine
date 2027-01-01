@@ -24,7 +24,7 @@ Describe 'ExchangeOnline provider - Unit tests' {
             }
         }
 
-        # Create a fake adapter for tests
+        # Adapter without a connection: runs the commands on its own data
         $fakeAdapter = [pscustomobject]@{
             PSTypeName = 'IdLE.ExchangeOnlineAdapter.Fake'
             Store      = @{
@@ -32,59 +32,33 @@ Describe 'ExchangeOnline provider - Unit tests' {
                 AutoReply     = @{}
                 FullAccess    = @{}   # mailboxSmtp -> @{ userLower -> $true }
                 SendAs        = @{}   # mailboxSmtp -> @{ trusteeLower -> $true }
-                SendOnBehalf  = @{}   # mailboxSmtp -> [List[string]]
+                SendOnBehalf  = @{}   # mailboxSmtp -> list of users
             }
         }
 
-        # GetMailbox: Retrieve mailbox by identity
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name GetMailbox -Value {
-            param($MailboxIdentity, $AccessToken)
-            
-            # Try direct key lookup
-            if ($this.Store.Mailboxes.ContainsKey($MailboxIdentity)) {
-                return $this.Store.Mailboxes[$MailboxIdentity]
-            }
-            
-            # Search by UPN or SMTP
-            foreach ($key in $this.Store.Mailboxes.Keys) {
-                $mailbox = $this.Store.Mailboxes[$key]
-                if ($mailbox['UserPrincipalName'] -eq $MailboxIdentity -or
-                    $mailbox['PrimarySmtpAddress'] -eq $MailboxIdentity) {
-                    return $mailbox
-                }
-            }
-            
-            return $null
-        } -Force
+        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name Connect -Value { return $this }
 
-        # SetMailboxType: Convert mailbox type
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxType -Value {
-            param($MailboxIdentity, $Type, $AccessToken)
-            
-            $mailbox = $this.GetMailbox($MailboxIdentity, $AccessToken)
+        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name Invoke -Value {
+            param($CommandName, $Parameters, $AllowNotFound)
+
+            $id = [string]$Parameters.Identity
+
+            # These tests use only addresses, see ExchangeOnlineAdapter.Tests.ps1 for names and GUIDs.
+            if ($CommandName -eq 'Get-Recipient') {
+                return [pscustomobject]@{ Guid = "guid-of-$id"; PrimarySmtpAddress = $id }
+            }
+
+            $mailbox = $this.Store.Mailboxes[$id]
             if ($null -eq $mailbox) {
-                throw "Mailbox '$MailboxIdentity' not found."
+                if ($AllowNotFound) { return $null }
+                throw "'$id' couldn't be found."
             }
-            
-            # Update RecipientTypeDetails based on Type
-            $mailbox['RecipientTypeDetails'] = switch ($Type) {
-                'User' { 'UserMailbox' }
-                'Shared' { 'SharedMailbox' }
-                'Room' { 'RoomMailbox' }
-                'Equipment' { 'EquipmentMailbox' }
-                default { 'UserMailbox' }
-            }
-        } -Force
 
-        # GetMailboxAutoReplyConfiguration: Get OOF settings
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name GetMailboxAutoReplyConfiguration -Value {
-            param($MailboxIdentity, $AccessToken)
-            
-            $key = $MailboxIdentity
-            if (-not $this.Store.AutoReply.ContainsKey($key)) {
-                # Initialize default OOF config
-                $this.Store.AutoReply[$key] = @{
-                    Identity         = $MailboxIdentity
+            foreach ($table in 'FullAccess', 'SendAs') {
+                if (-not $this.Store[$table].ContainsKey($id)) { $this.Store[$table][$id] = @{} }
+            }
+            if (-not $this.Store.AutoReply.ContainsKey($id)) {
+                $this.Store.AutoReply[$id] = @{
                     AutoReplyState   = 'Disabled'
                     StartTime        = $null
                     EndTime          = $null
@@ -93,62 +67,43 @@ Describe 'ExchangeOnline provider - Unit tests' {
                     ExternalAudience = 'All'
                 }
             }
-            return $this.Store.AutoReply[$key]
-        } -Force
 
-        # SetMailboxAutoReplyConfiguration: Update OOF settings
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxAutoReplyConfiguration -Value {
-            param($MailboxIdentity, $Config, $AccessToken)
-            
-            $key = $MailboxIdentity
-            if (-not $this.Store.AutoReply.ContainsKey($key)) {
-                $this.Store.AutoReply[$key] = @{
-                    Identity         = $MailboxIdentity
-                    AutoReplyState   = 'Disabled'
-                    StartTime        = $null
-                    EndTime          = $null
-                    InternalMessage  = ''
-                    ExternalMessage  = ''
-                    ExternalAudience = 'All'
+            switch ($CommandName) {
+                'Get-Mailbox' {
+                    return [pscustomobject]($mailbox + @{ GrantSendOnBehalfTo = $this.Store.SendOnBehalf[$id] })
                 }
-            }
-            
-            $current = $this.Store.AutoReply[$key]
-            
-            # Map Mode to AutoReplyState (same as real adapter)
-            if ($Config.ContainsKey('Mode')) {
-                $mode = $Config['Mode']
-                switch ($mode) {
-                    'Disabled' { $current['AutoReplyState'] = 'Disabled' }
-                    'Enabled' { $current['AutoReplyState'] = 'Enabled' }
-                    'Scheduled' { $current['AutoReplyState'] = 'Scheduled' }
+                'Set-Mailbox' {
+                    if ($Parameters.ContainsKey('Type')) {
+                        $mailbox['RecipientTypeDetails'] = "$($Parameters.Type)Mailbox".Replace('Regular', 'User')
+                    }
+                    if ($Parameters.ContainsKey('GrantSendOnBehalfTo')) {
+                        $change = $Parameters.GrantSendOnBehalfTo
+                        $this.Store.SendOnBehalf[$id] = @(@($this.Store.SendOnBehalf[$id]) + @($change['Add']) | Where-Object { $_ -and $change['Remove'] -notcontains $_ })
+                    }
                 }
+                'Get-MailboxAutoReplyConfiguration' { return [pscustomobject]$this.Store.AutoReply[$id] }
+                'Set-MailboxAutoReplyConfiguration' {
+                    foreach ($name in @($Parameters.Keys | Where-Object { $_ -ne 'Identity' })) {
+                        $this.Store.AutoReply[$id][$name] = $Parameters[$name]
+                    }
+                }
+                'Get-MailboxPermission' {
+                    foreach ($user in $this.Store.FullAccess[$id].Keys) {
+                        [pscustomobject]@{ User = $user; AccessRights = @('FullAccess'); IsInherited = $false; Deny = $false }
+                    }
+                }
+                'Add-MailboxPermission' { $this.Store.FullAccess[$id][$Parameters.User.ToLowerInvariant()] = $true }
+                'Remove-MailboxPermission' { $this.Store.FullAccess[$id].Remove($Parameters.User) }
+                'Get-RecipientPermission' {
+                    foreach ($trustee in $this.Store.SendAs[$id].Keys) {
+                        [pscustomobject]@{ Trustee = $trustee; AccessRights = @('SendAs'); IsInherited = $false; AccessControlType = 'Allow' }
+                    }
+                }
+                'Add-RecipientPermission' { $this.Store.SendAs[$id][$Parameters.Trustee.ToLowerInvariant()] = $true }
+                'Remove-RecipientPermission' { $this.Store.SendAs[$id].Remove($Parameters.Trustee) }
+                default { throw "Unexpected command $CommandName" }
             }
-            if ($Config.ContainsKey('AutoReplyState')) {
-                $current['AutoReplyState'] = $Config['AutoReplyState']
-            }
-            if ($Config.ContainsKey('Start')) {
-                $current['StartTime'] = $Config['Start']
-            }
-            if ($Config.ContainsKey('StartTime')) {
-                $current['StartTime'] = $Config['StartTime']
-            }
-            if ($Config.ContainsKey('End')) {
-                $current['EndTime'] = $Config['End']
-            }
-            if ($Config.ContainsKey('EndTime')) {
-                $current['EndTime'] = $Config['EndTime']
-            }
-            if ($Config.ContainsKey('InternalMessage')) {
-                $current['InternalMessage'] = $Config['InternalMessage']
-            }
-            if ($Config.ContainsKey('ExternalMessage')) {
-                $current['ExternalMessage'] = $Config['ExternalMessage']
-            }
-            if ($Config.ContainsKey('ExternalAudience')) {
-                $current['ExternalAudience'] = $Config['ExternalAudience']
-            }
-        } -Force
+        }
 
         # Helper to create test mailboxes
         function Add-TestMailbox {
@@ -174,116 +129,6 @@ Describe 'ExchangeOnline provider - Unit tests' {
             $fakeAdapter.Store.Mailboxes[$PrimarySmtpAddress] = $mailbox
             return $mailbox
         }
-
-        # GetMailboxPermissions: return FullAccess entries for a mailbox
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name GetMailboxPermissions -Value {
-            param($MailboxIdentity, $AccessToken)
-
-            $key = $MailboxIdentity.ToLowerInvariant()
-            if (-not $this.Store.FullAccess.ContainsKey($key)) {
-                return @()
-            }
-            $result = @()
-            foreach ($user in $this.Store.FullAccess[$key].Keys) {
-                $result += @{
-                    MailboxIdentity = $MailboxIdentity
-                    User            = $user
-                    AccessRight     = 'FullAccess'
-                    IsInherited     = $false
-                }
-            }
-            return $result
-        } -Force
-
-        # AddMailboxPermission: grant FullAccess
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name AddMailboxPermission -Value {
-            param($MailboxIdentity, $User, $AccessToken)
-
-            $key = $MailboxIdentity.ToLowerInvariant()
-            if (-not $this.Store.FullAccess.ContainsKey($key)) {
-                $this.Store.FullAccess[$key] = @{}
-            }
-            $this.Store.FullAccess[$key][$User.ToLowerInvariant()] = $true
-        } -Force
-
-        # RemoveMailboxPermission: revoke FullAccess
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name RemoveMailboxPermission -Value {
-            param($MailboxIdentity, $User, $AccessToken)
-
-            $key = $MailboxIdentity.ToLowerInvariant()
-            if ($this.Store.FullAccess.ContainsKey($key)) {
-                $this.Store.FullAccess[$key].Remove($User.ToLowerInvariant())
-            }
-        } -Force
-
-        # GetRecipientPermissions: return SendAs entries for a mailbox
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name GetRecipientPermissions -Value {
-            param($MailboxIdentity, $AccessToken)
-
-            $key = $MailboxIdentity.ToLowerInvariant()
-            if (-not $this.Store.SendAs.ContainsKey($key)) {
-                return @()
-            }
-            $result = @()
-            foreach ($trustee in $this.Store.SendAs[$key].Keys) {
-                $result += @{
-                    MailboxIdentity   = $MailboxIdentity
-                    Trustee           = $trustee
-                    AccessControlType = 'Allow'
-                    AccessRight       = 'SendAs'
-                    IsInherited       = $false
-                }
-            }
-            return $result
-        } -Force
-
-        # AddRecipientPermission: grant SendAs
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name AddRecipientPermission -Value {
-            param($MailboxIdentity, $Trustee, $AccessToken)
-
-            $key = $MailboxIdentity.ToLowerInvariant()
-            if (-not $this.Store.SendAs.ContainsKey($key)) {
-                $this.Store.SendAs[$key] = @{}
-            }
-            $this.Store.SendAs[$key][$Trustee.ToLowerInvariant()] = $true
-        } -Force
-
-        # RemoveRecipientPermission: revoke SendAs
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name RemoveRecipientPermission -Value {
-            param($MailboxIdentity, $Trustee, $AccessToken)
-
-            $key = $MailboxIdentity.ToLowerInvariant()
-            if ($this.Store.SendAs.ContainsKey($key)) {
-                $this.Store.SendAs[$key].Remove($Trustee.ToLowerInvariant())
-            }
-        } -Force
-
-        # GetMailboxSendOnBehalf: return SendOnBehalf delegate list
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name GetMailboxSendOnBehalf -Value {
-            param($MailboxIdentity, $AccessToken)
-
-            $key = $MailboxIdentity.ToLowerInvariant()
-            if (-not $this.Store.SendOnBehalf.ContainsKey($key)) {
-                return @()
-            }
-            return @($this.Store.SendOnBehalf[$key])
-        } -Force
-
-        # SetMailboxSendOnBehalf: add and remove SendOnBehalf delegates
-        $setMailboxSendOnBehalf = {
-            param($MailboxIdentity, $Add, $Remove, $AccessToken)
-
-            $key = $MailboxIdentity.ToLowerInvariant()
-            $current = if ($this.Store.SendOnBehalf.ContainsKey($key)) { @($this.Store.SendOnBehalf[$key]) } else { @() }
-            $this.Store.SendOnBehalf[$key] = @(@($current | Where-Object { $Remove -notcontains $_ }) + @($Add))
-        }
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value $setMailboxSendOnBehalf -Force
-
-        # ResolveRecipient: these tests use only addresses, see ExchangeOnlineAdapter.Tests.ps1 for names and GUIDs
-        $fakeAdapter | Add-Member -MemberType ScriptMethod -Name ResolveRecipient -Value {
-            param($RecipientIdentity, $AccessToken)
-            return @{ Guid = "guid-of-$RecipientIdentity"; PrimarySmtpAddress = $RecipientIdentity }
-        } -Force
 
         # Create provider with fake adapter
         $provider = New-IdleExchangeOnlineProvider -Adapter $fakeAdapter
@@ -323,22 +168,6 @@ Describe 'ExchangeOnline provider - Unit tests' {
             
             $mailbox.Type | Should -Be 'Shared'
             $mailbox.RecipientTypeDetails | Should -Be 'SharedMailbox'
-        }
-    }
-
-    Context 'Auth session' {
-        It 'uses the connection of the host for the session type HostProcess' {
-            Add-TestMailbox -PrimarySmtpAddress 'host@contoso.com'
-            $session = [pscustomobject]@{ PSTypeName = 'IdLE.HostProcessAuthSession'; AuthSessionType = 'HostProcess' }
-
-            $provider.GetMailbox('host@contoso.com', $session).PrimarySmtpAddress | Should -Be 'host@contoso.com'
-        }
-
-        It 'rejects a session of another form, and does not use the connection of the host' {
-            Add-TestMailbox -PrimarySmtpAddress 'host@contoso.com'
-
-            { $provider.GetMailbox('host@contoso.com', [pscustomobject]@{ Name = 'unknown' }) } |
-                Should -Throw -ExpectedMessage '*the auth session has no access token*'
         }
     }
 
@@ -530,199 +359,71 @@ Describe 'ExchangeOnline provider - Unit tests' {
             $oofConfig.ExternalAudience | Should -Be 'All'
         }
 
-        It 'handles HTML normalization for stable idempotency' {
-            Add-TestMailbox -PrimarySmtpAddress 'user12@contoso.com'
-            
-            # Set initial OOF with plain HTML message
-            $initialConfig = @{
-                Mode            = 'Enabled'
-                InternalMessage = '<p>Out of office</p>'
-                ExternalMessage = 'Currently unavailable'
+        # Texts that were sent to Exchange Online, and what it returned.
+        It 'reports no change if Exchange Online stored <Sent> as <Stored>' -ForEach @(
+            @{ Sent = 'Out of office'; Stored = 'Out of office' }
+            @{ Sent = 'Grüße, Łukasz – „Zitat“ … 5 €'; Stored = 'Grüße, Łukasz – „Zitat“ … 5 €' }
+            @{ Sent = "Line 1`nLine 2`r`nLine 3"; Stored = 'Line 1 Line 2 Line 3' }
+            @{ Sent = 'A & B < C > D "x" ''y'''; Stored = 'A &amp; B &lt; C &gt; D &quot;x&quot; ''y''' }
+            @{ Sent = '<p>Hallo</p>'; Stored = '<p>Hallo</p>' }
+            @{ Sent = '<p>Hallo<br>Welt</p>'; Stored = "<p>Hallo<br>`nWelt</p>" }
+            @{ Sent = '<p>Hallo<br/>Welt</p><p>Ende</p>'; Stored = "<p>Hallo<br>`nWelt</p>`n<p>Ende</p>" }
+            @{ Sent = '<p>5 &lt; 6 &amp; 7 &gt; 2 &quot;x&quot;</p>'; Stored = '<p>5 &lt; 6 &amp; 7 &gt; 2 &quot;x&quot;</p>' }
+            @{ Sent = '<p>A&nbsp;B &uuml; &#252; &#8211; &euro;</p>'; Stored = '<p>A&nbsp;B ü ü – €</p>' }
+            @{
+                Sent   = '<p>Bitte <strong>Maria</strong> <em>anrufen</em> oder <a href="mailto:maria@example.com">schreiben</a>.</p>'
+                Stored = "<p>Bitte <strong>Maria</strong> <em>anrufen</em> oder <a href=`"mailto:maria@example.com`">`nschreiben</a>.</p>"
             }
-            $provider.EnsureOutOfOffice('user12@contoso.com', $initialConfig, $null) | Out-Null
-            
-            # Simulate Exchange wrapping the message in HTML/body tags
-            $wrappedMessage = "<html><head></head><body>`r`n<p>Out of office</p>`r`n</body></html>"
-            $fakeAdapter.Store.AutoReply['user12@contoso.com']['InternalMessage'] = $wrappedMessage
-            
-            # Re-run with same logical message (should be idempotent)
-            $result = $provider.EnsureOutOfOffice('user12@contoso.com', $initialConfig, $null)
-            
-            # Should detect no change despite server-side wrapping
-            $result.Changed | Should -Be $false
-        }
-
-        It 'handles line ending normalization for stable idempotency' {
-            Add-TestMailbox -PrimarySmtpAddress 'user13@contoso.com'
-            
-            # Set initial OOF with LF line endings
-            $messageWithLF = "Line 1`nLine 2`nLine 3"
-            $initialConfig = @{
-                Mode            = 'Enabled'
-                InternalMessage = $messageWithLF
+            @{ Sent = "<a href='https://example.com/?a=1&b=2'>Seite</a>"; Stored = '<a href="https://example.com/?a=1&amp;b=2">Seite</a>' }
+            @{
+                Sent   = '<p style="color:red;font-family:Arial">Rot</p><span style=''font-size:12pt''>groß</span>'
+                Stored = "<p style=`"color:red; font-family:Arial`">Rot</p>`n<span style=`"font-size:12pt`">groß</span>"
             }
-            $provider.EnsureOutOfOffice('user13@contoso.com', $initialConfig, $null) | Out-Null
-            
-            # Simulate Exchange returning CRLF line endings
-            $messageWithCRLF = "Line 1`r`nLine 2`r`nLine 3"
-            $fakeAdapter.Store.AutoReply['user13@contoso.com']['InternalMessage'] = $messageWithCRLF
-            
-            # Re-run with LF message (should be idempotent)
-            $result = $provider.EnsureOutOfOffice('user13@contoso.com', $initialConfig, $null)
-            
-            # Should detect no change despite line ending differences
-            $result.Changed | Should -Be $false
-        }
-    }
-
-    Context 'New-IdleExchangeOnlineAdapter - InvokeSafely scoping regression' {
-        BeforeAll {
-            # Import private adapter function directly for unit testing
-            $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-            $adapterPath = Join-Path -Path $repoRoot -ChildPath 'src\IdLE.Provider.ExchangeOnline\Private\New-IdleExchangeOnlineAdapter.ps1'
-
-            if (-not (Test-Path -LiteralPath $adapterPath)) {
-                throw "Private adapter function file not found at path: $adapterPath"
+            @{
+                Sent   = '<ul><li>Eins</li></ul><table><tr><td>A</td></tr></table>'
+                Stored = "<ul>`n<li>Eins</li></ul>`n<table>`n<tbody>`n<tr>`n<td>A</td>`n</tr>`n</tbody>`n</table>"
             }
-            . $adapterPath
+            @{
+                Sent   = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Weg</title><style>p { color: blue; }</style></head><body class="x"><p>Hallo</p></body></html>'
+                Stored = "<head>`n<style>`n<!--`np`n`t{color:blue}`n-->`n</style>`n</head>`n<body class=`"x`">`n<p>Hallo</p>"
+            }
+            @{ Sent = '<P>Hallo<BR>Welt</P><B>fett</B>'; Stored = "<p>Hallo<br>`nWelt</p>`n<b>fett</b>" }
+            @{ Sent = 'Zwei  Leerzeichen   drei'; Stored = 'Zwei Leerzeichen drei' }
+            @{ Sent = "<p>`n    Hallo`n    Welt`n</p>`n`n`n<p>Ende</p>`n"; Stored = "<p>Hallo Welt </p>`n<p>Ende</p>" }
+            @{ Sent = '<div>A</div><!-- Kommentar --><hr>'; Stored = "<div>A</div>`n<hr>" }
+            @{ Sent = '<p>Ein langer Satz, der umbricht. </p>'; Stored = "<p>Ein langer Satz,`n der umbricht.`n</p>" }
+        ) {
+            Add-TestMailbox -PrimarySmtpAddress 'text@contoso.com'
+            $config = @{ Mode = 'Enabled'; InternalMessage = $Sent; ExternalMessage = $Sent }
+            $provider.EnsureOutOfOffice('text@contoso.com', $config, $null).Changed | Should -BeTrue
 
-            # Dot-source provider test helpers so Invoke-IdleTestBearerTokenError is available at run time
-            . (Join-Path -Path $PSScriptRoot -ChildPath '_testHelpers.Providers.ps1')
-        }
-
-        It 'InvokeSafely can be called from another ScriptMethod without variable-not-set error' {
-            # Regression test: $bearerTokenPattern and $tokenAssignmentPattern must be in scope
-            # when InvokeSafely is invoked via $this.InvokeSafely() from another ScriptMethod.
-            $adapter = New-IdleExchangeOnlineAdapter
-
-            # Wrap the real adapter with a ScriptMethod that calls $this.InvokeSafely() to
-            # simulate the same execution path as GetMailbox -> InvokeSafely.
-            $adapter | Add-Member -MemberType ScriptMethod -Name TestViaMethod -Value {
-                $this.InvokeSafely('Write-Output', @{ InputObject = 'ok' })
-            } -Force
-
-            { $adapter.TestViaMethod() } | Should -Not -Throw
-        }
-
-        It 'InvokeSafely sanitizes bearer tokens in error messages without variable-not-set error' {
-            $adapter = New-IdleExchangeOnlineAdapter
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name TestErrorSanitization -Value {
-                $this.InvokeSafely('Invoke-IdleTestBearerTokenError', @{})
-            } -Force
-
-            { $adapter.TestErrorSanitization() } | Should -Throw -ExpectedMessage "*Bearer <REDACTED>*"
-        }
-
-        It 'AddMailboxPermission does not leak return value to callers when InvokeSafely returns a non-null result' {
-            # Regression test: Add-MailboxPermission returns the created permission object in EXO.
-            # The adapter method must suppress this output with $null = $this.InvokeSafely(...)
-            # so it does not pollute EnsureMailboxPermissions's output pipeline and cause Changed=False.
-            $adapter = New-IdleExchangeOnlineAdapter
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name InvokeSafely -Value {
-                param($CommandName, $Parameters)
-                # Simulate Add-MailboxPermission returning a permission object (real EXO behavior)
-                return [pscustomobject]@{ Identity = 'mailbox@contoso.com'; User = 'user@contoso.com'; AccessRights = 'FullAccess' }
-            } -Force
-
-            $output = $adapter.AddMailboxPermission('mailbox@contoso.com', 'user@contoso.com', $null)
-            $output | Should -BeNullOrEmpty
-        }
-
-        It 'AddRecipientPermission does not leak return value to callers when InvokeSafely returns a non-null result' {
-            $adapter = New-IdleExchangeOnlineAdapter
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name InvokeSafely -Value {
-                param($CommandName, $Parameters)
-                return [pscustomobject]@{ Identity = 'mailbox@contoso.com'; Trustee = 'user@contoso.com'; AccessRights = 'SendAs' }
-            } -Force
-
-            $output = $adapter.AddRecipientPermission('mailbox@contoso.com', 'user@contoso.com', $null)
-            $output | Should -BeNullOrEmpty
-        }
-
-        It 'SetMailboxSendOnBehalf does not leak return value to callers when InvokeSafely returns a non-null result' {
-            $adapter = New-IdleExchangeOnlineAdapter
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name InvokeSafely -Value {
-                param($CommandName, $Parameters)
-                return [pscustomobject]@{ Identity = 'mailbox@contoso.com'; GrantSendOnBehalfTo = @('user@contoso.com') }
-            } -Force
-
-            $output = $adapter.SetMailboxSendOnBehalf('mailbox@contoso.com', @('user@contoso.com'), $null, $null)
-            $output | Should -BeNullOrEmpty
-        }
-    }
-
-    Context 'Format-IdleExchangeOnlineAutoReplyMessage' {
-        BeforeAll {
-            # Import the private auto-reply message normalization helper for direct testing.
-            # Named Format-* (approved PS verb) but performs normalization for idempotency comparison.
-            $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-            $formatHelperPath = Join-Path -Path $repoRoot -ChildPath 'src\IdLE.Provider.ExchangeOnline\Private\Format-IdleExchangeOnlineAutoReplyMessage.ps1'
-
-            if (-not (Test-Path -LiteralPath $formatHelperPath -PathType Leaf)) {
-                throw "Format-IdleExchangeOnlineAutoReplyMessage script not found at: $formatHelperPath"
+            foreach ($name in 'InternalMessage', 'ExternalMessage') {
+                $fakeAdapter.Store.AutoReply['text@contoso.com'][$name] = "<html>`n<body>`n$Stored`n</body>`n</html>`n"
             }
 
-            # Dot-source the private helper
-            . $formatHelperPath
-        }
-        
-        It 'removes HTML wrappers' {
-            $input = '<html><head></head><body><p>Test message</p></body></html>'
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be '<p>Test message</p>'
+            $provider.EnsureOutOfOffice('text@contoso.com', $config, $null).Changed | Should -BeFalse
         }
 
-        It 'normalizes CRLF to LF' {
-            $input = "Line 1`r`nLine 2`r`nLine 3"
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be "Line 1`nLine 2`nLine 3"
-        }
+        It 'reports a change from <Stored> to <Sent>' -ForEach @(
+            @{ Stored = '<p>Hallo</p>'; Sent = '<p>Hallo Welt</p>' }
+            @{ Stored = '<p>nichtim Haus</p>'; Sent = '<p>nicht im Haus</p>' }
+            @{ Stored = '<p>Hallo</p>'; Sent = '<p><b>Hallo</b></p>' }
+            @{ Stored = '&lt;p&gt;Hallo&lt;/p&gt;'; Sent = '<p>Hallo</p>' }
+            @{ Stored = '<p>A&nbsp;B</p>'; Sent = '<p>A B</p>' }
+            @{ Stored = '<p>hallo</p>'; Sent = '<p>Hallo</p>' }
+            @{ Stored = '<p style="color:red">Hallo</p>'; Sent = '<p style="color:blue">Hallo</p>' }
+            @{ Stored = '<style><!-- p {color:red} --></style><p>Hallo</p>'; Sent = '<style>p { color: blue; }</style><p>Hallo</p>' }
+            @{ Stored = '<a href="https://example.com/?a=1&amp;b=2">x</a>'; Sent = '<a href="https://example.com/?a=1&b=3">x</a>' }
+            @{ Stored = '<a href="https://example.com/case">x</a>'; Sent = '<a href="https://example.com/Case">x</a>' }
+            @{ Stored = '<body style="color:red">Hallo'; Sent = '<body style="color:blue">Hallo</body>' }
+            @{ Stored = '<p>Hallo</p>'; Sent = '' }
+        ) {
+            Add-TestMailbox -PrimarySmtpAddress 'text@contoso.com'
+            $config = @{ Mode = 'Enabled'; InternalMessage = $Sent }
+            $null = $provider.EnsureOutOfOffice('text@contoso.com', $config, $null)
+            $fakeAdapter.Store.AutoReply['text@contoso.com']['InternalMessage'] = "<html>`n<body>`n$Stored`n</body>`n</html>`n"
 
-        It 'trims leading and trailing whitespace' {
-            $input = "   <p>Test message</p>   `n`n"
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be '<p>Test message</p>'
-        }
-
-        It 'normalizes excessive spaces conservatively' {
-            $input = '<p>Test    message     here</p>'
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            # 3+ spaces become 2 spaces (conservative normalization)
-            $normalized | Should -Be '<p>Test  message  here</p>'
-        }
-
-        It 'handles empty string input' {
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message ''
-            
-            $normalized | Should -Be ''
-        }
-
-        It 'handles null input' {
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $null
-            
-            $normalized | Should -Be ''
-        }
-
-        It 'removes DOCTYPE declarations' {
-            $input = '<!DOCTYPE html><html><body><p>Test</p></body></html>'
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be '<p>Test</p>'
-        }
-
-        It 'preserves intentional HTML formatting' {
-            $input = '<p>This is <strong>important</strong> and <a href="mailto:test@example.com">contact us</a>.</p>'
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be '<p>This is <strong>important</strong> and <a href="mailto:test@example.com">contact us</a>.</p>'
+            $provider.EnsureOutOfOffice('text@contoso.com', $config, $null).Changed | Should -BeTrue
         }
     }
 
@@ -923,184 +624,6 @@ Describe 'ExchangeOnline provider - Unit tests' {
             { $provider.EnsureMailboxPermissions('evt2@contoso.com', $permissions, $null) } | Should -Not -Throw
         }
     }
-
-    Context 'InvokeSafely transient error marking' {
-        BeforeAll {
-            $testsRoot = Split-Path -Path $PSScriptRoot -Parent
-            $repoRoot = Split-Path -Path $testsRoot -Parent
-            $adapterPath = Join-Path -Path $repoRoot -ChildPath 'src\IdLE.Provider.ExchangeOnline\Private\New-IdleExchangeOnlineAdapter.ps1'
-            . $adapterPath
-
-            # Dot-source provider helpers so EXO simulation functions are in scope for ScriptMethods
-            . (Join-Path -Path $PSScriptRoot -ChildPath '_testHelpers.Providers.ps1')
-
-            # Load Test-IdleTransientError for recursive exception chain checking
-            $retryHelpersPath = Join-Path -Path $repoRoot -ChildPath 'src\IdLE.Core\Private\Invoke-IdleWithRetry.ps1'
-            . $retryHelpersPath
-        }
-
-        It 'marks server-side EXO error as transient (detectable by retry engine)' {
-            $testAdapter = New-IdleExchangeOnlineAdapter
-
-            $caught = $null
-            try {
-                $testAdapter.InvokeSafely('Invoke-IdleEXOSimulateServerSideError', @{})
-            }
-            catch {
-                $caught = $_.Exception
-            }
-
-            $caught | Should -Not -BeNullOrEmpty
-            # Use Test-IdleTransientError (same check as the plan executor's Invoke-IdleWithRetry)
-            Test-IdleTransientError -Exception $caught | Should -Be $true
-        }
-
-        It 'marks throttling EXO error as transient (detectable by retry engine)' {
-            $testAdapter = New-IdleExchangeOnlineAdapter
-
-            $caught = $null
-            try {
-                $testAdapter.InvokeSafely('Invoke-IdleEXOSimulateThrottleError', @{})
-            }
-            catch {
-                $caught = $_.Exception
-            }
-
-            $caught | Should -Not -BeNullOrEmpty
-            Test-IdleTransientError -Exception $caught | Should -Be $true
-        }
-
-        It 'does not mark non-transient EXO error as transient' {
-            $testAdapter = New-IdleExchangeOnlineAdapter
-
-            $caught = $null
-            try {
-                $testAdapter.InvokeSafely('Invoke-IdleEXOSimulatePermError', @{})
-            }
-            catch {
-                $caught = $_.Exception
-            }
-
-            $caught | Should -Not -BeNullOrEmpty
-            Test-IdleTransientError -Exception $caught | Should -Be $false
-        }
-    }
-
-    Context 'Transient error propagation from EnsureMailboxPermissions' {
-        BeforeAll {
-            $testsRoot = Split-Path -Path $PSScriptRoot -Parent
-            $repoRoot = Split-Path -Path $testsRoot -Parent
-            $retryHelpersPath = Join-Path -Path $repoRoot -ChildPath 'src\IdLE.Core\Private\Invoke-IdleWithRetry.ps1'
-            . $retryHelpersPath
-        }
-
-        It 'propagates transient exception from Remove operation so plan executor can retry the step' {
-            Add-TestMailbox -PrimarySmtpAddress 'transient1@contoso.com'
-            $fakeAdapter.Store.FullAccess['transient1@contoso.com'] = @{ 'delegate1@contoso.com' = $true }
-
-            # Simulate what the real InvokeSafely does when EXO returns a server-side error
-            $fakeAdapter | Add-Member -MemberType ScriptMethod -Name RemoveMailboxPermission -Value {
-                param($MailboxIdentity, $User, $AccessToken)
-                $inner = [System.Exception]::new('A server side error has occurred.')
-                $wrapped = [System.Exception]::new("Exchange Online command 'Remove-MailboxPermission' failed | A server side error has occurred.", $inner)
-                $wrapped.Data['Idle.IsTransient'] = $true
-                throw $wrapped
-            } -Force
-
-            $caught = $null
-            try {
-                $provider.EnsureMailboxPermissions('transient1@contoso.com', @(
-                    @{ AssignedUser = 'delegate1@contoso.com'; Right = 'FullAccess'; Ensure = 'Absent' }
-                ), $null)
-            }
-            catch {
-                $caught = $_.Exception
-            }
-            finally {
-                # Restore original RemoveMailboxPermission so other tests are not affected
-                $fakeAdapter | Add-Member -MemberType ScriptMethod -Name RemoveMailboxPermission -Value {
-                    param($MailboxIdentity, $User, $AccessToken)
-                    $key = $MailboxIdentity.ToLowerInvariant()
-                    if ($this.Store.FullAccess.ContainsKey($key)) {
-                        $this.Store.FullAccess[$key].Remove($User.ToLowerInvariant())
-                    }
-                } -Force
-            }
-
-            $caught | Should -Not -BeNullOrEmpty
-            # Use Test-IdleTransientError (same check as the plan executor's Invoke-IdleWithRetry)
-            Test-IdleTransientError -Exception $caught | Should -Be $true
-        }
-
-        It 'propagates transient exception from RemoveRecipientPermission (SendAs) so plan executor can retry the step' {
-            Add-TestMailbox -PrimarySmtpAddress 'transient2@contoso.com'
-            $fakeAdapter.Store.SendAs['transient2@contoso.com'] = @{ 'delegate1@contoso.com' = $true }
-
-            # Simulate what the real InvokeSafely does when EXO returns a server-side error for Remove-RecipientPermission
-            $fakeAdapter | Add-Member -MemberType ScriptMethod -Name RemoveRecipientPermission -Value {
-                param($MailboxIdentity, $Trustee, $AccessToken)
-                $inner = [System.Exception]::new('A server side error has occurred.')
-                $wrapped = [System.Exception]::new("Exchange Online command 'Remove-RecipientPermission' failed | A server side error has occurred.", $inner)
-                $wrapped.Data['Idle.IsTransient'] = $true
-                throw $wrapped
-            } -Force
-
-            $caught = $null
-            try {
-                $provider.EnsureMailboxPermissions('transient2@contoso.com', @(
-                    @{ AssignedUser = 'delegate1@contoso.com'; Right = 'SendAs'; Ensure = 'Absent' }
-                ), $null)
-            }
-            catch {
-                $caught = $_.Exception
-            }
-            finally {
-                # Restore original RemoveRecipientPermission so other tests are not affected
-                $fakeAdapter | Add-Member -MemberType ScriptMethod -Name RemoveRecipientPermission -Value {
-                    param($MailboxIdentity, $Trustee, $AccessToken)
-                    $key = $MailboxIdentity.ToLowerInvariant()
-                    if ($this.Store.SendAs.ContainsKey($key)) {
-                        $this.Store.SendAs[$key].Remove($Trustee.ToLowerInvariant())
-                    }
-                } -Force
-            }
-
-            $caught | Should -Not -BeNullOrEmpty
-            Test-IdleTransientError -Exception $caught | Should -Be $true
-        }
-
-        It 'propagates transient exception from SetMailboxSendOnBehalf (SendOnBehalf Absent) so plan executor can retry the step' {
-            Add-TestMailbox -PrimarySmtpAddress 'transient3@contoso.com'
-            # Seed existing SendOnBehalf delegates so EnsureMailboxPermissions will attempt to remove one
-            $fakeAdapter.Store.SendOnBehalf['transient3@contoso.com'] = @('delegate1@contoso.com', 'someoneelse@contoso.com')
-
-            # Simulate what the real InvokeSafely does when EXO returns a server-side error for Set-Mailbox (SendOnBehalf)
-            $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value {
-                param($MailboxIdentity, $Add, $Remove, $AccessToken)
-                $inner = [System.Exception]::new('A server side error has occurred.')
-                $wrapped = [System.Exception]::new("Exchange Online command 'Set-Mailbox -GrantSendOnBehalfTo' failed | A server side error has occurred.", $inner)
-                $wrapped.Data['Idle.IsTransient'] = $true
-                throw $wrapped
-            } -Force
-
-            $caught = $null
-            try {
-                $provider.EnsureMailboxPermissions('transient3@contoso.com', @(
-                    @{ AssignedUser = 'delegate1@contoso.com'; Right = 'SendOnBehalf'; Ensure = 'Absent' }
-                ), $null)
-            }
-            catch {
-                $caught = $_.Exception
-            }
-            finally {
-                # Restore original SetMailboxSendOnBehalf so other tests are not affected
-                $fakeAdapter | Add-Member -MemberType ScriptMethod -Name SetMailboxSendOnBehalf -Value $setMailboxSendOnBehalf -Force
-            }
-
-            $caught | Should -Not -BeNullOrEmpty
-            Test-IdleTransientError -Exception $caught | Should -Be $true
-        }
-    }
 }
 
 Describe 'Test-IdleExchangeOnlinePrerequisites - Unit tests' {
@@ -1114,111 +637,24 @@ Describe 'Test-IdleExchangeOnlinePrerequisites - Unit tests' {
         Import-Module $modulePath -Force
     }
 
-    Context 'Module not installed' {
-        It 'returns IsHealthy = false and lists ExchangeOnlineManagement as missing' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { $null } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
+    It 'reports <Missing> (module: <HasModule>, connection: <HasConnection>, SkipConnection: <Skip>)' -ForEach @(
+        @{ HasModule = $false; HasConnection = $false; Skip = $false; Missing = 'ExchangeOnlineManagement'; Notes = '*Install-Module*Import-Module*' }
+        @{ HasModule = $true; HasConnection = $false; Skip = $false; Missing = 'ExchangeOnlineSession'; Notes = '*Connect-ExchangeOnline*outlook.office365.com*' }
+        @{ HasModule = $true; HasConnection = $false; Skip = $true; Missing = $null; Notes = '' }
+        @{ HasModule = $true; HasConnection = $true; Skip = $false; Missing = $null; Notes = '' }
+    ) {
+        InModuleScope 'IdLE.Provider.ExchangeOnline' -Parameters $_ {
+            param($HasModule, $HasConnection, $Skip, $Missing, $Notes)
 
-                $result = Test-IdleExchangeOnlinePrerequisites
+            Mock Get-Command { if ($HasModule) { 'command' } } -ParameterFilter { $Name -eq 'Connect-ExchangeOnline' }
+            Mock Get-Command { if ($HasConnection) { 'command' } } -ParameterFilter { $Name -eq 'Get-Mailbox' }
 
-                $result.IsHealthy | Should -Be $false
-                $result.MissingRequired | Should -Contain 'ExchangeOnlineManagement'
-                $result.Notes.Count | Should -BeGreaterThan 0
-            }
-        }
+            $result = Test-IdleExchangeOnlinePrerequisites -SkipConnection:$Skip
 
-        It 'includes install guidance in Notes' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { $null } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                ($result.Notes -join ' ') | Should -Match 'Install-Module'
-            }
-        }
-    }
-
-    Context 'Module installed but not imported (Get-EXOMailbox missing)' {
-        It 'returns IsHealthy = false and lists Get-EXOMailbox as missing' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                $result.IsHealthy | Should -Be $false
-                $result.MissingRequired | Should -Contain 'Get-EXOMailbox'
-                ($result.Notes -join ' ') | Should -Match 'Import-Module'
-            }
-        }
-    }
-
-    Context 'Module imported but no active session (Get-Mailbox missing)' {
-        It 'returns IsHealthy = false and lists ExchangeOnlineSession as missing' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-EXOMailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                $result.IsHealthy | Should -Be $false
-                $result.MissingRequired | Should -Contain 'ExchangeOnlineSession'
-                ($result.Notes -join ' ') | Should -Match 'Connect-ExchangeOnline'
-            }
-        }
-
-        It 'includes token scope guidance in Notes' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-EXOMailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                ($result.Notes -join ' ') | Should -Match 'outlook\.office365\.com'
-            }
-        }
-    }
-
-    Context 'All prerequisites met' {
-        It 'returns IsHealthy = true with empty MissingRequired' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-EXOMailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-Mailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                $result.IsHealthy | Should -Be $true
-                $result.MissingRequired | Should -BeNullOrEmpty
-            }
-        }
-
-        It 'returns a result with expected shape' {
-            InModuleScope 'IdLE.Provider.ExchangeOnline' {
-                Mock Get-Module { [pscustomobject]@{ Name = 'ExchangeOnlineManagement' } } `
-                    -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-EXOMailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-EXOMailbox' }
-                Mock Get-Command { [pscustomobject]@{ Name = 'Get-Mailbox' } } `
-                    -ParameterFilter { $Name -eq 'Get-Mailbox' }
-
-                $result = Test-IdleExchangeOnlinePrerequisites
-
-                $result.PSObject.TypeNames | Should -Contain 'IdLE.PrerequisitesResult'
-                $result.ProviderName | Should -Be 'ExchangeOnlineProvider'
-                $result.CheckedAt | Should -BeOfType [datetime]
-            }
+            $result.PSObject.TypeNames | Should -Contain 'IdLE.PrerequisitesResult'
+            $result.IsHealthy | Should -Be ($null -eq $Missing)
+            $result.MissingRequired -join ',' | Should -Be ([string]$Missing)
+            $result.Notes -join ' ' | Should -BeLike $Notes
         }
     }
 }
