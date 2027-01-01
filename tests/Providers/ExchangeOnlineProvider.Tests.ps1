@@ -374,6 +374,24 @@ Describe 'ExchangeOnline provider - Unit tests' {
                 Sent   = '<p>Bitte <strong>Maria</strong> <em>anrufen</em> oder <a href="mailto:maria@example.com">schreiben</a>.</p>'
                 Stored = "<p>Bitte <strong>Maria</strong> <em>anrufen</em> oder <a href=`"mailto:maria@example.com`">`nschreiben</a>.</p>"
             }
+            @{ Sent = "<a href='https://example.com/?a=1&b=2'>Seite</a>"; Stored = '<a href="https://example.com/?a=1&amp;b=2">Seite</a>' }
+            @{
+                Sent   = '<p style="color:red;font-family:Arial">Rot</p><span style=''font-size:12pt''>groß</span>'
+                Stored = "<p style=`"color:red; font-family:Arial`">Rot</p>`n<span style=`"font-size:12pt`">groß</span>"
+            }
+            @{
+                Sent   = '<ul><li>Eins</li></ul><table><tr><td>A</td></tr></table>'
+                Stored = "<ul>`n<li>Eins</li></ul>`n<table>`n<tbody>`n<tr>`n<td>A</td>`n</tr>`n</tbody>`n</table>"
+            }
+            @{
+                Sent   = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Weg</title><style>p { color: blue; }</style></head><body class="x"><p>Hallo</p></body></html>'
+                Stored = "<head>`n<style>`n<!--`np`n`t{color:blue}`n-->`n</style>`n</head>`n<body class=`"x`">`n<p>Hallo</p>"
+            }
+            @{ Sent = '<P>Hallo<BR>Welt</P><B>fett</B>'; Stored = "<p>Hallo<br>`nWelt</p>`n<b>fett</b>" }
+            @{ Sent = 'Zwei  Leerzeichen   drei'; Stored = 'Zwei Leerzeichen drei' }
+            @{ Sent = "<p>`n    Hallo`n    Welt`n</p>`n`n`n<p>Ende</p>`n"; Stored = "<p>Hallo Welt </p>`n<p>Ende</p>" }
+            @{ Sent = '<div>A</div><!-- Kommentar --><hr>'; Stored = "<div>A</div>`n<hr>" }
+            @{ Sent = '<p>Ein langer Satz, der umbricht. </p>'; Stored = "<p>Ein langer Satz,`n der umbricht.`n</p>" }
         ) {
             Add-TestMailbox -PrimarySmtpAddress 'text@contoso.com'
             $config = @{ Mode = 'Enabled'; InternalMessage = $Sent; ExternalMessage = $Sent }
@@ -392,6 +410,10 @@ Describe 'ExchangeOnline provider - Unit tests' {
             @{ Stored = '<p>Hallo</p>'; Sent = '<p><b>Hallo</b></p>' }
             @{ Stored = '&lt;p&gt;Hallo&lt;/p&gt;'; Sent = '<p>Hallo</p>' }
             @{ Stored = '<p>A&nbsp;B</p>'; Sent = '<p>A B</p>' }
+            @{ Stored = '<p>hallo</p>'; Sent = '<p>Hallo</p>' }
+            @{ Stored = '<p style="color:red">Hallo</p>'; Sent = '<p style="color:blue">Hallo</p>' }
+            @{ Stored = '<style><!-- p {color:red} --></style><p>Hallo</p>'; Sent = '<style>p { color: blue; }</style><p>Hallo</p>' }
+            @{ Stored = '<a href="https://example.com/?a=1&amp;b=2">x</a>'; Sent = '<a href="https://example.com/?a=1&b=3">x</a>' }
             @{ Stored = '<p>Hallo</p>'; Sent = '' }
         ) {
             Add-TestMailbox -PrimarySmtpAddress 'text@contoso.com'
