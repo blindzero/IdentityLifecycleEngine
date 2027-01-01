@@ -45,6 +45,31 @@
   text-wrap: balance; /* avoids a single word in the last line */
 }
 
+.heroButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Less padding than the default of button--lg, so both buttons fit in one row */
+.heroButtons a {
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+/* Second button: only a border, so the quick start stays the main action. It uses the text color of the banner, which is
+   light in the light theme and dark in the dark theme. */
+.heroButtons .heroButtonOutline {
+  color: var(--ifm-hero-text-color);
+  border: 2px solid var(--ifm-hero-text-color);
+  background: transparent;
+}
+
+.heroButtons .heroButtonOutline:hover {
+  color: var(--ifm-font-color-base);
+  background: var(--ifm-hero-text-color);
+}
+
 .heroDemo {
   display: block;
   width: 100%;
@@ -52,7 +77,7 @@
   border-radius: 10px;
 }
 
-/* Tablet and mobile: one column, text centered, GIF below the button */
+/* Tablet and mobile: one column, text centered, GIF below the buttons */
 @media screen and (max-width: 996px) {
   .heroBanner {
     padding: 1.5rem 0;
@@ -67,7 +92,8 @@
     text-align: center;
   }
 
-  .heroTopRow {
+  .heroTopRow,
+  .heroButtons {
     justify-content: center;
   }
 

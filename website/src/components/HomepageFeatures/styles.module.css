@@ -6,7 +6,7 @@
 }
 
 .featureImg {
-  height: 180px;        /* good match for ~250px source height */
+  height: 180px;
   width: auto;          /* preserve aspect ratio */
   max-width: 280px;     /* prevents overly wide cards */
   object-fit: contain;  /* safety net */

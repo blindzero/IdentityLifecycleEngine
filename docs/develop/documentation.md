@@ -19,6 +19,15 @@ comments are in the [style guide](../../STYLEGUIDE.md).
 6. **Short sentences, active voice, one term per thing.** A sentence has 25 words or less, a paragraph three sentences or
    less. Several facts of the same kind are a list.
 
+## Core messages
+
+The section "What is different to a script" in [About IdLE](../about/intro.md) is the source of the three core messages.
+
+- `README.md` uses the same three titles in the same order. The text below a title can be shorter.
+- The tiles of the start page (`website/src/components/HomepageFeatures/`) have their own titles, but do not contradict the
+  core messages.
+- If you change a core message, change the About page and `README.md` in the same pull request. Also check the tiles.
+
 ## Page types
 
 The types follow [Diátaxis](https://diataxis.fr/). The front matter field `doc_type` names the type.

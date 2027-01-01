@@ -17,7 +17,7 @@ function HomepageHeader() {
     <header className={clsx('hero hero--primary', styles.heroBanner)}>
       <div className={clsx('container', styles.heroGrid)}>
 
-        {/* Left: logo, title, text and button */}
+        {/* Left: logo, title, text and buttons */}
         <div className={styles.heroText}>
           <div className={styles.heroTopRow}>
             <img
@@ -38,13 +38,18 @@ function HomepageHeader() {
           </div>
 
           <p className={styles.heroLead}>
-            IdLE is a <b>generic, headless, configuration-driven lifecycle orchestration engine</b> for
-            identity and account processes (Joiner / Mover / Leaver), built for PowerShell 7+.
+            IdLE is an open-source PowerShell engine that automates joiner, mover and leaver (JML) workflows.
+            You see the plan before anything changes.
           </p>
 
-          <Link className="button button--secondary button--lg" to="/docs/use/quickstart">
-            Get Started with IdLE in 5 Min ⏱️
-          </Link>
+          <div className={styles.heroButtons}>
+            <Link className="button button--secondary button--lg" to="/docs/use/quickstart">
+              Get Started with IdLE in 5 Min ⏱️
+            </Link>
+            <Link className={clsx('button button--lg', styles.heroButtonOutline)} to="/docs/about/intro">
+              What is IdLE?
+            </Link>
+          </div>
         </div>
 
         {/* Right: demo GIF (below the text on small screens) */}
@@ -66,7 +71,7 @@ export default function Home() {
   return (
     <Layout
       title={siteConfig.tagline}
-      description="IdLE is a generic, headless, configuration-driven engine for identity lifecycle automation (Joiner, Mover, Leaver), built for PowerShell 7+.">
+      description="IdLE is an open-source PowerShell engine that automates joiner, mover and leaver (JML) workflows. You see the plan before anything changes.">
       <HomepageHeader />
       <main>
         <HomepageFeatures />

@@ -46,6 +46,22 @@ IdLE compares them during planning.
 
 See [Capabilities](../reference/capabilities.md).
 
+## Principles
+
+- **Built for automation:** IdLE is headless: it has no user interface and never asks for input. It runs in a script, a CI
+  job or a service.
+- **Fail fast:** IdLE finds most errors during planning, before anything changes. If a step fails during execution, the run
+  stops.
+- **The plan is fixed:** IdLE executes the steps and values of the plan and does not read the workflow again. Only values
+  from earlier steps are added during execution.
+- **Change only what is necessary:** Steps that set a state, for example "the account is disabled", change nothing if it is
+  already correct. So you can run them again.
+- **The host is in control:** Your host decides when IdLE runs, which modules it loads and which accounts it uses.
+- **No code or credentials in workflows:** IdLE rejects a workflow that contains code. For credentials, a workflow contains
+  only the name of an auth session. The host supplies them.
+- **Stable contracts:** Documented contracts work in every release of a major version. If a contract changes, the old form
+  still works until the next major version and writes a warning.
+
 ## Data without code
 
 Workflows and requests contain only data. IdLE rejects ScriptBlocks and PowerShell expressions in them. So somebody who can
