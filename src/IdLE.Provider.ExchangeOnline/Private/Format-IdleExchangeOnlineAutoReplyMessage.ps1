@@ -25,15 +25,16 @@ function Format-IdleExchangeOnlineAutoReplyMessage {
         [string] $Message
     )
 
-    # Exchange Online adds or removes these parts. A style stays, although Exchange Online writes it into a comment.
-    $text = $Message -replace '<!DOCTYPE[^>]*>|</?(html|head|body|tbody)\b[^>]*>|<meta\b[^>]*>|(?s:<title\b.*?</title>)', ''
+    # Exchange Online adds or removes these parts. It keeps the attributes of a body, and it writes a style into a comment.
+    $text = $Message -replace '<!DOCTYPE[^>]*>|</?(html|head)\b[^>]*>|</?t?body\s*>|<meta\b[^>]*>|(?s:<title\b.*?</title>)', ''
     $text = $text -replace '(?s)(<style\b.*?</style>)|<!--.*?-->', '$1'
 
-    # In tags and styles, only the quotes, spaces, semicolons and the case can differ. The mark keeps a tag different from
-    # the text &lt;p&gt;, which is <p> after the decoding. Not \s around a tag, because it also matches a non-breaking space.
+    # In tags and styles, quotes, spaces, semicolons and the case of names do not count. The case of a value does, for
+    # example in a link. The mark keeps a tag different from the text &lt;p&gt;, which is <p> after the decoding.
+    # Not \s around a tag, because it also matches a non-breaking space.
     $text = $text -replace '(?s)[ \t\r\n]*(<style\b.*?</style>|</?[a-z][^>]*>)[ \t\r\n]*', {
-        $tag = [System.Net.WebUtility]::HtmlDecode($_.Groups[1].Value)
-        '<tag:' + ($tag -replace '<!--|-->|[\s"'';]' -replace '/>$', '>').ToLowerInvariant()
+        $tag = [System.Net.WebUtility]::HtmlDecode($_.Groups[1].Value) -replace '</?\w+|\s[\w-]+\s*=', { $_.Value.ToLowerInvariant() }
+        '<tag:' + ($tag -replace '<!--|-->|[\s"'';]' -replace '/>$', '>')
     }
     $text = $text -replace '[ \t\r\n]+', ' '
 

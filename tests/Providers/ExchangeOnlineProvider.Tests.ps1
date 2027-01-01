@@ -414,6 +414,8 @@ Describe 'ExchangeOnline provider - Unit tests' {
             @{ Stored = '<p style="color:red">Hallo</p>'; Sent = '<p style="color:blue">Hallo</p>' }
             @{ Stored = '<style><!-- p {color:red} --></style><p>Hallo</p>'; Sent = '<style>p { color: blue; }</style><p>Hallo</p>' }
             @{ Stored = '<a href="https://example.com/?a=1&amp;b=2">x</a>'; Sent = '<a href="https://example.com/?a=1&b=3">x</a>' }
+            @{ Stored = '<a href="https://example.com/case">x</a>'; Sent = '<a href="https://example.com/Case">x</a>' }
+            @{ Stored = '<body style="color:red">Hallo'; Sent = '<body style="color:blue">Hallo</body>' }
             @{ Stored = '<p>Hallo</p>'; Sent = '' }
         ) {
             Add-TestMailbox -PrimarySmtpAddress 'text@contoso.com'
