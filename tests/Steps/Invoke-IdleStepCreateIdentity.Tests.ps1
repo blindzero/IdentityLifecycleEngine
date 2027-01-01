@@ -9,13 +9,6 @@ BeforeAll {
         param([string] $ProviderName, [string] $Attributes, [switch] $Exists)
 
         $adapter = [pscustomobject]@{ Exists = [bool]$Exists; Password = $null }
-        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByUpn -Value {
-            param($Upn, $AccessToken)
-            if ($this.Exists) { @{ id = [guid]::NewGuid().ToString(); ObjectGuid = [guid]::NewGuid(); userPrincipalName = $Upn } }
-        }
-
-        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByMail -Value { param($Mail, $AccessToken) $null }
-
         if ($ProviderName -eq 'AD') {
             # The key is a UPN, so this attribute is required.
             $Attributes = "SamAccountName = 'mpower'; $Attributes"
@@ -30,9 +23,11 @@ BeforeAll {
             $broker = New-IdleAuthSession -AuthSessionType 'HostProcess'
         }
         else {
-            $adapter | Add-Member -MemberType ScriptMethod -Name CreateUser -Value {
-                param($Payload, $AccessToken)
-                $this.Password = $Payload.passwordProfile.password
+            $adapter | Add-Member -MemberType ScriptMethod -Name Connect -Value { $this }
+            $adapter | Add-Member -MemberType ScriptMethod -Name GetAll -Value { if ($this.Exists) { [pscustomobject]@{ id = [guid]::NewGuid().ToString() } } }
+            $adapter | Add-Member -MemberType ScriptMethod -Name Invoke -Value {
+                param($Method, $Path, $Body)
+                $this.Password = $Body.passwordProfile.password
             }
             $provider = New-IdleEntraIDIdentityProvider -Adapter $adapter
             $broker = New-IdleAuthSession -DefaultAuthSession 'token' -AuthSessionType 'OAuth'

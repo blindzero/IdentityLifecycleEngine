@@ -93,161 +93,6 @@ function New-IdleEntraIDIdentityProvider {
         $Adapter = New-IdleEntraIDAdapter
     }
 
-    $convertToEntitlement = {
-        [CmdletBinding()]
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNull()]
-            [object] $Value
-        )
-
-        return ConvertTo-IdleEntraIDEntitlement -Value $Value
-    }
-
-    $extractAccessToken = {
-        param(
-            [Parameter()]
-            [AllowNull()]
-            [object] $AuthSession
-        )
-
-        if ($null -eq $AuthSession) {
-            throw 'Entra ID needs an auth session with an access token for Microsoft Graph.'
-        }
-
-        # String token
-        if ($AuthSession -is [string]) {
-            return $AuthSession
-        }
-
-        # Object with AccessToken property
-        $hasAccessTokenProperty = $null -ne ($AuthSession.PSObject.Properties | Where-Object { $_.Name -eq 'AccessToken' })
-        if ($hasAccessTokenProperty) {
-            return $AuthSession.AccessToken
-        }
-
-        # Object with GetAccessToken() method
-        $hasGetAccessTokenMethod = $null -ne ($AuthSession.PSObject.Methods | Where-Object { $_.Name -eq 'GetAccessToken' })
-        if ($hasGetAccessTokenMethod) {
-            return $AuthSession.GetAccessToken()
-        }
-
-        # PSCredential with token in password field
-        if ($AuthSession -is [PSCredential]) {
-            return $AuthSession.GetNetworkCredential().Password
-        }
-
-        throw "AuthSession format not recognized. Expected: string token, object with AccessToken property, object with GetAccessToken() method, or PSCredential."
-    }
-
-    $resolveIdentity = {
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $IdentityKey,
-
-            [Parameter()]
-            [AllowNull()]
-            [object] $AuthSession
-        )
-
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-
-        # Try GUID format first (most deterministic). TryParse accepts all GUID formats, also without hyphens.
-        $guid = [System.Guid]::Empty
-        if ([System.Guid]::TryParse($IdentityKey, [ref]$guid)) {
-            $user = $this.Adapter.GetUserById($guid.ToString(), $accessToken)
-            if ($null -ne $user) {
-                return $user
-            }
-            throw "Identity with objectId '$IdentityKey' not found."
-        }
-
-        # Try UPN format (contains @)
-        if ($IdentityKey -match '@') {
-            $user = $this.Adapter.GetUserByUpn($IdentityKey, $accessToken)
-            if ($null -ne $user) {
-                return $user
-            }
-
-            # Fallback: try as mail
-            $user = $this.Adapter.GetUserByMail($IdentityKey, $accessToken)
-            if ($null -ne $user) {
-                return $user
-            }
-
-            throw "Identity with UPN/mail '$IdentityKey' not found."
-        }
-
-        $ex = [System.ArgumentException]::new("Identity key '$IdentityKey' is not in a recognized format (objectId GUID, UPN, or mail).")
-        $ex.Data['IdLE.EntraID.ErrorKind'] = 'UnknownKeyFormat'
-        throw $ex
-    }
-
-    $resolveGroup = {
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $GroupId,
-
-            [Parameter()]
-            [AllowNull()]
-            [object] $AuthSession
-        )
-
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-
-        # Try as objectId first
-        $guid = [System.Guid]::Empty
-        if ([System.Guid]::TryParse($GroupId, [ref]$guid)) {
-            $group = $this.Adapter.GetGroupById($GroupId, $accessToken)
-            if ($null -ne $group) {
-                return $group.id
-            }
-            throw "Group with objectId '$GroupId' not found."
-        }
-
-        # Try as displayName
-        $group = $this.Adapter.GetGroupByDisplayName($GroupId, $accessToken)
-        if ($null -ne $group) {
-            return $group.id
-        }
-
-        throw "Group '$GroupId' not found."
-    }
-
-    $resolveAdministrativeUnit = {
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $AuId,
-
-            [Parameter()]
-            [AllowNull()]
-            [object] $AuthSession
-        )
-
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-
-        # Try as objectId first
-        $guid = [System.Guid]::Empty
-        if ([System.Guid]::TryParse($AuId, [ref]$guid)) {
-            $au = $this.Adapter.GetAdministrativeUnitById($AuId, $accessToken)
-            if ($null -ne $au) {
-                return $au.id
-            }
-            throw "Administrative Unit with objectId '$AuId' not found."
-        }
-
-        # Try as displayName
-        $au = $this.Adapter.GetAdministrativeUnitByDisplayName($AuId, $accessToken)
-        if ($null -ne $au) {
-            return $au.id
-        }
-
-        throw "Administrative Unit '$AuId' not found."
-    }
-
     $provider = [pscustomobject]@{
         PSTypeName  = 'IdLE.Provider.EntraIDIdentityProvider'
         Name        = 'EntraIDIdentityProvider'
@@ -255,14 +100,10 @@ function New-IdleEntraIDIdentityProvider {
         AllowDelete = [bool]$AllowDelete
     }
 
-    $provider | Add-Member -MemberType ScriptMethod -Name ExtractAccessToken -Value $extractAccessToken -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name ConvertToEntitlement -Value $convertToEntitlement -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name ResolveIdentity -Value $resolveIdentity -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name ResolveGroup -Value $resolveGroup -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name ResolveAdministrativeUnit -Value $resolveAdministrativeUnit -Force
+    # Every method calls Adapter.Connect once and uses the returned adapter for all requests. No method calls another one.
 
     $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value {
-        $caps = @(
+        $capabilities = @(
             'IdLE.Identity.Read'
             'IdLE.Identity.List'
             'IdLE.Identity.Create'
@@ -275,13 +116,11 @@ function New-IdleEntraIDIdentityProvider {
             'IdLE.Entitlement.Revoke'
             'IdLE.Entitlement.Prune'
         )
-
         if ($this.AllowDelete) {
-            $caps += 'IdLE.Identity.Delete'
+            $capabilities += 'IdLE.Identity.Delete'
         }
-
-        return $caps
-    } -Force
+        return $capabilities
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name GetIdentity -Value {
         param(
@@ -294,61 +133,21 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        $user = Get-IdleEntraIDUser -Adapter $this.Adapter.Connect($AuthSession) -IdentityKey $IdentityKey
 
         $attributes = @{}
-
-        # Handle both hashtables and PSCustomObjects
-        $getUserProperty = {
-            param($obj, $propName)
-            if ($obj -is [System.Collections.IDictionary]) {
-                if ($obj.ContainsKey($propName)) {
-                    return $obj[$propName]
-                }
-            }
-            elseif ($obj.PSObject.Properties.Name -contains $propName) {
-                return $obj.$propName
-            }
-            return $null
+        foreach ($entry in (Get-IdleEntraIDUserAttributeName).GetEnumerator()) {
+            $value = Get-IdleEntraIDGraphResponseProperty -InputObject $user -PropertyName $entry.Value
+            if ($null -ne $value) { $attributes[$entry.Key] = $value }
         }
-
-        $givenName = & $getUserProperty $user 'givenName'
-        if ($null -ne $givenName) { $attributes['GivenName'] = $givenName }
-
-        $surname = & $getUserProperty $user 'surname'
-        if ($null -ne $surname) { $attributes['Surname'] = $surname }
-
-        $displayName = & $getUserProperty $user 'displayName'
-        if ($null -ne $displayName) { $attributes['DisplayName'] = $displayName }
-
-        $upn = & $getUserProperty $user 'userPrincipalName'
-        if ($null -ne $upn) { $attributes['UserPrincipalName'] = $upn }
-
-        $mail = & $getUserProperty $user 'mail'
-        if ($null -ne $mail) { $attributes['Mail'] = $mail }
-
-        $dept = & $getUserProperty $user 'department'
-        if ($null -ne $dept) { $attributes['Department'] = $dept }
-
-        $jobTitle = & $getUserProperty $user 'jobTitle'
-        if ($null -ne $jobTitle) { $attributes['JobTitle'] = $jobTitle }
-
-        $officeLocation = & $getUserProperty $user 'officeLocation'
-        if ($null -ne $officeLocation) { $attributes['OfficeLocation'] = $officeLocation }
-
-        $companyName = & $getUserProperty $user 'companyName'
-        if ($null -ne $companyName) { $attributes['CompanyName'] = $companyName }
-
-        # Get accountEnabled
-        $accountEnabled = & $getUserProperty $user 'accountEnabled'
 
         return [pscustomobject]@{
             PSTypeName  = 'IdLE.Identity'
             IdentityKey = $IdentityKey
-            Enabled     = [bool]$accountEnabled
+            Enabled     = [bool]$user.accountEnabled
             Attributes  = $attributes
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name ListIdentities -Value {
         param(
@@ -360,15 +159,14 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        $users = $this.Adapter.ListUsers($Filter, $accessToken)
-
-        $identityKeys = @()
-        foreach ($user in $users) {
-            $identityKeys += $user.id
+        $path = '/users?$select=id'
+        if ($null -ne $Filter -and -not [string]::IsNullOrWhiteSpace($Filter['Search'])) {
+            $search = ConvertTo-IdleEntraIDFilterValue -Value $Filter['Search']
+            $path += "&`$filter=startswith(userPrincipalName,'$search') or startswith(displayName,'$search')"
         }
-        return $identityKeys
-    } -Force
+
+        return @(foreach ($user in $this.Adapter.Connect($AuthSession).GetAll($path)) { $user.id })
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name CreateIdentity -Value {
         param(
@@ -385,137 +183,60 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-
-        # Check if user already exists (idempotency)
-        try {
-            $existing = $this.ResolveIdentity($IdentityKey, $AuthSession)
-            if ($null -ne $existing) {
-                return [pscustomobject]@{
-                    PSTypeName  = 'IdLE.ProviderResult'
-                    Operation   = 'CreateIdentity'
-                    IdentityKey = $IdentityKey
-                    Changed     = $false
-                }
-            }
-        }
-        catch {
-            # Continue only if the identity does not exist, or if the key cannot be looked up (the UPN then comes from the
-            # attributes). After any other error, it is not known whether the identity exists.
-            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -notin @('NotFound', 'UnknownKeyFormat')) {
-                throw
-            }
-            Write-Verbose "Identity '$IdentityKey' does not exist, proceeding with creation"
-        }
-
-        # Build Graph API payload
-        $payload = @{
-            accountEnabled = $true
-        }
-
-        # Required fields for user creation
-        if ($Attributes.ContainsKey('UserPrincipalName')) {
-            $payload['userPrincipalName'] = $Attributes['UserPrincipalName']
-        }
-        else {
-            $payload['userPrincipalName'] = $IdentityKey
-        }
-
-        if ($Attributes.ContainsKey('DisplayName')) {
-            $payload['displayName'] = $Attributes['DisplayName']
-        }
-        else {
-            $payload['displayName'] = $IdentityKey
-        }
-
-        # MailNickname is required
-        if ($Attributes.ContainsKey('MailNickname')) {
-            $payload['mailNickname'] = $Attributes['MailNickname']
-        }
-        else {
-            # Generate from UPN
-            $payload['mailNickname'] = $payload['userPrincipalName'].Split('@')[0]
-        }
-
-        # Password policy for new users
-        $generatedPassword = $null
-        $passwordWasGenerated = $false
-
-        if ($Attributes.ContainsKey('PasswordProfile')) {
-            $payload['passwordProfile'] = $Attributes['PasswordProfile']
-        }
-        else {
-            # Generate initial password (GUID format - compliant with Entra ID requirements)
-            $generatedPassword = [System.Guid]::NewGuid().ToString()
-            $passwordWasGenerated = $true
-
-            # Default: force change on first sign-in
-            $forceChange = $true
-            if ($Attributes.ContainsKey('ForceChangePasswordNextSignIn')) {
-                $forceChange = [bool]$Attributes['ForceChangePasswordNextSignIn']
-            }
-
-            $payload['passwordProfile'] = @{
-                forceChangePasswordNextSignIn = $forceChange
-                password                      = $generatedPassword
-            }
-
-            Write-Verbose "Entra ID Provider: Generated initial password (GUID format)"
-        }
-
-        # Optional attributes
-        if ($Attributes.ContainsKey('GivenName')) { $payload['givenName'] = $Attributes['GivenName'] }
-        if ($Attributes.ContainsKey('Surname')) { $payload['surname'] = $Attributes['Surname'] }
-        if ($Attributes.ContainsKey('Mail')) { $payload['mail'] = $Attributes['Mail'] }
-        if ($Attributes.ContainsKey('Department')) { $payload['department'] = $Attributes['Department'] }
-        if ($Attributes.ContainsKey('JobTitle')) { $payload['jobTitle'] = $Attributes['JobTitle'] }
-        if ($Attributes.ContainsKey('OfficeLocation')) { $payload['officeLocation'] = $Attributes['OfficeLocation'] }
-        if ($Attributes.ContainsKey('CompanyName')) { $payload['companyName'] = $Attributes['CompanyName'] }
-
-        if ($Attributes.ContainsKey('Enabled')) {
-            $payload['accountEnabled'] = [bool]$Attributes['Enabled']
-        }
-
-        $this.Adapter.CreateUser($payload, $accessToken) | Out-Null
-
-        # Build result with optional password generation info
         $result = [pscustomobject]@{
             PSTypeName  = 'IdLE.ProviderResult'
             Operation   = 'CreateIdentity'
             IdentityKey = $IdentityKey
-            Changed     = $true
+            Changed     = $false
         }
 
-        # Handle password generation output (if password was generated)
-        if ($passwordWasGenerated -and $null -ne $generatedPassword) {
-            # Convert to SecureString and ProtectedString for controlled output
+        $graph = $this.Adapter.Connect($AuthSession)
+
+        # Another key, for example an employee number, cannot be looked up. The UPN then comes from the attributes.
+        $canLookUp = $IdentityKey.Contains('@') -or [guid]::TryParse($IdentityKey, [ref] [guid]::Empty)
+        if ($canLookUp -and $null -ne (Get-IdleEntraIDUser -Adapter $graph -IdentityKey $IdentityKey -AllowNotFound)) {
+            return $result
+        }
+
+        $user = @{
+            accountEnabled    = -not $Attributes.ContainsKey('Enabled') -or [bool]$Attributes['Enabled']
+            userPrincipalName = $IdentityKey
+            displayName       = $IdentityKey
+        }
+        foreach ($entry in (Get-IdleEntraIDUserAttributeName).GetEnumerator()) {
+            if ($Attributes.ContainsKey($entry.Key)) { $user[$entry.Value] = $Attributes[$entry.Key] }
+        }
+        $user['mailNickname'] = if ($Attributes.ContainsKey('MailNickname')) { $Attributes['MailNickname'] } else { $user['userPrincipalName'].Split('@')[0] }
+
+        $generatedPassword = $null
+        if ($Attributes.ContainsKey('PasswordProfile')) {
+            $user['passwordProfile'] = $Attributes['PasswordProfile']
+        }
+        else {
+            # A GUID fulfills the password policy of Entra ID.
+            $generatedPassword = [guid]::NewGuid().ToString()
+            $user['passwordProfile'] = @{
+                password                      = $generatedPassword
+                forceChangePasswordNextSignIn = -not $Attributes.ContainsKey('ForceChangePasswordNextSignIn') -or [bool]$Attributes['ForceChangePasswordNextSignIn']
+            }
+        }
+
+        $null = $graph.Invoke('POST', '/users', $user)
+        $result.Changed = $true
+
+        if ($null -ne $generatedPassword) {
             $securePassword = ConvertTo-SecureString -String $generatedPassword -AsPlainText -Force
-            $protectedPassword = ConvertFrom-SecureString -SecureString $securePassword
-
-            # Always include ProtectedString for reveal path (DPAPI-scoped)
-            $result | Add-Member -MemberType NoteProperty -Name 'GeneratedAccountPasswordProtected' -Value $protectedPassword
-
-            # Check for explicit opt-in to plaintext output
-            $allowPlainTextOutput = $false
-            if ($Attributes.ContainsKey('AllowPlainTextPasswordOutput')) {
-                $allowPlainTextOutput = [bool]$Attributes['AllowPlainTextPasswordOutput']
+            $output = [ordered]@{ GeneratedAccountPasswordProtected = ConvertFrom-SecureString -SecureString $securePassword }
+            if ([bool]$Attributes['AllowPlainTextPasswordOutput']) {
+                $output['GeneratedAccountPasswordPlainText'] = $generatedPassword
             }
-
-            if ($allowPlainTextOutput) {
-                # Include plaintext password only when explicitly requested
-                $result | Add-Member -MemberType NoteProperty -Name 'GeneratedAccountPasswordPlainText' -Value $generatedPassword
-                Write-Verbose "Entra ID Provider: Plaintext password output enabled (AllowPlainTextPasswordOutput=true)"
-            }
-
-            # Add metadata about password generation
-            $result | Add-Member -MemberType NoteProperty -Name 'PasswordGenerated' -Value $true
-            $result | Add-Member -MemberType NoteProperty -Name 'PasswordGenerationMethod' -Value 'GUID'
-
-            Write-Verbose "Entra ID Provider: Password was generated using GUID method"
+            $output['PasswordGenerated'] = $true
+            $output['PasswordGenerationMethod'] = 'GUID'
+            $result | Add-Member -NotePropertyMembers $output
         }
 
         return $result
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name DeleteIdentity -Value {
         param(
@@ -532,32 +253,16 @@ function New-IdleEntraIDIdentityProvider {
             throw "Delete capability is not enabled. Set AllowDelete = `$true when creating the provider."
         }
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
+        $graph = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleEntraIDUser -Adapter $graph -IdentityKey $IdentityKey -AllowNotFound
 
-        try {
-            $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-            $this.Adapter.DeleteUser($user.id, $accessToken)
-
-            return [pscustomobject]@{
-                PSTypeName  = 'IdLE.ProviderResult'
-                Operation   = 'DeleteIdentity'
-                IdentityKey = $IdentityKey
-                Changed     = $true
-            }
+        return [pscustomobject]@{
+            PSTypeName  = 'IdLE.ProviderResult'
+            Operation   = 'DeleteIdentity'
+            IdentityKey = $IdentityKey
+            Changed     = $null -ne $user -and $graph.InvokeChange('DELETE', "/users/$($user.id)")
         }
-        catch {
-            # Idempotency: if not found, treat as success
-            if ((Get-IdleEntraIDGraphErrorKind -Exception $_.Exception) -eq 'NotFound') {
-                return [pscustomobject]@{
-                    PSTypeName  = 'IdLE.ProviderResult'
-                    Operation   = 'DeleteIdentity'
-                    IdentityKey = $IdentityKey
-                    Changed     = $false
-                }
-            }
-            throw
-        }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name EnsureAttribute -Value {
         param(
@@ -578,36 +283,21 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        $graph = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleEntraIDUser -Adapter $graph -IdentityKey $IdentityKey
 
-        # Map IdLE attribute names to Graph API property names
-        $graphPropertyName = switch ($Name) {
-            'GivenName' { 'givenName' }
-            'Surname' { 'surname' }
-            'DisplayName' { 'displayName' }
-            'UserPrincipalName' { 'userPrincipalName' }
-            'Mail' { 'mail' }
-            'Department' { 'department' }
-            'JobTitle' { 'jobTitle' }
-            'OfficeLocation' { 'officeLocation' }
-            'CompanyName' { 'companyName' }
-            default { $Name.Substring(0, 1).ToLower() + $Name.Substring(1) }
+        # Names of Microsoft Graph are case-sensitive. Every other property has the same name with a small first letter.
+        $graphName = (Get-IdleEntraIDUserAttributeName)[$Name]
+        if ($null -eq $graphName) {
+            $graphName = $Name.Substring(0, 1).ToLowerInvariant() + $Name.Substring(1)
         }
 
-        $currentValue = $null
-        if ($user -is [System.Collections.IDictionary]) {
-            if ($user.ContainsKey($graphPropertyName)) {
-                $currentValue = $user[$graphPropertyName]
-            }
+        # The lookup reads only common properties. Without the current value, clearing would look like "no change".
+        $source = $user
+        if ($null -eq $user.PSObject.Properties[$graphName]) {
+            $source = $graph.Invoke('GET', "/users/$($user.id)?`$select=$([uri]::EscapeDataString($graphName))")
         }
-        elseif ($user.PSObject.Properties.Name -contains $graphPropertyName) {
-            $currentValue = $user.$graphPropertyName
-        }
-        elseif ($this.Adapter.PSObject.Methods.Name -contains 'GetUserProperty') {
-            # The lookup reads only common properties. Without the current value, clearing would look like "no change".
-            $currentValue = $this.Adapter.GetUserProperty($user.id, $graphPropertyName, $accessToken)
-        }
+        $currentValue = Get-IdleEntraIDGraphResponseProperty -InputObject $source -PropertyName $graphName
 
         $isEqual = if ($currentValue -is [System.Collections.ICollection] -or $Value -is [System.Collections.ICollection]) {
             # With a list on the left side, -eq filters the list. Graph returns an empty list for "no value".
@@ -621,24 +311,19 @@ function New-IdleEntraIDIdentityProvider {
             $currentValue -eq $Value
         }
 
-        $changed = $false
         if (-not $isEqual) {
-            $payload = @{
-                $graphPropertyName = $Value
-            }
-            $this.Adapter.PatchUser($user.id, $payload, $accessToken)
-            $changed = $true
+            $null = $graph.Invoke('PATCH', "/users/$($user.id)", @{ $graphName = $Value })
         }
 
         return [pscustomobject]@{
             PSTypeName  = 'IdLE.ProviderResult'
             Operation   = 'EnsureAttribute'
             IdentityKey = $IdentityKey
-            Changed     = $changed
+            Changed     = -not $isEqual
             Name        = $Name
             Value       = $Value
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name DisableIdentity -Value {
         param(
@@ -651,30 +336,12 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        $graph = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleEntraIDUser -Adapter $graph -IdentityKey $IdentityKey
 
-        # Get accountEnabled from user object (handle both hashtable and PSCustomObject)
-        $accountEnabled = if ($user -is [System.Collections.IDictionary]) {
-            if ($user.ContainsKey('accountEnabled')) { $user['accountEnabled'] } else { $null }
-        }
-        else {
-            if ($user.PSObject.Properties.Name -contains 'accountEnabled') { $user.accountEnabled } else { $null }
-        }
-
-        # Get id from user object
-        $userId = if ($user -is [System.Collections.IDictionary]) {
-            $user['id']
-        }
-        else {
-            $user.id
-        }
-
-        $changed = $false
-        if ($accountEnabled -ne $false) {
-            $payload = @{ accountEnabled = $false }
-            $this.Adapter.PatchUser($userId, $payload, $accessToken)
-            $changed = $true
+        $changed = $user.accountEnabled -ne $false
+        if ($changed) {
+            $null = $graph.Invoke('PATCH', "/users/$($user.id)", @{ accountEnabled = $false })
         }
 
         return [pscustomobject]@{
@@ -683,7 +350,7 @@ function New-IdleEntraIDIdentityProvider {
             IdentityKey = $IdentityKey
             Changed     = $changed
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name EnableIdentity -Value {
         param(
@@ -696,30 +363,12 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        $graph = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleEntraIDUser -Adapter $graph -IdentityKey $IdentityKey
 
-        # Get accountEnabled from user object (handle both hashtable and PSCustomObject)
-        $accountEnabled = if ($user -is [System.Collections.IDictionary]) {
-            if ($user.ContainsKey('accountEnabled')) { $user['accountEnabled'] } else { $null }
-        }
-        else {
-            if ($user.PSObject.Properties.Name -contains 'accountEnabled') { $user.accountEnabled } else { $null }
-        }
-
-        # Get id from user object
-        $userId = if ($user -is [System.Collections.IDictionary]) {
-            $user['id']
-        }
-        else {
-            $user.id
-        }
-
-        $changed = $false
-        if ($accountEnabled -ne $true) {
-            $payload = @{ accountEnabled = $true }
-            $this.Adapter.PatchUser($userId, $payload, $accessToken)
-            $changed = $true
+        $changed = $user.accountEnabled -ne $true
+        if ($changed) {
+            $null = $graph.Invoke('PATCH', "/users/$($user.id)", @{ accountEnabled = $true })
         }
 
         return [pscustomobject]@{
@@ -728,7 +377,7 @@ function New-IdleEntraIDIdentityProvider {
             IdentityKey = $IdentityKey
             Changed     = $changed
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name RevokeSessions -Value {
         param(
@@ -741,37 +390,20 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        $graph = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleEntraIDUser -Adapter $graph -IdentityKey $IdentityKey
 
-        # Get id from user object
-        $userId = if ($user -is [System.Collections.IDictionary]) {
-            $user['id']
-        }
-        else {
-            $user.id
-        }
-
-        # Call the adapter to revoke sign-in sessions
-        $response = $this.Adapter.RevokeSignInSessions($userId, $accessToken)
-
-        # Graph returns a response with a 'value' property indicating whether sessions were revoked
-        # value=true means active sessions existed and were revoked
-        # value=false means there were no active sessions to revoke
-        $changed = $true
-
-        # Pass through the actual Graph API response for accurate Changed status
-        if ($null -ne $response -and ($response.PSObject.Properties.Name -contains 'value')) {
-            $changed = [bool]$response.value
-        }
+        # The value is $false if there were no active sessions.
+        $response = $graph.Invoke('POST', "/users/$($user.id)/revokeSignInSessions")
+        $value = Get-IdleEntraIDGraphResponseProperty -InputObject $response -PropertyName 'value'
 
         return [pscustomobject]@{
             PSTypeName  = 'IdLE.ProviderResult'
             Operation   = 'RevokeSessions'
             IdentityKey = $IdentityKey
-            Changed     = $changed
+            Changed     = $null -eq $value -or [bool]$value
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name ListEntitlements -Value {
         param(
@@ -788,60 +420,35 @@ function New-IdleEntraIDIdentityProvider {
             [string] $Kind = $null
         )
 
-        # When Kind is supplied, only fetch the relevant directory objects (and only require the
-        # Graph permissions for that Kind). When Kind is null/empty, fetch both.
-        $kindIsEmpty = [string]::IsNullOrEmpty($Kind)
-        if (-not $kindIsEmpty) {
-            $Kind = Get-IdleEntraIDEntitlementKind -Kind $Kind
-        }
-        $includeGroups = $kindIsEmpty -or $Kind -eq 'Group'
-        $includeAUs = $kindIsEmpty -or $Kind -eq 'AdministrativeUnit'
+        # With Kind, the token needs only the permission for this kind.
+        $kinds = if ([string]::IsNullOrEmpty($Kind)) { 'Group', 'AdministrativeUnit' } else { Get-IdleEntraIDEntitlementKind -Kind $Kind }
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        $graph = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleEntraIDUser -Adapter $graph -IdentityKey $IdentityKey
+        $memberOf = "/users/$($user.id)/memberOf"
 
-        $result = @()
-
-        if ($includeGroups) {
-            $groups = $this.Adapter.ListUserGroups($user.id, $accessToken)
-            foreach ($group in $groups) {
-                # Handle both hashtables and PSCustomObjects
-                $groupId = if ($group -is [System.Collections.IDictionary]) {
-                    $group['id']
-                } else {
-                    $group.id
-                }
-
-                $mail = if ($group -is [System.Collections.IDictionary]) {
-                    if ($group.ContainsKey('mail')) { $group['mail'] } else { $null }
-                } else {
-                    if ($group.PSObject.Properties.Name -contains 'mail') { $group.mail } else { $null }
-                }
-
-                $result += [pscustomobject]@{
+        $entitlements = @()
+        if ($kinds -contains 'Group') {
+            foreach ($group in $graph.GetAll("$memberOf/microsoft.graph.group?`$select=id,mail")) {
+                $entitlements += [pscustomobject]@{
                     PSTypeName = 'IdLE.Entitlement'
                     Kind       = 'Group'
-                    Id         = $groupId
-                    Mail       = $mail
+                    Id         = $group.id
+                    Mail       = Get-IdleEntraIDGraphResponseProperty -InputObject $group -PropertyName 'mail'
                 }
             }
         }
-
-        if ($includeAUs) {
-            $aus = $this.Adapter.ListUserAdministrativeUnits($user.id, $accessToken)
-            foreach ($au in $aus) {
-                $auId = if ($au -is [System.Collections.IDictionary]) { $au['id'] } else { $au.id }
-
-                $result += [pscustomobject]@{
+        if ($kinds -contains 'AdministrativeUnit') {
+            foreach ($unit in $graph.GetAll("$memberOf/microsoft.graph.administrativeUnit?`$select=id")) {
+                $entitlements += [pscustomobject]@{
                     PSTypeName = 'IdLE.Entitlement'
                     Kind       = 'AdministrativeUnit'
-                    Id         = $auId
+                    Id         = $unit.id
                 }
             }
         }
-
-        return $result
-    } -Force
+        return $entitlements
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name GrantEntitlement -Value {
         param(
@@ -858,30 +465,8 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        # ConvertToEntitlement rejects Kinds other than 'Group' and 'AdministrativeUnit'.
-        $normalized = $this.ConvertToEntitlement($Entitlement)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-
-        if ($normalized.Kind -eq 'AdministrativeUnit') {
-            $auObjectId = $this.ResolveAdministrativeUnit($normalized.Id, $AuthSession)
-            $normalized.Id = $auObjectId
-            $changed = [bool]$this.Adapter.AddAdministrativeUnitMember($auObjectId, $user.id, $accessToken)
-        }
-        else {
-            $groupObjectId = $this.ResolveGroup($normalized.Id, $AuthSession)
-            $normalized.Id = $groupObjectId
-            $changed = [bool]$this.Adapter.AddGroupMember($groupObjectId, $user.id, $accessToken)
-        }
-
-        return [pscustomobject]@{
-            PSTypeName  = 'IdLE.ProviderResult'
-            Operation   = 'GrantEntitlement'
-            IdentityKey = $IdentityKey
-            Changed     = $changed
-            Entitlement = $normalized
-        }
-    } -Force
+        return Set-IdleEntraIDEntitlement -Adapter $this.Adapter.Connect($AuthSession) -Action Grant -IdentityKey $IdentityKey -Entitlement $Entitlement
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name RevokeEntitlement -Value {
         param(
@@ -898,125 +483,8 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        # ConvertToEntitlement rejects Kinds other than 'Group' and 'AdministrativeUnit'.
-        $normalized = $this.ConvertToEntitlement($Entitlement)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-
-        if ($normalized.Kind -eq 'AdministrativeUnit') {
-            $auObjectId = $this.ResolveAdministrativeUnit($normalized.Id, $AuthSession)
-            $normalized.Id = $auObjectId
-            $changed = [bool]$this.Adapter.RemoveAdministrativeUnitMember($auObjectId, $user.id, $accessToken)
-        }
-        else {
-            $groupObjectId = $this.ResolveGroup($normalized.Id, $AuthSession)
-            $normalized.Id = $groupObjectId
-            $changed = [bool]$this.Adapter.RemoveGroupMember($groupObjectId, $user.id, $accessToken)
-        }
-
-        return [pscustomobject]@{
-            PSTypeName  = 'IdLE.ProviderResult'
-            Operation   = 'RevokeEntitlement'
-            IdentityKey = $IdentityKey
-            Changed     = $changed
-            Entitlement = $normalized
-        }
-    } -Force
-
-    $provider | Add-Member -MemberType ScriptMethod -Name BulkRevokeEntitlements -Value {
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $IdentityKey,
-
-            [Parameter(Mandatory)]
-            [ValidateNotNull()]
-            [object[]] $Entitlements,
-
-            [Parameter()]
-            [AllowNull()]
-            [object] $AuthSession
-        )
-
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-
-        # Split entitlements by kind: Groups use the Graph $batch path; AUs are processed per-item
-        # (no Graph batch API exists for Administrative Unit membership changes).
-        $groupOperations = @()
-        $administrativeUnitResults = @()
-
-        # Normalize all entries first so that an unsupported Kind fails before any membership changes.
-        $normalizedEntitlements = foreach ($ent in $Entitlements) { $this.ConvertToEntitlement($ent) }
-
-        foreach ($normalized in @($normalizedEntitlements)) {
-            if ($normalized.Kind -eq 'Group') {
-                $groupObjectId = $this.ResolveGroup($normalized.Id, $AuthSession)
-                $normalized.Id = $groupObjectId
-                $groupOperations += @{
-                    RequestId     = [guid]::NewGuid().ToString('N').Substring(0, 8)
-                    GroupObjectId = $groupObjectId
-                    UserObjectId  = $user.id
-                    Action        = 'remove'
-                    Entitlement   = $normalized
-                }
-            }
-            else {
-                $auObjectId = $this.ResolveAdministrativeUnit($normalized.Id, $AuthSession)
-                $normalized.Id = $auObjectId
-                try {
-                    $changed = [bool]$this.Adapter.RemoveAdministrativeUnitMember($auObjectId, $user.id, $accessToken)
-                    $administrativeUnitResults += [pscustomobject]@{
-                        PSTypeName  = 'IdLE.BulkProviderResult'
-                        Operation   = 'RevokeEntitlement'
-                        IdentityKey = $IdentityKey
-                        Changed     = $changed
-                        Error       = $null
-                        Entitlement = $normalized
-                    }
-                }
-                catch {
-                    $administrativeUnitResults += [pscustomobject]@{
-                        PSTypeName  = 'IdLE.BulkProviderResult'
-                        Operation   = 'RevokeEntitlement'
-                        IdentityKey = $IdentityKey
-                        Changed     = $false
-                        Error       = $_.Exception.Message
-                        IsTransient = Test-IdleEntraIDTransientException -Exception $_.Exception
-                        Entitlement = $normalized
-                    }
-                }
-            }
-        }
-
-        $results = @()
-
-        if ($groupOperations.Count -gt 0) {
-            $batchResults = $this.Adapter.BatchMembershipChanges($groupOperations, $accessToken)
-
-            # Build lookup table by RequestId to avoid O(n²) Where-Object scans
-            $operationByRequestId = @{}
-            foreach ($op in $groupOperations) {
-                $operationByRequestId[$op.RequestId] = $op
-            }
-
-            foreach ($br in $batchResults) {
-                $op = $operationByRequestId[$br.RequestId]
-                $results += [pscustomobject]@{
-                    PSTypeName  = 'IdLE.BulkProviderResult'
-                    Operation   = 'RevokeEntitlement'
-                    IdentityKey = $IdentityKey
-                    Changed     = $br.Changed
-                    Error       = $br.Error
-                    IsTransient = $br.PSObject.Properties.Name -contains 'IsTransient' -and $br.IsTransient -eq $true
-                    Entitlement = $op.Entitlement
-                }
-            }
-        }
-
-        $results += $administrativeUnitResults
-        return $results
-    } -Force
+        return Set-IdleEntraIDEntitlement -Adapter $this.Adapter.Connect($AuthSession) -Action Revoke -IdentityKey $IdentityKey -Entitlement $Entitlement
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name BulkGrantEntitlements -Value {
         param(
@@ -1033,85 +501,26 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        $accessToken = $this.ExtractAccessToken($AuthSession)
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        return Set-IdleEntraIDEntitlementBatch -Adapter $this.Adapter.Connect($AuthSession) -Action Grant -IdentityKey $IdentityKey -Entitlements $Entitlements
+    }
 
-        # Split entitlements by kind: Groups use the Graph $batch path; AUs are processed per-item
-        # (no Graph batch API exists for Administrative Unit membership changes).
-        $groupOperations = @()
-        $administrativeUnitResults = @()
+    $provider | Add-Member -MemberType ScriptMethod -Name BulkRevokeEntitlements -Value {
+        param(
+            [Parameter(Mandatory)]
+            [ValidateNotNullOrEmpty()]
+            [string] $IdentityKey,
 
-        # Normalize all entries first so that an unsupported Kind fails before any membership changes.
-        $normalizedEntitlements = foreach ($ent in $Entitlements) { $this.ConvertToEntitlement($ent) }
+            [Parameter(Mandatory)]
+            [ValidateNotNull()]
+            [object[]] $Entitlements,
 
-        foreach ($normalized in @($normalizedEntitlements)) {
-            if ($normalized.Kind -eq 'Group') {
-                $groupObjectId = $this.ResolveGroup($normalized.Id, $AuthSession)
-                $normalized.Id = $groupObjectId
-                $groupOperations += @{
-                    RequestId     = [guid]::NewGuid().ToString('N').Substring(0, 8)
-                    GroupObjectId = $groupObjectId
-                    UserObjectId  = $user.id
-                    Action        = 'add'
-                    Entitlement   = $normalized
-                }
-            }
-            else {
-                $auObjectId = $this.ResolveAdministrativeUnit($normalized.Id, $AuthSession)
-                $normalized.Id = $auObjectId
-                try {
-                    $changed = [bool]$this.Adapter.AddAdministrativeUnitMember($auObjectId, $user.id, $accessToken)
-                    $administrativeUnitResults += [pscustomobject]@{
-                        PSTypeName  = 'IdLE.BulkProviderResult'
-                        Operation   = 'GrantEntitlement'
-                        IdentityKey = $IdentityKey
-                        Changed     = $changed
-                        Error       = $null
-                        Entitlement = $normalized
-                    }
-                }
-                catch {
-                    $administrativeUnitResults += [pscustomobject]@{
-                        PSTypeName  = 'IdLE.BulkProviderResult'
-                        Operation   = 'GrantEntitlement'
-                        IdentityKey = $IdentityKey
-                        Changed     = $false
-                        Error       = $_.Exception.Message
-                        IsTransient = Test-IdleEntraIDTransientException -Exception $_.Exception
-                        Entitlement = $normalized
-                    }
-                }
-            }
-        }
+            [Parameter()]
+            [AllowNull()]
+            [object] $AuthSession
+        )
 
-        $results = @()
-
-        if ($groupOperations.Count -gt 0) {
-            $batchResults = $this.Adapter.BatchMembershipChanges($groupOperations, $accessToken)
-
-            # Build lookup table by RequestId to avoid O(n²) Where-Object scans
-            $operationByRequestId = @{}
-            foreach ($op in $groupOperations) {
-                $operationByRequestId[$op.RequestId] = $op
-            }
-
-            foreach ($br in $batchResults) {
-                $op = $operationByRequestId[$br.RequestId]
-                $results += [pscustomobject]@{
-                    PSTypeName  = 'IdLE.BulkProviderResult'
-                    Operation   = 'GrantEntitlement'
-                    IdentityKey = $IdentityKey
-                    Changed     = $br.Changed
-                    Error       = $br.Error
-                    IsTransient = $br.PSObject.Properties.Name -contains 'IsTransient' -and $br.IsTransient -eq $true
-                    Entitlement = $op.Entitlement
-                }
-            }
-        }
-
-        $results += $administrativeUnitResults
-        return $results
-    } -Force
+        return Set-IdleEntraIDEntitlementBatch -Adapter $this.Adapter.Connect($AuthSession) -Action Revoke -IdentityKey $IdentityKey -Entitlements $Entitlements
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name ResolveEntitlement -Value {
         param(
@@ -1124,21 +533,13 @@ function New-IdleEntraIDIdentityProvider {
             [object] $AuthSession
         )
 
-        # ConvertToEntitlement rejects Kinds other than 'Group' and 'AdministrativeUnit'.
-        $converted = $this.ConvertToEntitlement($Entitlement)
-        $canonicalId = if ($converted.Kind -eq 'AdministrativeUnit') {
-            $this.ResolveAdministrativeUnit($converted.Id, $AuthSession)
-        }
-        else {
-            $this.ResolveGroup($converted.Id, $AuthSession)
-        }
-
+        $resolved = Resolve-IdleEntraIDEntitlement -Adapter $this.Adapter.Connect($AuthSession) -Entitlement $Entitlement
         return [pscustomobject]@{
             PSTypeName = 'IdLE.Entitlement'
-            Kind       = $converted.Kind
-            Id         = $canonicalId
+            Kind       = $resolved.Kind
+            Id         = $resolved.Id
         }
-    } -Force
+    }
 
     return $provider
 }

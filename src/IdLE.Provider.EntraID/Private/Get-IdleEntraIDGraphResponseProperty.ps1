@@ -1,56 +1,28 @@
 function Get-IdleEntraIDGraphResponseProperty {
     <#
     .SYNOPSIS
-    Safely reads a named property from a Microsoft Graph API response object.
+    Reads a property of a response, or returns $null if it is missing.
 
     .DESCRIPTION
-    Handles both PSCustomObject and IDictionary/hashtable response shapes from the
-    Microsoft Graph PowerShell module. Returns $null when the property is absent or
-    when any error occurs reading it, so callers never throw on missing response fields.
+    Strict mode does not allow reading a missing property directly.
 
     .PARAMETER InputObject
-    The response object returned by the Graph API. May be $null, a PSCustomObject,
-    or a hashtable/IDictionary.
+    Response of Microsoft Graph, or $null.
 
     .PARAMETER PropertyName
-    The name of the property to read (e.g. 'value', '@odata.nextLink').
-
-    .OUTPUTS
-    The property value, or $null when the property is absent, the input is $null,
-    or an error occurs.
+    Name of the property, for example '@odata.nextLink'.
     #>
     [CmdletBinding()]
-    [OutputType([object])]
     param(
         [Parameter()]
+        [AllowNull()]
         [object] $InputObject,
 
         [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
         [string] $PropertyName
     )
 
-    if ($null -eq $InputObject) {
-        return $null
-    }
-
-    try {
-        if ($InputObject -is [System.Collections.IDictionary]) {
-            if ($InputObject.Contains($PropertyName)) {
-                return $InputObject[$PropertyName]
-            }
-            return $null
-        }
-
-        # PSCustomObject / general object — use PSObject.Properties to avoid strict-mode throw
-        $prop = $InputObject.PSObject.Properties[$PropertyName]
-        if ($null -ne $prop) {
-            return $prop.Value
-        }
-        return $null
-    }
-    catch {
-        Write-Verbose "Get-IdleEntraIDGraphResponseProperty: error reading '$PropertyName': $_"
-        return $null
+    if ($null -ne $InputObject -and $null -ne $InputObject.PSObject.Properties[$PropertyName]) {
+        return $InputObject.PSObject.Properties[$PropertyName].Value
     }
 }
