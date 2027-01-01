@@ -17,20 +17,16 @@ BeforeAll {
         $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByMail -Value { param($Mail, $AccessToken) $null }
 
         if ($ProviderName -eq 'AD') {
-            $adapter | Add-Member -MemberType ScriptMethod -Name NewUser -Value {
-                param($IdentityKey, $Attributes, $Enabled)
-                $user = [pscustomobject]@{ ObjectGuid = [guid]::NewGuid() }
-                if (-not $Attributes.ContainsKey('AccountPasswordAsPlainText')) {
-                    $this.Password = 'Generated-1-Password'
-                    $secure = ConvertTo-SecureString -String $this.Password -AsPlainText -Force
-                    $user | Add-Member -MemberType NoteProperty -Name '_GeneratedPasswordInfo' -Value ([pscustomobject]@{
-                            PlainText = $this.Password; ProtectedString = ConvertFrom-SecureString -SecureString $secure; UsedPolicy = 'Fallback'
-                        })
-                }
-                $user
+            # The key is a UPN, so this attribute is required.
+            $Attributes = "SamAccountName = 'mpower'; $Attributes"
+            $adapter | Add-Member -NotePropertyName Credential -NotePropertyValue $null
+            $adapter | Add-Member -MemberType ScriptMethod -Name Connect -Value { $this }
+            $adapter | Add-Member -MemberType ScriptMethod -Name Invoke -Value {
+                param($CommandName, $Parameters)
+                if ($CommandName -eq 'Get-ADUser' -and $this.Exists) { return [pscustomobject]@{ DistinguishedName = 'CN=mpower' } }
+                if ($CommandName -eq 'New-ADUser') { $this.Password = ConvertFrom-SecureString -SecureString $Parameters.AccountPassword -AsPlainText }
             }
             $provider = New-IdleADIdentityProvider -Adapter $adapter -WarningAction SilentlyContinue
-            # With a credential, the provider creates its own adapter.
             $broker = New-IdleAuthSession -AuthSessionType 'HostProcess'
         }
         else {

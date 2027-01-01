@@ -235,9 +235,10 @@ Describe 'Example workflows' {
             { New-TemplatePlan -FileName $FileName -Path $path } | Should -Throw '*UnknownTestKey*'
         }
 
-        It 'uses only attributes from the AD attribute contract in <FileName>' -ForEach $adTemplateFiles {
-            # Planning does not know the provider contract, so a wrong attribute would only fail at execution time.
-            . (Join-Path -Path (Get-RepoRootPath) -ChildPath 'src/IdLE.Provider.AD/Private/Get-IdleADAttributeContract.ps1')
+        It 'uses only attributes that the AD provider supports in <FileName>' -ForEach $adTemplateFiles {
+            # Planning does not know the attributes of the provider, so a wrong one would only fail at execution time.
+            'Assert-IdleADAttribute', 'Get-IdleADLdapAttributeName' |
+                ForEach-Object { . (Join-Path -Path (Get-RepoRootPath) -ChildPath "src/IdLE.Provider.AD/Private/$_.ps1") }
             $workflow = Import-PowerShellDataFile -Path (Join-Path -Path $templatesWorkflowsPath -ChildPath $FileName)
             $steps = @($workflow.Steps | Where-Object {
                     $_.Type -in 'IdLE.Step.CreateIdentity', 'IdLE.Step.EnsureAttributes' -and $_.With.AuthSessionName -eq 'Directory'
@@ -245,10 +246,8 @@ Describe 'Example workflows' {
 
             $steps | Should -Not -BeNullOrEmpty
             foreach ($step in $steps) {
-                $contract = Get-IdleADAttributeContract -Operation ($step.Type -replace '^IdLE\.Step\.')
-                foreach ($attribute in $step.With.Attributes.Keys) {
-                    $contract.Keys | Should -Contain $attribute -Because "step '$($step.Name)' uses it"
-                }
+                { Assert-IdleADAttribute -Operation ($step.Type -replace '^IdLE\.Step\.') -Attributes $step.With.Attributes } |
+                    Should -Not -Throw -Because "step '$($step.Name)' uses these attributes"
             }
         }
     }
