@@ -10,15 +10,16 @@
 [![Pester](https://img.shields.io/badge/Tests-Pester%205-blueviolet)](docs/develop/testing.md)
 [![License](https://img.shields.io/badge/License-See%20LICENSE-lightgrey)](LICENSE.md)
 
-IdLE runs workflows for joiners, movers and leavers with PowerShell 7. A workflow is a data file that says what should
-happen. Providers make the changes in Active Directory, Entra ID, Exchange Online and other systems.
+IdLE is an open-source PowerShell engine that automates joiner, mover and leaver (JML) workflows.
 
-- **Plan, then execute:** you see all changes before IdLE makes them.
-- **No code in workflows:** a workflow is easy to review.
-- **Testable:** the same workflow runs with a mock provider.
-- **Documented:** IdLE writes an event for every step.
+- **Workflows are data, not code:** you can read and review a workflow without knowing the engine or the commands of each
+  system.
+- **Plan first, then run:** you can test a workflow and see every step before IdLE runs it. Afterwards, an event for each
+  step makes the run traceable.
+- **Provider-independent and extensible:** providers for common Microsoft systems such as Active Directory, Entra ID and
+  Exchange Online are built in. Want to connect something else? Extend IdLE with your own provider.
 
-Why IdLE exists, and what it is not: [About IdLE](docs/about/intro.md)
+Why IdLE exists, who it is for and what it is not: [About IdLE](docs/about/intro.md)
 
 ## Start
 
