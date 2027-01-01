@@ -66,7 +66,7 @@ Describe 'Active Directory provider with AD LDS' {
         $user.Department | Should -Be 'IT'
         $user.Enabled | Should -BeFalse
         foreach ($lookup in $script:Key, $user.ObjectGUID.ToString()) {
-            $script:Provider.ResolveIdentity($lookup, $null).DistinguishedName | Should -Be $user.DistinguishedName
+            $script:Provider.GetIdentity($lookup, $null).Attributes.DistinguishedName | Should -Be $user.DistinguishedName
         }
     }
 

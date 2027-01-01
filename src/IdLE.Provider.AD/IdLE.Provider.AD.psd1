@@ -6,7 +6,7 @@
     Copyright         = '(c) Matthias Fleschuetz. All rights reserved.'
     Description       = 'Active Directory (on-prem) provider implementation for IdLE (Windows-only, requires RSAT/ActiveDirectory module).'
     PowerShellVersion = '7.0'
-    HelpInfoUri       = 'https://blindzero.github.io/IdentityLifecycleEngine/'
+    HelpInfoUri       = 'https://idleengine.io/'
 
     FunctionsToExport = @(
         'New-IdleADIdentityProvider'

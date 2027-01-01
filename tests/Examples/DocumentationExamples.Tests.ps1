@@ -338,11 +338,12 @@ Describe 'docs/use/how-to/use-the-account-of-the-host-process.md' {
 Describe 'docs/use/how-to/read-the-password-of-a-new-account.md' {
     It 'reads the generated password from the result' {
         $adapter = [pscustomobject]@{ Password = $null }
-        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByUpn -Value { param($Upn, $AccessToken) $null }
-        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByMail -Value { param($Mail, $AccessToken) $null }
-        $adapter | Add-Member -MemberType ScriptMethod -Name CreateUser -Value {
-            param($Payload, $AccessToken)
-            $this.Password = $Payload.passwordProfile.password
+        $adapter | Add-Member -MemberType ScriptMethod -Name Connect -Value { $this }
+        # The account does not exist.
+        $adapter | Add-Member -MemberType ScriptMethod -Name GetAll -Value { }
+        $adapter | Add-Member -MemberType ScriptMethod -Name Invoke -Value {
+            param($Method, $Path, $Body)
+            $this.Password = $Body.passwordProfile.password
         }
         $providers = @{
             Identity          = New-IdleEntraIDIdentityProvider -Adapter $adapter
@@ -493,16 +494,15 @@ Describe 'docs/use/walkthrough/06-entra-id.md' {
         'token'.ToCharArray() | ForEach-Object { $token.AppendChar($_) }
         $broker = New-IdleAuthSession -DefaultAuthSession ([pscredential]::new('AccessToken', $token)) -AuthSessionType 'OAuth'
 
-        $adapter = [pscustomobject]@{ AccessToken = $null }
-        $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByUpn -Value {
-            param($Upn, $AccessToken)
-            $this.AccessToken = $AccessToken
-            @{ id = '11111111-2222-3333-4444-555555555555'; userPrincipalName = $Upn; accountEnabled = $true }
+        $script:Authorization = $null
+        Mock -ModuleName 'IdLE.Provider.EntraID' -CommandName 'Invoke-RestMethod' -MockWith {
+            $script:Authorization = $Headers.Authorization
+            [pscustomobject]@{ value = @([pscustomobject]@{ id = '11111111-2222-3333-4444-555555555555'; accountEnabled = $true }) }
         }
 
-        $null = (New-IdleEntraIDIdentityProvider -Adapter $adapter).GetIdentity('max.power@example.com', $broker.AcquireAuthSession('', $null))
+        $null = (New-IdleEntraIDIdentityProvider).GetIdentity('max.power@example.com', $broker.AcquireAuthSession('', $null))
 
-        $adapter.AccessToken | Should -Be 'token'
+        $script:Authorization | Should -Be 'Bearer token'
     }
 }
 
@@ -582,9 +582,7 @@ Describe 'docs/reference/providers/provider-ad.md' {
         $documented = @([regex]::Matches($text, '(?m)^\| `(\w+)` \| `(\w+)` \|') | ForEach-Object { "$($_.Groups[1].Value) = $($_.Groups[2].Value)" })
 
         $expected = InModuleScope 'IdLE.Provider.AD' {
-            foreach ($name in (Get-IdleADAttributeContract -Operation 'EnsureAttributes').Keys | Where-Object { $_ -ne 'OtherAttributes' }) {
-                "$name = $(Get-IdleADAttributeLDAPField -AttributeName $name)"
-            }
+            foreach ($entry in (Get-IdleADLdapAttributeName).GetEnumerator()) { "$($entry.Key) = $($entry.Value)" }
         }
 
         $documented | Sort-Object | Should -BeExactly ($expected | Sort-Object)

@@ -6,7 +6,7 @@
     Copyright         = '(c) Matthias Fleschuetz. All rights reserved.'
     Description       = 'IdentityLifecycleEngine (IdLE). Bundles the engine, all first-party step packs and providers.'
     PowerShellVersion = '7.0'
-    HelpInfoUri       = 'https://blindzero.github.io/IdentityLifecycleEngine/'
+    HelpInfoUri       = 'https://idleengine.io/'
 
     # ScriptsToProcess runs before NestedModules are loaded.
     # It bootstraps PSModulePath for repo/zip layouts and rejects sessions that already
