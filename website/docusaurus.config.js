@@ -126,7 +126,8 @@ const config = {
         title: 'IdLE',
         logo: {
           alt: 'IdLE - Identity Lifecycle Engine',
-          src: 'assets/logos/idle_logo_flat_white.png',
+          // Transparent and without margin, created from docs/assets/logos/idle_logo_flat_white.png
+          src: 'assets/logos/idle_logo_navbar.png',
         },
         items: [
           { to: '/docs/about/intro', label: 'About IdLE', position: 'left'},
