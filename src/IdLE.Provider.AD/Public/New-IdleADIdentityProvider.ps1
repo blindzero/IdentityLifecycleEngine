@@ -126,194 +126,40 @@ function New-IdleADIdentityProvider {
         [object] $Adapter
     )
 
-    # Check prerequisites and emit warnings if required components are missing
-    $prereqs = Test-IdleADPrerequisites
-    if (-not $prereqs.IsHealthy) {
-        foreach ($missing in $prereqs.MissingRequired) {
-            Write-Warning "AD provider prerequisite check: Required component '$missing' is not available."
-        }
-        foreach ($note in $prereqs.Notes) {
-            Write-Warning "AD provider prerequisite check: $note"
-        }
+    $prerequisites = Test-IdleADPrerequisites
+    foreach ($missing in $prerequisites.MissingRequired) {
+        Write-Warning "AD provider prerequisite check: Required component '$missing' is not available."
+    }
+    foreach ($note in $prerequisites.Notes) {
+        Write-Warning "AD provider prerequisite check: $note"
     }
 
     if ($null -eq $Adapter) {
-        $Adapter = New-IdleADAdapter -PasswordGenerationFallbackMinLength $PasswordGenerationFallbackMinLength `
-            -PasswordGenerationRequireUpper $PasswordGenerationRequireUpper `
-            -PasswordGenerationRequireLower $PasswordGenerationRequireLower `
-            -PasswordGenerationRequireDigit $PasswordGenerationRequireDigit `
-            -PasswordGenerationRequireSpecial $PasswordGenerationRequireSpecial `
-            -PasswordGenerationSpecialCharSet $PasswordGenerationSpecialCharSet
-    }
-
-    $convertToEntitlement = {
-        [CmdletBinding()]
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNull()]
-            [object] $Value
-        )
-
-        return ConvertTo-IdleADEntitlement -Value $Value
-    }
-
-    $resolveIdentity = {
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $IdentityKey,
-
-            [Parameter()]
-            [AllowNull()]
-            [object] $AuthSession
-        )
-
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
-
-        # Try GUID format first (most deterministic)
-        $guid = [System.Guid]::Empty
-        if ([System.Guid]::TryParse($IdentityKey, [ref]$guid)) {
-            $user = $adapter.GetUserByGuid($guid.ToString())
-            if ($null -ne $user) {
-                return $user
-            }
-            throw "Identity with GUID '$IdentityKey' not found."
-        }
-
-        # Try UPN format (contains @)
-        if ($IdentityKey -match '@') {
-            $user = $adapter.GetUserByUpn($IdentityKey)
-            if ($null -ne $user) {
-                return $user
-            }
-            throw "Identity with UPN '$IdentityKey' not found."
-        }
-
-        # Fallback to sAMAccountName
-        $user = $adapter.GetUserBySam($IdentityKey)
-        if ($null -ne $user) {
-            return $user
-        }
-        throw "Identity with sAMAccountName '$IdentityKey' not found."
-    }
-
-    $resolveGroup = {
-        param(
-            [Parameter(Mandatory)]
-            [ValidateNotNullOrEmpty()]
-            [string] $GroupId,
-
-            [Parameter()]
-            [AllowNull()]
-            [object] $AuthSession
-        )
-
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
-
-        # Try as GUID first (most deterministic)
-        $guid = [System.Guid]::Empty
-        if ([System.Guid]::TryParse($GroupId, [ref]$guid)) {
-            $group = $adapter.GetGroupById($guid.ToString())
-            if ($null -ne $group) { return $group.DistinguishedName }
-            throw "Group with GUID '$GroupId' not found."
-        }
-
-        # Looks like a DN (contains = and ,) — use direct lookup
-        if ($GroupId -match '=' -and $GroupId -match ',') {
-            $group = $adapter.GetGroupById($GroupId)
-            if ($null -ne $group) { return $group.DistinguishedName }
-            throw "Group with DN '$GroupId' not found."
-        }
-
-        # Fallback: treat as sAMAccountName (Get-ADGroup -Identity accepts sAMAccountName)
-        $group = $adapter.GetGroupById($GroupId)
-        if ($null -ne $group) { return $group.DistinguishedName }
-        throw "Group with sAMAccountName '$GroupId' not found."
+        $Adapter = New-IdleADAdapter
     }
 
     $provider = [pscustomobject]@{
-        PSTypeName  = 'IdLE.Provider.ADIdentityProvider'
-        Name        = 'ADIdentityProvider'
-        Adapter     = $Adapter
-        AllowDelete = [bool]$AllowDelete
+        PSTypeName      = 'IdLE.Provider.ADIdentityProvider'
+        Name            = 'ADIdentityProvider'
+        Adapter         = $Adapter
+        AllowDelete     = [bool]$AllowDelete
         # The engine sets this property for each run. Without it, the provider writes no events.
-        EventSink   = $null
-        PasswordGenerationFallbackMinLength = $PasswordGenerationFallbackMinLength
-        PasswordGenerationRequireUpper = $PasswordGenerationRequireUpper
-        PasswordGenerationRequireLower = $PasswordGenerationRequireLower
-        PasswordGenerationRequireDigit = $PasswordGenerationRequireDigit
-        PasswordGenerationRequireSpecial = $PasswordGenerationRequireSpecial
-        PasswordGenerationSpecialCharSet = $PasswordGenerationSpecialCharSet
+        EventSink       = $null
+        # Parameters of New-IdleADPassword
+        PasswordOptions = @{
+            FallbackMinLength      = $PasswordGenerationFallbackMinLength
+            FallbackRequireUpper   = $PasswordGenerationRequireUpper
+            FallbackRequireLower   = $PasswordGenerationRequireLower
+            FallbackRequireDigit   = $PasswordGenerationRequireDigit
+            FallbackRequireSpecial = $PasswordGenerationRequireSpecial
+            FallbackSpecialCharSet = $PasswordGenerationSpecialCharSet
+        }
     }
 
-    # Helper method to extract credential from AuthSession and create effective adapter
-    $getEffectiveAdapter = {
-        param(
-            [Parameter()]
-            [AllowNull()]
-            [object] $AuthSession
-        )
-
-        # The default adapter uses the account of the host process. The engine never passes $null: the broker
-        # selects this account with the session type 'HostProcess'. $null is only for direct calls of the provider.
-        # Only validate prerequisites for the default adapter if it's the real one (not injected for tests)
-        # Check TypeNames collection (PSTypeName in hashtable adds to TypeNames, not as a property)
-        if ($null -eq $AuthSession -or $AuthSession.PSObject.TypeNames -contains 'IdLE.HostProcessAuthSession') {
-            $isRealAdapter = ($this.Adapter.PSObject.TypeNames -contains 'IdLE.ADAdapter')
-
-            if ($isRealAdapter) {
-                $prereqCheck = Test-IdleADPrerequisites
-                if (-not $prereqCheck.IsHealthy) {
-                    $missingList = $prereqCheck.MissingRequired -join ', '
-                    $errorMsg = "AD provider operation cannot proceed. Required prerequisite(s) missing: $missingList"
-                    if ($prereqCheck.Notes.Count -gt 0) {
-                        $errorMsg += "`n" + ($prereqCheck.Notes -join "`n")
-                    }
-                    throw $errorMsg
-                }
-            }
-            return $this.Adapter
-        }
-
-        $credential = $null
-        if ($AuthSession -is [PSCredential]) {
-            $credential = $AuthSession
-        }
-        elseif ($AuthSession.PSObject.Properties.Name -contains 'Credential') {
-            $credential = $AuthSession.Credential
-        }
-
-        # Do not use the account of the host process if the session has another form.
-        if ($credential -isnot [PSCredential]) {
-            throw "AuthSession format not recognized. Expected: PSCredential, object with a Credential property, or the session type 'HostProcess'."
-        }
-
-        # Creating new adapter with credential - validate prerequisites
-        $prereqCheck = Test-IdleADPrerequisites
-        if (-not $prereqCheck.IsHealthy) {
-            $missingList = $prereqCheck.MissingRequired -join ', '
-            $errorMsg = "AD provider operation cannot proceed. Required prerequisite(s) missing: $missingList"
-            if ($prereqCheck.Notes.Count -gt 0) {
-                $errorMsg += "`n" + ($prereqCheck.Notes -join "`n")
-            }
-            throw $errorMsg
-        }
-        return New-IdleADAdapter -Credential $credential `
-            -PasswordGenerationFallbackMinLength $this.PasswordGenerationFallbackMinLength `
-            -PasswordGenerationRequireUpper $this.PasswordGenerationRequireUpper `
-            -PasswordGenerationRequireLower $this.PasswordGenerationRequireLower `
-            -PasswordGenerationRequireDigit $this.PasswordGenerationRequireDigit `
-            -PasswordGenerationRequireSpecial $this.PasswordGenerationRequireSpecial `
-            -PasswordGenerationSpecialCharSet $this.PasswordGenerationSpecialCharSet
-    }
-
-    $provider | Add-Member -MemberType ScriptMethod -Name GetEffectiveAdapter -Value $getEffectiveAdapter -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name ConvertToEntitlement -Value $convertToEntitlement -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name ResolveIdentity -Value $resolveIdentity -Force
-    $provider | Add-Member -MemberType ScriptMethod -Name ResolveGroup -Value $resolveGroup -Force
+    # Every method calls Adapter.Connect once and uses the returned adapter for all commands. No method calls another one.
 
     $provider | Add-Member -MemberType ScriptMethod -Name GetCapabilities -Value {
-        $caps = @(
+        $capabilities = @(
             'IdLE.Identity.Read'
             'IdLE.Identity.List'
             'IdLE.Identity.Create'
@@ -326,13 +172,11 @@ function New-IdleADIdentityProvider {
             'IdLE.Entitlement.Revoke'
             'IdLE.Entitlement.Prune'
         )
-
         if ($this.AllowDelete) {
-            $caps += 'IdLE.Identity.Delete'
+            $capabilities += 'IdLE.Identity.Delete'
         }
-
-        return $caps
-    } -Force
+        return $capabilities
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name GetIdentity -Value {
         param(
@@ -345,22 +189,12 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        # Validate adapter is available
-        $this.GetEffectiveAdapter($AuthSession) | Out-Null
-
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        $user = Get-IdleADUser -Adapter $this.Adapter.Connect($AuthSession) -IdentityKey $IdentityKey
 
         $attributes = @{}
-        if ($null -ne $user.GivenName) { $attributes['GivenName'] = $user.GivenName }
-        if ($null -ne $user.Surname) { $attributes['Surname'] = $user.Surname }
-        if ($null -ne $user.DisplayName) { $attributes['DisplayName'] = $user.DisplayName }
-        if ($null -ne $user.Description) { $attributes['Description'] = $user.Description }
-        if ($null -ne $user.Department) { $attributes['Department'] = $user.Department }
-        if ($null -ne $user.Title) { $attributes['Title'] = $user.Title }
-        if ($null -ne $user.EmailAddress) { $attributes['EmailAddress'] = $user.EmailAddress }
-        if ($null -ne $user.UserPrincipalName) { $attributes['UserPrincipalName'] = $user.UserPrincipalName }
-        if ($null -ne $user.sAMAccountName) { $attributes['sAMAccountName'] = $user.sAMAccountName }
-        if ($null -ne $user.DistinguishedName) { $attributes['DistinguishedName'] = $user.DistinguishedName }
+        foreach ($name in 'GivenName', 'Surname', 'DisplayName', 'Description', 'Department', 'Title', 'EmailAddress', 'UserPrincipalName', 'sAMAccountName', 'DistinguishedName') {
+            if ($null -ne $user.$name) { $attributes[$name] = $user.$name }
+        }
 
         return [pscustomobject]@{
             PSTypeName  = 'IdLE.Identity'
@@ -368,7 +202,7 @@ function New-IdleADIdentityProvider {
             Enabled     = [bool]$user.Enabled
             Attributes  = $attributes
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name ListIdentities -Value {
         param(
@@ -380,15 +214,15 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
-
-        $users = $adapter.ListUsers($Filter)
-        $identityKeys = @()
-        foreach ($user in $users) {
-            $identityKeys += $user.ObjectGuid.ToString()
+        $adFilter = '*'
+        if ($null -ne $Filter -and -not [string]::IsNullOrWhiteSpace($Filter['Search'])) {
+            $search = ConvertTo-IdleADFilterValue -Value $Filter['Search']
+            $adFilter = "sAMAccountName -like '$search*' -or UserPrincipalName -like '$search*'"
         }
-        return $identityKeys
-    } -Force
+
+        $users = $this.Adapter.Connect($AuthSession).Invoke('Get-ADUser', @{ Filter = $adFilter })
+        return @(foreach ($user in $users) { $user.ObjectGuid.ToString() })
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name CreateIdentity -Value {
         param(
@@ -405,84 +239,57 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        # Validate attributes against contract (strict mode - will throw on unsupported attributes)
-        $validationResult = Test-IdleADAttributeContract -Attributes $Attributes -Operation 'CreateIdentity'
+        Assert-IdleADAttribute -Operation 'CreateIdentity' -Attributes $Attributes
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
-
-        try {
-            $existing = $this.ResolveIdentity($IdentityKey, $AuthSession)
-            if ($null -ne $existing) {
-                return [pscustomobject]@{
-                    PSTypeName  = 'IdLE.ProviderResult'
-                    Operation   = 'CreateIdentity'
-                    IdentityKey = $IdentityKey
-                    Changed     = $false
-                }
-            }
-        }
-        catch {
-            # After any other error, it is not known whether the identity exists.
-            if (-not (Test-IdleADNotFoundError -Exception $_.Exception)) {
-                throw
-            }
-            Write-Verbose "Identity '$IdentityKey' does not exist, proceeding with creation"
-        }
-
-        $enabled = $true
-        if ($Attributes.ContainsKey('Enabled')) {
-            $enabled = [bool]$Attributes['Enabled']
-        }
-
-        # Extract AllowPlainTextPasswordOutput before passing to adapter
-        $allowPlainTextOutput = $false
-        if ($Attributes.ContainsKey('AllowPlainTextPasswordOutput')) {
-            $allowPlainTextOutput = [bool]$Attributes['AllowPlainTextPasswordOutput']
-        }
-
-        $user = $adapter.NewUser($IdentityKey, $Attributes, $enabled)
-
-        # Emit observability event
-        if ($null -ne $this.EventSink) {
-            $eventData = @{
-                IdentityKey = $IdentityKey
-                Requested   = $validationResult.Requested
-            }
-            $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributesRequested', 'Attributes requested during identity creation', 'CreateIdentity', $eventData)
-        }
-
-        # Build result with optional password generation info
         $result = [pscustomobject]@{
             PSTypeName  = 'IdLE.ProviderResult'
             Operation   = 'CreateIdentity'
             IdentityKey = $IdentityKey
-            Changed     = $true
+            Changed     = $false
         }
 
-        # Handle password generation output (if password was generated)
-        # Objects of the ActiveDirectory module return a property for every name, so check that the adapter added this one.
-        $passwordInfoProperty = $user.PSObject.Properties['_GeneratedPasswordInfo']
-        if ($null -ne $passwordInfoProperty -and $passwordInfoProperty.MemberType -eq 'NoteProperty') {
-            $passwordInfo = $passwordInfoProperty.Value
-            
-            # Always include ProtectedString for reveal path (DPAPI-scoped)
-            $result | Add-Member -MemberType NoteProperty -Name 'GeneratedAccountPasswordProtected' -Value $passwordInfo.ProtectedString
-            
-            if ($allowPlainTextOutput) {
-                # Include plaintext password only when explicitly requested
-                $result | Add-Member -MemberType NoteProperty -Name 'GeneratedAccountPasswordPlainText' -Value $passwordInfo.PlainText
-                Write-Verbose "AD Provider: Plaintext password output enabled (AllowPlainTextPasswordOutput=true)"
+        $directory = $this.Adapter.Connect($AuthSession)
+        if ($null -ne (Get-IdleADUser -Adapter $directory -IdentityKey $IdentityKey -AllowNotFound)) {
+            return $result
+        }
+
+        $parameters = Get-IdleADNewUserParameter -Adapter $directory -IdentityKey $IdentityKey -Attributes $Attributes
+        $parameters['Enabled'] = -not $Attributes.ContainsKey('Enabled') -or [bool]$Attributes['Enabled']
+
+        $password = ConvertTo-IdleADAccountPassword -Attributes $Attributes
+        $generated = $null
+        if ($null -eq $password -and $parameters['Enabled']) {
+            $passwordOptions = $this.PasswordOptions
+            $generated = New-IdleADPassword -Credential $directory.Credential @passwordOptions
+            $password = $generated.SecureString
+        }
+        if ($null -ne $password) {
+            $parameters['AccountPassword'] = $password
+            $parameters['ChangePasswordAtLogon'] = -not $Attributes.ContainsKey('ResetOnFirstLogin') -or [bool]$Attributes['ResetOnFirstLogin']
+        }
+
+        $null = $directory.Invoke('New-ADUser', $parameters)
+        $result.Changed = $true
+
+        if ($null -ne $this.EventSink) {
+            $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributesRequested', 'Attributes requested during identity creation', 'CreateIdentity', @{
+                    IdentityKey = $IdentityKey
+                    Requested   = @($Attributes.PSBase.Keys)
+                })
+        }
+
+        if ($null -ne $generated) {
+            $output = [ordered]@{ GeneratedAccountPasswordProtected = $generated.ProtectedString }
+            if ([bool]$Attributes['AllowPlainTextPasswordOutput']) {
+                $output['GeneratedAccountPasswordPlainText'] = $generated.PlainText
             }
-            
-            # Add metadata about password generation
-            $result | Add-Member -MemberType NoteProperty -Name 'PasswordGenerated' -Value $true
-            $result | Add-Member -MemberType NoteProperty -Name 'PasswordGenerationPolicyUsed' -Value $passwordInfo.UsedPolicy
-            
-            Write-Verbose "AD Provider: Password was generated using $($passwordInfo.UsedPolicy) policy"
+            $output['PasswordGenerated'] = $true
+            $output['PasswordGenerationPolicyUsed'] = $generated.UsedPolicy
+            $result | Add-Member -NotePropertyMembers $output
         }
 
         return $result
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name DeleteIdentity -Value {
         param(
@@ -499,31 +306,28 @@ function New-IdleADIdentityProvider {
             throw "Delete capability is not enabled. Set AllowDelete = `$true when creating the provider."
         }
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
+        $directory = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleADUser -Adapter $directory -IdentityKey $IdentityKey -AllowNotFound
 
-        try {
-            $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-            $adapter.DeleteUser($user.DistinguishedName)
-            return [pscustomobject]@{
-                PSTypeName  = 'IdLE.ProviderResult'
-                Operation   = 'DeleteIdentity'
-                IdentityKey = $IdentityKey
-                Changed     = $true
+        $changed = $null -ne $user
+        if ($changed) {
+            try {
+                $null = $directory.Invoke('Remove-ADUser', @{ Identity = $user.DistinguishedName; Confirm = $false })
+            }
+            catch {
+                # Somebody else deleted the user after the lookup.
+                if (-not (Test-IdleADNotFoundError -Exception $_.Exception)) { throw }
+                $changed = $false
             }
         }
-        catch {
-            # Idempotent delete: an identity that does not exist is not an error
-            if (Test-IdleADNotFoundError -Exception $_.Exception) {
-                return [pscustomobject]@{
-                    PSTypeName  = 'IdLE.ProviderResult'
-                    Operation   = 'DeleteIdentity'
-                    IdentityKey = $IdentityKey
-                    Changed     = $false
-                }
-            }
-            throw
+
+        return [pscustomobject]@{
+            PSTypeName  = 'IdLE.ProviderResult'
+            Operation   = 'DeleteIdentity'
+            IdentityKey = $IdentityKey
+            Changed     = $changed
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name EnsureAttribute -Value {
         param(
@@ -544,84 +348,55 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        # Validate attribute against contract (strict mode - will throw on unsupported attributes)
-        $null = Test-IdleADAttributeContract -Operation 'EnsureAttributes' -AttributeName $Name
+        $attributes = @{ $Name = $Value }
+        Assert-IdleADAttribute -Operation 'EnsureAttributes' -Attributes $attributes
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
-
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-
-        $currentValue = $null
-        if ($user.PSObject.Properties.Name -contains $Name) {
-            $currentValue = $user.$Name
+        $isContainer = $Name -eq 'OtherAttributes'
+        if ($isContainer) {
+            $attributes = if ($null -ne $Value) { $Value } else { @{} }
         }
+
+        $directory = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleADUser -Adapter $directory -IdentityKey $IdentityKey
+        $ldapNames = Get-IdleADLdapAttributeName
 
         $changed = $false
-
-        # Handle OtherAttributes container: apply each sub-attribute individually
-        if ($Name -eq 'OtherAttributes') {
-            if ($null -ne $Value -and $Value -isnot [hashtable]) {
-                throw "AD Provider: 'OtherAttributes' must be a hashtable. Received type: $($Value.GetType().FullName)"
+        foreach ($attribute in $attributes.PSBase.Keys) {
+            $newValue = $attributes[$attribute]
+            if ($Name -eq 'Manager' -and $null -ne $newValue) {
+                # The directory stores the distinguished name, so resolve the value before the comparison.
+                $newValue = Resolve-IdleADManager -Adapter $directory -Value $newValue
             }
-            if ($null -ne $Value -and $Value -is [hashtable]) {
-                foreach ($ldapAttr in $Value.PSBase.Keys) {
-                    $ldapValue = $Value[$ldapAttr]
-                    $currentLdapValue = $null
-                    if ($user.PSObject.Properties.Name -contains $ldapAttr) {
-                        $currentLdapValue = $user.$ldapAttr
-                    }
-                    $attrChanged = if ($null -eq $currentLdapValue -and $null -eq $ldapValue) {
-                        $false
-                    } elseif ($null -eq $currentLdapValue -or $null -eq $ldapValue) {
-                        $true
-                    } else {
-                        $currentLdapValue -ne $ldapValue
-                    }
-                    if ($attrChanged) {
-                        $adapter.SetUser($user.DistinguishedName, $ldapAttr, $ldapValue, $currentLdapValue)
-                        $changed = $true
 
-                        # A custom attribute can contain a secret, and only its name is known. So write no values.
-                        if ($null -ne $this.EventSink) {
-                            $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributeChanged', "Attribute '$ldapAttr' changed", 'EnsureAttribute', @{
-                                    IdentityKey   = $IdentityKey
-                                    AttributeName = $ldapAttr
-                                })
-                        }
-                    }
+            $currentValue = $null
+            if ($user.PSObject.Properties.Name -contains $attribute) {
+                $currentValue = $user.$attribute
+            }
+
+            $isDifferent = if ($null -eq $currentValue -or $null -eq $newValue) { $null -ne $currentValue -or $null -ne $newValue } else { $currentValue -ne $newValue }
+            if (-not $isDifferent) { continue }
+
+            $parameters = @{ Identity = $user.DistinguishedName }
+            if ($null -eq $newValue) {
+                $parameters['Clear'] = if ($ldapNames.ContainsKey($attribute)) { $ldapNames[$attribute] } else { $attribute }
+            }
+            elseif ($ldapNames.ContainsKey($attribute)) {
+                $parameters[$attribute] = $newValue
+            }
+            else {
+                $parameters['Replace'] = @{ $attribute = $newValue }
+            }
+            $null = $directory.Invoke('Set-ADUser', $parameters)
+            $changed = $true
+
+            if ($null -ne $this.EventSink) {
+                $data = @{ IdentityKey = $IdentityKey; AttributeName = $attribute }
+                # A custom attribute can contain a secret, and only its name is known. So write no values.
+                if (-not $isContainer) {
+                    $data['OldValue'] = $currentValue
+                    $data['NewValue'] = $newValue
                 }
-            }
-        }
-        else {
-            # The directory stores the DN of the manager, so resolve the value before the comparison.
-            $valueToSet = $Value
-            if ($Name -eq 'Manager' -and $null -ne $Value) {
-                $valueToSet = $adapter.ResolveManagerDN($Value)
-            }
-
-            # Use reference equality check that treats $null correctly
-            $needsChange = if ($null -eq $currentValue -and $null -eq $valueToSet) {
-                $false
-            } elseif ($null -eq $currentValue -or $null -eq $valueToSet) {
-                $true
-            } else {
-                $currentValue -ne $valueToSet
-            }
-
-            if ($needsChange) {
-                $adapter.SetUser($user.DistinguishedName, $Name, $valueToSet, $currentValue)
-                $changed = $true
-
-                # Emit observability event
-                if ($null -ne $this.EventSink) {
-                    $eventData = @{
-                        IdentityKey  = $IdentityKey
-                        AttributeName = $Name
-                        OldValue     = $currentValue
-                        NewValue     = $valueToSet
-                    }
-                    $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributeChanged', "Attribute '$Name' changed", 'EnsureAttribute', $eventData)
-                }
+                $null = $this.EventSink.WriteEvent('IdLE.Provider.AD.AttributeChanged', "Attribute '$attribute' changed", 'EnsureAttribute', $data)
             }
         }
 
@@ -633,7 +408,7 @@ function New-IdleADIdentityProvider {
             Name        = $Name
             Value       = $Value
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name MoveIdentity -Value {
         param(
@@ -650,27 +425,25 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
-
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
+        $directory = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleADUser -Adapter $directory -IdentityKey $IdentityKey
 
         # A name can contain escaped characters, for example CN=Power\, Max. The first comma without a backslash ends it.
-        $currentOu = $user.DistinguishedName -replace '^CN=(?:\\.|[^,\\])+,', ''
+        $currentContainer = $user.DistinguishedName -replace '^CN=(?:\\.|[^,\\])+,', ''
 
-        $changed = $false
-        if ($currentOu -ne $TargetContainer) {
-            $adapter.MoveObject($user.DistinguishedName, $TargetContainer)
-            $changed = $true
+        $changed = $currentContainer -ne $TargetContainer
+        if ($changed) {
+            $null = $directory.Invoke('Move-ADObject', @{ Identity = $user.DistinguishedName; TargetPath = $TargetContainer })
         }
 
         return [pscustomobject]@{
-            PSTypeName       = 'IdLE.ProviderResult'
-            Operation        = 'MoveIdentity'
-            IdentityKey      = $IdentityKey
-            Changed          = $changed
-            TargetContainer  = $TargetContainer
+            PSTypeName      = 'IdLE.ProviderResult'
+            Operation       = 'MoveIdentity'
+            IdentityKey     = $IdentityKey
+            Changed         = $changed
+            TargetContainer = $TargetContainer
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name DisableIdentity -Value {
         param(
@@ -683,14 +456,12 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
+        $directory = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleADUser -Adapter $directory -IdentityKey $IdentityKey
 
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-
-        $changed = $false
-        if ($user.Enabled -ne $false) {
-            $adapter.DisableUser($user.DistinguishedName)
-            $changed = $true
+        $changed = $user.Enabled -ne $false
+        if ($changed) {
+            $null = $directory.Invoke('Set-ADUser', @{ Identity = $user.DistinguishedName; Enabled = $false })
         }
 
         return [pscustomobject]@{
@@ -699,7 +470,7 @@ function New-IdleADIdentityProvider {
             IdentityKey = $IdentityKey
             Changed     = $changed
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name EnableIdentity -Value {
         param(
@@ -712,14 +483,12 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
+        $directory = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleADUser -Adapter $directory -IdentityKey $IdentityKey
 
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-
-        $changed = $false
-        if ($user.Enabled -ne $true) {
-            $adapter.EnableUser($user.DistinguishedName)
-            $changed = $true
+        $changed = $user.Enabled -ne $true
+        if ($changed) {
+            $null = $directory.Invoke('Set-ADUser', @{ Identity = $user.DistinguishedName; Enabled = $true })
         }
 
         return [pscustomobject]@{
@@ -728,7 +497,7 @@ function New-IdleADIdentityProvider {
             IdentityKey = $IdentityKey
             Changed     = $changed
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name ListEntitlements -Value {
         param(
@@ -745,30 +514,26 @@ function New-IdleADIdentityProvider {
             [string] $Kind = $null
         )
 
-        # Groups are the only Kind; validating here makes a prune with an unsupported Kind fail
-        # instead of silently finding nothing to remove.
+        # A prune with an unsupported Kind must fail, and not find nothing to remove.
         if (-not [string]::IsNullOrEmpty($Kind)) {
             $null = Get-IdleADEntitlementKind -Kind $Kind
         }
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
+        $user = Get-IdleADUser -Adapter $this.Adapter.Connect($AuthSession) -IdentityKey $IdentityKey
 
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-
-        # Without the primary group: Active Directory does not allow to remove it.
-        $groups = $adapter.GetUserGroups($user.DistinguishedName)
-
-        $result = @()
-        foreach ($group in $groups) {
-            $result += [pscustomobject]@{
-                PSTypeName = 'IdLE.Entitlement'
-                Kind       = 'Group'
-                Id         = $group.DistinguishedName
+        # Not Get-ADPrincipalGroupMembership: on some domain controllers it fails for every account with "The server was unable to
+        # process the request due to an internal error", while Get-ADUser works.
+        # MemberOf never contains the primary group, which Active Directory does not allow to remove.
+        return @(
+            foreach ($groupDn in $user.MemberOf) {
+                [pscustomobject]@{
+                    PSTypeName = 'IdLE.Entitlement'
+                    Kind       = 'Group'
+                    Id         = [string]$groupDn
+                }
             }
-        }
-
-        return $result
-    } -Force
+        )
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name GrantEntitlement -Value {
         param(
@@ -785,16 +550,15 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
+        $normalized = ConvertTo-IdleADEntitlement -Value $Entitlement
 
-        $normalized = $this.ConvertToEntitlement($Entitlement)
-
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-        $groupDn = $this.ResolveGroup($normalized.Id, $AuthSession)
+        $directory = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleADUser -Adapter $directory -IdentityKey $IdentityKey
+        $groupDn = Resolve-IdleADGroup -Adapter $directory -GroupId $normalized.Id
 
         $changed = -not (Test-IdleADGroupMember -User $user -GroupDn $groupDn)
         if ($changed) {
-            $adapter.AddGroupMember($groupDn, $user.DistinguishedName)
+            $null = $directory.Invoke('Add-ADGroupMember', @{ Identity = $groupDn; Members = $user.DistinguishedName })
         }
 
         return [pscustomobject]@{
@@ -804,7 +568,7 @@ function New-IdleADIdentityProvider {
             Changed     = $changed
             Entitlement = $normalized
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name RevokeEntitlement -Value {
         param(
@@ -821,16 +585,15 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        $adapter = $this.GetEffectiveAdapter($AuthSession)
+        $normalized = ConvertTo-IdleADEntitlement -Value $Entitlement
 
-        $normalized = $this.ConvertToEntitlement($Entitlement)
-
-        $user = $this.ResolveIdentity($IdentityKey, $AuthSession)
-        $groupDn = $this.ResolveGroup($normalized.Id, $AuthSession)
+        $directory = $this.Adapter.Connect($AuthSession)
+        $user = Get-IdleADUser -Adapter $directory -IdentityKey $IdentityKey
+        $groupDn = Resolve-IdleADGroup -Adapter $directory -GroupId $normalized.Id
 
         $changed = Test-IdleADGroupMember -User $user -GroupDn $groupDn
         if ($changed) {
-            $adapter.RemoveGroupMember($groupDn, $user.DistinguishedName)
+            $null = $directory.Invoke('Remove-ADGroupMember', @{ Identity = $groupDn; Members = $user.DistinguishedName; Confirm = $false })
         }
 
         return [pscustomobject]@{
@@ -840,7 +603,7 @@ function New-IdleADIdentityProvider {
             Changed     = $changed
             Entitlement = $normalized
         }
-    } -Force
+    }
 
     $provider | Add-Member -MemberType ScriptMethod -Name ResolveEntitlement -Value {
         param(
@@ -853,14 +616,10 @@ function New-IdleADIdentityProvider {
             [object] $AuthSession
         )
 
-        # ConvertToEntitlement rejects every Kind except 'Group'.
-        $converted = $this.ConvertToEntitlement($Entitlement)
-        return [pscustomobject]@{
-            PSTypeName = 'IdLE.Entitlement'
-            Kind       = $converted.Kind
-            Id         = $this.ResolveGroup($converted.Id, $AuthSession)
-        }
-    } -Force
+        $normalized = ConvertTo-IdleADEntitlement -Value $Entitlement
+        $normalized.Id = Resolve-IdleADGroup -Adapter $this.Adapter.Connect($AuthSession) -GroupId $normalized.Id
+        return $normalized
+    }
 
     return $provider
 }
