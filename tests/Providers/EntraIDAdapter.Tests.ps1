@@ -45,6 +45,7 @@ Describe 'Entra ID provider with the real adapter' {
         $script:FailOn = $null
         $script:Failure = $null
         $script:UserProperty = @{}
+        $script:NoUpn = $false
         $script:Calls = [System.Collections.Generic.List[object]]::new()
 
         Mock -ModuleName 'IdLE.Provider.EntraID' -CommandName 'Invoke-RestMethod' -MockWith {
@@ -54,27 +55,28 @@ Describe 'Entra ID provider with the real adapter' {
             if ($null -ne $script:FailOn -and $call -match $script:FailOn) { throw $script:Failure }
 
             $item = [pscustomobject](@{ id = $script:Id; displayName = 'Name'; accountEnabled = $true } + $script:UserProperty)
+            if ($script:NoUpn -and $path -match 'filter=userPrincipalName') { return [pscustomobject]@{ value = @() } }
             if ($path -match '\$filter=') { return [pscustomobject]@{ value = @($item) } }
             if ($Method -eq 'GET') { return $item }
         }
     }
 
     It 'escapes the filter value: <Name>' -ForEach @(
-        @{ Name = 'UPN'; Action = { $script:Provider.ResolveIdentity("pat.o'brien+x@contoso.com", 't') }; Expected = "userPrincipalName eq 'pat.o%27%27brien%2Bx%40contoso.com'" }
-        @{ Name = 'mail'; Action = { $script:Provider.Adapter.GetUserByMail("o'brien@contoso.com", 't') }; Expected = "mail eq 'o%27%27brien%40contoso.com'" }
+        @{ Name = 'UPN'; Action = { $script:Provider.GetIdentity("pat.o'brien+x@contoso.com", 't') }; Expected = "userPrincipalName eq 'pat.o%27%27brien%2Bx%40contoso.com'" }
+        @{ Name = 'mail'; Action = { $script:NoUpn = $true; $script:Provider.GetIdentity("o'brien@contoso.com", 't') }; Expected = "mail eq 'o%27%27brien%40contoso.com'" }
         @{ Name = 'search'; Action = { $script:Provider.ListIdentities(@{ Search = "o'br" }, 't') }; Expected = "startswith(displayName,'o%27%27br')" }
-        @{ Name = 'group'; Action = { $script:Provider.ResolveGroup("R&D Partner's", 't') }; Expected = "displayName eq 'R%26D%20Partner%27%27s'" }
-        @{ Name = 'administrative unit'; Action = { $script:Provider.ResolveAdministrativeUnit("Partner's", 't') }; Expected = "displayName eq 'Partner%27%27s'" }
+        @{ Name = 'group'; Action = { $script:Provider.ResolveEntitlement(@{ Kind = 'Group'; Id = "R&D Partner's" }, 't') }; Expected = "displayName eq 'R%26D%20Partner%27%27s'" }
+        @{ Name = 'administrative unit'; Action = { $script:Provider.ResolveEntitlement(@{ Kind = 'AdministrativeUnit'; Id = "Partner's" }, 't') }; Expected = "displayName eq 'Partner%27%27s'" }
     ) {
         $null = & $Action
 
-        $script:Calls[0].Call | Should -BeLike "*$Expected*"
+        $script:Calls[-1].Call | Should -BeLike "*$Expected*"
     }
 
     It 'reports an outage as a transient error if the request ID contains "404": <Name>' -ForEach @(
-        @{ Name = 'read user'; Match = '^GET /users/'; Action = { $script:Provider.ResolveIdentity($script:Id, 't') } }
-        @{ Name = 'read group'; Match = '^GET /groups/'; Action = { $script:Provider.ResolveGroup($script:Id, 't') } }
-        @{ Name = 'read administrative unit'; Match = '^GET /directory/'; Action = { $script:Provider.ResolveAdministrativeUnit($script:Id, 't') } }
+        @{ Name = 'read user'; Match = '^GET /users/'; Action = { $script:Provider.GetIdentity($script:Id, 't') } }
+        @{ Name = 'read group'; Match = '^GET /groups/'; Action = { $script:Provider.ResolveEntitlement(@{ Kind = 'Group'; Id = $script:Id }, 't') } }
+        @{ Name = 'read administrative unit'; Match = '^GET /directory/'; Action = { $script:Provider.ResolveEntitlement(@{ Kind = 'AdministrativeUnit'; Id = $script:Id }, 't') } }
         @{ Name = 'delete user, lookup fails'; Match = '^GET /users/'; Action = { $script:Provider.DeleteIdentity($script:Id, 't') } }
         @{ Name = 'delete user, delete fails'; Match = '^DELETE /users/'; Action = { $script:Provider.DeleteIdentity($script:Id, 't') } }
         @{ Name = 'create user, lookup fails'; Match = '^GET /users'; Action = { $script:Provider.CreateIdentity('new@contoso.com', @{}, 't') } }
@@ -93,12 +95,15 @@ Describe 'Entra ID provider with the real adapter' {
     }
 
     It 'treats status 404 as "not found"' {
-        $script:FailOn = '.'
         $script:Failure = New-GraphError -Status 404
 
+        $script:FailOn = '^DELETE '
         $script:Provider.DeleteIdentity($script:Id, 't').Changed | Should -BeFalse
-        $script:Provider.Adapter.RemoveGroupMember($script:Id, $script:Id, 't') | Should -BeFalse
-        { $script:Provider.ResolveIdentity($script:Id, 't') } | Should -Throw '*not found*'
+        $script:Provider.RevokeEntitlement($script:Id, @{ Kind = 'Group'; Id = $script:Id }, 't').Changed | Should -BeFalse
+
+        $script:FailOn = '.'
+        $script:Provider.DeleteIdentity($script:Id, 't').Changed | Should -BeFalse
+        { $script:Provider.GetIdentity($script:Id, 't') } | Should -Throw '*not found*'
     }
 
     It 'reports status 403 without details of the response, and not as transient' {
@@ -151,12 +156,13 @@ Describe 'Entra ID provider with the real adapter' {
         $results[1].Error | Should -BeLike '*Invalid reference*'
     }
 
-    It 'marks a failed batch request of <Method> with status <Status> as transient: <Transient>' -ForEach @(
-        @{ Method = 'BulkGrantEntitlements'; Status = 429; Transient = $true }
-        @{ Method = 'BulkGrantEntitlements'; Status = 503; Transient = $true }
-        @{ Method = 'BulkGrantEntitlements'; Status = 403; Transient = $false }
-        @{ Method = 'BulkRevokeEntitlements'; Status = 429; Transient = $true }
-        @{ Method = 'BulkRevokeEntitlements'; Status = 403; Transient = $false }
+    It 'marks a failed batch request of <Method> (<Kind>) with status <Status> as transient: <Transient>' -ForEach @(
+        @{ Method = 'BulkGrantEntitlements'; Kind = 'Group'; Status = 429; Transient = $true }
+        @{ Method = 'BulkGrantEntitlements'; Kind = 'Group'; Status = 503; Transient = $true }
+        @{ Method = 'BulkGrantEntitlements'; Kind = 'Group'; Status = 403; Transient = $false }
+        @{ Method = 'BulkRevokeEntitlements'; Kind = 'Group'; Status = 429; Transient = $true }
+        @{ Method = 'BulkRevokeEntitlements'; Kind = 'Group'; Status = 403; Transient = $false }
+        @{ Method = 'BulkRevokeEntitlements'; Kind = 'AdministrativeUnit'; Status = 503; Transient = $true }
     ) {
         $script:BatchStatus = $Status
         Mock -ModuleName 'IdLE.Provider.EntraID' -CommandName 'Invoke-RestMethod' -ParameterFilter { "$Uri" -like '*$batch' } -MockWith {
@@ -167,25 +173,46 @@ Describe 'Entra ID provider with the real adapter' {
             }
         }
 
-        $result = @($script:Provider.$Method($script:Id, @(@{ Kind = 'Group'; Id = $script:Id }), 't'))[0]
+        $result = @($script:Provider.$Method($script:Id, @(@{ Kind = $Kind; Id = $script:Id }), 't'))[0]
 
         $result.Error | Should -BeLike "HTTP ${Status}*"
         $result.IsTransient | Should -Be $Transient
     }
 
-    It 'marks a failed administrative unit of <Method> with status <Status> as transient: <Transient>' -ForEach @(
-        @{ Method = 'BulkGrantEntitlements'; Status = 503; Transient = $true }
-        @{ Method = 'BulkGrantEntitlements'; Status = 403; Transient = $false }
-        @{ Method = 'BulkRevokeEntitlements'; Status = 503; Transient = $true }
-        @{ Method = 'BulkRevokeEntitlements'; Status = 403; Transient = $false }
-    ) {
-        $script:FailOn = '^(POST|DELETE) '
-        $script:Failure = New-GraphError -Status $Status -Message 'x'
+    # Before, the provider read every group before the first batch, to check if it exists.
+    It 'sends 45 changes in 3 batches and reads only the user' {
+        Mock -ModuleName 'IdLE.Provider.EntraID' -CommandName 'Invoke-RestMethod' -ParameterFilter { "$Uri" -like '*$batch' } -MockWith {
+            $requests = @(($Body | ConvertFrom-Json).requests)
+            $script:Calls.Add([pscustomobject]@{ Call = "BATCH $($requests.Count)" })
+            # Graph can answer in another order.
+            [array]::Reverse($requests)
+            [pscustomobject]@{ responses = @($requests | ForEach-Object { [pscustomobject]@{ id = $_.id; status = if ($_.url -like '*-000000000007/*') { 403 } else { 204 } } }) }
+        }
+        $groups = 1..45 | ForEach-Object { @{ Kind = 'Group'; Id = '00000000-0000-4000-8000-{0:d12}' -f $_ } }
 
-        $result = @($script:Provider.$Method($script:Id, @(@{ Kind = 'AdministrativeUnit'; Id = $script:Id }), 't'))[0]
+        $results = @($script:Provider.BulkRevokeEntitlements($script:Id, $groups, 't'))
 
-        $result.Error | Should -BeLike "*Status: $Status*"
-        $result.IsTransient | Should -Be $Transient
+        $results.Count | Should -Be 45
+        @($results | Where-Object { -not $_.Changed }).Entitlement.Id | Should -Be '00000000-0000-4000-8000-000000000007'
+        @($script:Calls.Call | ForEach-Object { ($_ -split '\?')[0] }) | Should -Be @("GET /users/$($script:Id)", 'BATCH 20', 'BATCH 20', 'BATCH 5')
+    }
+
+    # Before PowerShell 7.4, Invoke-RestMethod replaces characters that are not in Latin-1.
+    It 'sends only ASCII characters (regression)' {
+        $null = $script:Provider.CreateIdentity('emp-1001', @{ UserPrincipalName = 'lukasz@contoso.com'; DisplayName = 'Łukasz Müller' }, 't')
+
+        $body = @($script:Calls | Where-Object { $_.Call -eq 'POST /users' })[0].Body
+        $body | Should -Match '^[\x20-\x7e]+$'
+        ($body | ConvertFrom-Json).displayName | Should -BeExactly 'Łukasz Müller'
+    }
+
+    It 'reads all pages' {
+        Mock -ModuleName 'IdLE.Provider.EntraID' -CommandName 'Invoke-RestMethod' -ParameterFilter { "$Uri" -like '*/users?*' } -MockWith {
+            if ("$Uri" -like '*skiptoken=abc*') { return [pscustomobject]@{ value = @([pscustomobject]@{ id = 'c' }) } }
+            [pscustomobject]@{ value = @([pscustomobject]@{ id = 'a' }, [pscustomobject]@{ id = 'b' }); '@odata.nextLink' = 'https://graph.microsoft.com/v1.0/users?$skiptoken=abc' }
+        }
+
+        $script:Provider.ListIdentities(@{}, 't') | Should -Be @('a', 'b', 'c')
     }
 
     It 'compares <Name> with the current value: <Current> -> <Desired>' -ForEach @(
@@ -231,6 +258,15 @@ Describe 'Entra ID provider with the real adapter' {
 
         $exception | Should -Not -BeNullOrEmpty
         Test-TransientError -Exception $exception | Should -Be $Transient
+    }
+
+    # Before, every error with status 404 meant "the user does not exist".
+    It 'does not create a user if the search fails with status 404' {
+        $script:FailOn = '^GET /users\?'
+        $script:Failure = New-GraphError -Status 404
+
+        { $script:Provider.CreateIdentity('new@contoso.com', @{}, 't') } | Should -Throw '*Status: 404*'
+        @($script:Calls | Where-Object { $_.Call -like 'POST *' }).Count | Should -Be 0
     }
 
     It 'creates a user with a key that is not a UPN' {

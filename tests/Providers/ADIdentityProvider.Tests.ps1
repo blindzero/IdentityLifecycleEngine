@@ -57,6 +57,8 @@ Describe 'AD identity provider' {
                 Store      = $store
                 # DN of the primary group of all users. Active Directory never returns it in memberOf.
                 PrimaryGroupDN = $null
+                # GUID or sAMAccountName of a group -> DN. Any other key is the DN.
+                GroupNames = @{}
             }
 
             # The tests with the real adapter are in ADAdapter.Tests.ps1. This one only keeps users in memory.
@@ -81,11 +83,6 @@ Describe 'AD identity provider' {
                 }
                 $this.Store[$user.ObjectGuid.ToString()] = $user
                 return $user
-            } -Force
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name ResolveManagerDN -Value {
-                param($Value)
-                $this.GetUserBySam($Value).DistinguishedName
             } -Force
 
             # Auto-creation behavior: The fake adapter auto-creates identities on lookup
@@ -135,106 +132,6 @@ Describe 'AD identity provider' {
                 return $user
             } -Force
 
-            $adapter | Add-Member -MemberType ScriptMethod -Name SetUser -Value {
-                param([string]$Identity, [string]$AttributeName, $Value, $CurrentValue)
-                
-                $user = $null
-                foreach ($key in $this.Store.Keys) {
-                    if ($this.Store[$key].DistinguishedName -eq $Identity) {
-                        $user = $this.Store[$key]
-                        break
-                    }
-                }
-
-                if ($null -eq $user) {
-                    throw "User not found: $Identity"
-                }
-
-                $user | Add-Member -NotePropertyName $AttributeName -NotePropertyValue $Value -Force
-            } -Force
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name DisableUser -Value {
-                param([string]$Identity)
-                
-                $user = $null
-                foreach ($key in $this.Store.Keys) {
-                    if ($this.Store[$key].DistinguishedName -eq $Identity) {
-                        $user = $this.Store[$key]
-                        break
-                    }
-                }
-
-                if ($null -eq $user) {
-                    throw "User not found: $Identity"
-                }
-
-                $user.Enabled = $false
-            } -Force
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name EnableUser -Value {
-                param([string]$Identity)
-                
-                $user = $null
-                foreach ($key in $this.Store.Keys) {
-                    if ($this.Store[$key].DistinguishedName -eq $Identity) {
-                        $user = $this.Store[$key]
-                        break
-                    }
-                }
-
-                if ($null -eq $user) {
-                    throw "User not found: $Identity"
-                }
-
-                $user.Enabled = $true
-            } -Force
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name MoveObject -Value {
-                param([string]$Identity, [string]$TargetPath)
-                
-                $user = $null
-                foreach ($key in $this.Store.Keys) {
-                    if ($this.Store[$key].DistinguishedName -eq $Identity) {
-                        $user = $this.Store[$key]
-                        break
-                    }
-                }
-
-                if ($null -eq $user) {
-                    throw "User not found: $Identity"
-                }
-
-                $cn = [regex]::Match($user.DistinguishedName, '^CN=(?:\\.|[^,\\])+').Value
-                $user.DistinguishedName = "$cn,$TargetPath"
-            } -Force
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name DeleteUser -Value {
-                param([string]$Identity)
-                
-                $keyToRemove = $null
-                foreach ($key in $this.Store.Keys) {
-                    if ($this.Store[$key].DistinguishedName -eq $Identity) {
-                        $keyToRemove = $key
-                        break
-                    }
-                }
-
-                if ($null -ne $keyToRemove) {
-                    $this.Store.Remove($keyToRemove)
-                }
-            } -Force
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name GetGroupById -Value {
-                param([string]$Identity)
-                
-                return [pscustomobject]@{
-                    DistinguishedName = $Identity
-                    Name = ($Identity -split ',')[0] -replace '^CN=', ''
-                    sAMAccountName = ($Identity -split ',')[0] -replace '^CN=', ''
-                    ObjectGuid = [guid]::NewGuid()
-                }
-            } -Force
-
             $adapter | Add-Member -MemberType ScriptMethod -Name GetUserByDn -Value {
                 param([string]$Identity)
                 foreach ($user in $this.Store.Values) {
@@ -243,44 +140,50 @@ Describe 'AD identity provider' {
                 throw "User not found: $Identity"
             } -Force
 
-            $adapter | Add-Member -MemberType ScriptMethod -Name AddGroupMember -Value {
-                param([string]$GroupIdentity, [string]$MemberIdentity)
-                $user = $this.GetUserByDn($MemberIdentity)
-                $user.MemberOf = @($user.MemberOf) + $GroupIdentity
-            } -Force
+            $adapter | Add-Member -NotePropertyName Credential -NotePropertyValue $null
+            $adapter | Add-Member -MemberType ScriptMethod -Name Connect -Value { return $this }
 
-            $adapter | Add-Member -MemberType ScriptMethod -Name RemoveGroupMember -Value {
-                param([string]$GroupIdentity, [string]$MemberIdentity)
-                $user = $this.GetUserByDn($MemberIdentity)
-                $user.MemberOf = @($user.MemberOf | Where-Object { $_ -ne $GroupIdentity })
-            } -Force
+            $adapter | Add-Member -MemberType ScriptMethod -Name Invoke -Value {
+                param([string]$CommandName, [hashtable]$Parameters)
 
-            $adapter | Add-Member -MemberType ScriptMethod -Name GetUserGroups -Value {
-                param([string]$Identity)
-                foreach ($groupDn in $this.GetUserByDn($Identity).MemberOf) {
-                    [pscustomobject]@{ DistinguishedName = $groupDn }
-                }
-            } -Force
-
-            $adapter | Add-Member -MemberType ScriptMethod -Name ListUsers -Value {
-                param([hashtable]$Filter)
-                
-                $results = @()
-                foreach ($key in $this.Store.Keys) {
-                    $user = $this.Store[$key]
-                    
-                    if ($null -ne $Filter -and $Filter.ContainsKey('Search')) {
-                        $search = $Filter['Search']
-                        if ($user.sAMAccountName -like "$search*" -or $user.UserPrincipalName -like "$search*") {
-                            $results += $user
+                $id = [string]$Parameters['Identity']
+                switch ($CommandName) {
+                    'Get-ADUser' {
+                        if ($id) { return $this.GetUserByGuid($id) }
+                        if ($Parameters.Filter -match "^UserPrincipalName -eq '(.*)'$") { return $this.GetUserByUpn($Matches[1]) }
+                        if ($Parameters.Filter -match "^sAMAccountName -eq '(.*)'$") { return $this.GetUserBySam($Matches[1]) }
+                        $search = if ($Parameters.Filter -match "^sAMAccountName -like '(.*?)\*'") { $Matches[1] }
+                        return @($this.Store.Values | Where-Object { $_.sAMAccountName -like "$search*" -or $_.UserPrincipalName -like "$search*" })
+                    }
+                    'New-ADUser' { $null = $this.NewUser($Parameters.SamAccountName, $Parameters, $Parameters.Enabled) }
+                    'Set-ADUser' {
+                        $user = $this.GetUserByDn($id)
+                        foreach ($name in @($Parameters.Keys | Where-Object { $_ -notin 'Identity', 'Clear', 'Replace' })) {
+                            $user | Add-Member -NotePropertyName $name -NotePropertyValue $Parameters[$name] -Force
                         }
+                        if ($Parameters.ContainsKey('Replace')) {
+                            foreach ($entry in $Parameters.Replace.GetEnumerator()) { $user | Add-Member -NotePropertyName $entry.Key -NotePropertyValue $entry.Value -Force }
+                        }
+                        if ($Parameters.ContainsKey('Clear')) { $user | Add-Member -NotePropertyName $Parameters.Clear -NotePropertyValue $null -Force }
                     }
-                    else {
-                        $results += $user
+                    'Move-ADObject' {
+                        $user = $this.GetUserByDn($id)
+                        $cn = [regex]::Match($user.DistinguishedName, '^CN=(?:\\.|[^,\\])+').Value
+                        $user.DistinguishedName = "$cn,$($Parameters.TargetPath)"
                     }
+                    'Remove-ADUser' { $this.Store.Remove($this.GetUserByDn($id).ObjectGuid.ToString()) }
+                    'Get-ADGroup' { return [pscustomobject]@{ DistinguishedName = $this.GroupNames[$id] ?? $id } }
+                    'Add-ADGroupMember' {
+                        $user = $this.GetUserByDn($Parameters.Members)
+                        $user.MemberOf = @($user.MemberOf) + $id
+                    }
+                    'Remove-ADGroupMember' {
+                        $user = $this.GetUserByDn($Parameters.Members)
+                        $user.MemberOf = @($user.MemberOf | Where-Object { $_ -ne $id })
+                    }
+                    default { throw "Unexpected command $CommandName" }
                 }
-                return $results
-            } -Force
+            }
 
             return $adapter
         }
@@ -457,71 +360,21 @@ Describe 'AD identity provider' {
         }
     }
 
-    Context 'LDAP filter escaping (ProtectLdapFilterValue)' {
-        BeforeAll {
-            # Import the private New-IdleADAdapter function to test the real implementation
-            $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-            $adapterScriptPath = Join-Path -Path $repoRoot -ChildPath 'src\IdLE.Provider.AD\Private\New-IdleADAdapter.ps1'
-            
-            if (-not (Test-Path -LiteralPath $adapterScriptPath -PathType Leaf)) {
-                throw "New-IdleADAdapter script not found at: $adapterScriptPath"
+    Context 'Escaping of filter values' {
+        It 'escapes <Name>' -ForEach @(
+            @{ Name = 'a backslash'; Value = 'test\value'; Expected = 'test\5cvalue' }
+            @{ Name = 'an asterisk'; Value = 'test*value'; Expected = 'test\2avalue' }
+            @{ Name = 'parentheses'; Value = 'test(value)'; Expected = 'test\28value\29' }
+            @{ Name = 'a null byte'; Value = "test`0value"; Expected = 'test\00value' }
+            @{ Name = 'a quote'; Value = "O'Brien"; Expected = "O''Brien" }
+            @{ Name = 'several characters'; Value = 'test*\()value'; Expected = 'test\2a\5c\28\29value' }
+            @{ Name = 'nothing in a normal value'; Value = 'testvalue123'; Expected = 'testvalue123' }
+            @{ Name = 'an empty value'; Value = ''; Expected = '' }
+        ) {
+            InModuleScope 'IdLE.Provider.AD' -Parameters $_ {
+                param($Value, $Expected)
+                ConvertTo-IdleADFilterValue -Value $Value | Should -BeExactly $Expected
             }
-            
-            # Dot-source the adapter script to make New-IdleADAdapter available
-            . $adapterScriptPath
-            
-            # Create a real adapter instance to test the actual ProtectLdapFilterValue implementation
-            $script:TestEscapeAdapter = New-IdleADAdapter
-        }
-
-        It 'Escapes backslash character' {
-            $result = $script:TestEscapeAdapter.ProtectLdapFilterValue('test\value')
-            $result | Should -Be 'test\5cvalue'
-        }
-
-        It 'Escapes asterisk character' {
-            $result = $script:TestEscapeAdapter.ProtectLdapFilterValue('test*value')
-            $result | Should -Be 'test\2avalue'
-        }
-
-        It 'Escapes left parenthesis' {
-            $result = $script:TestEscapeAdapter.ProtectLdapFilterValue('test(value')
-            $result | Should -Be 'test\28value'
-        }
-
-        It 'Escapes right parenthesis' {
-            $result = $script:TestEscapeAdapter.ProtectLdapFilterValue('test)value')
-            $result | Should -Be 'test\29value'
-        }
-
-        It 'Escapes null byte' {
-            $result = $script:TestEscapeAdapter.ProtectLdapFilterValue("test`0value")
-            $result | Should -Be 'test\00value'
-        }
-
-        It 'Escapes multiple special characters in one string' {
-            $result = $script:TestEscapeAdapter.ProtectLdapFilterValue('test*\()value')
-            $result | Should -Be 'test\2a\5c\28\29value'
-        }
-
-        It 'Returns unchanged string when no special characters present' {
-            $result = $script:TestEscapeAdapter.ProtectLdapFilterValue('testvalue123')
-            $result | Should -Be 'testvalue123'
-        }
-
-        It 'Handles empty string' {
-            $result = $script:TestEscapeAdapter.ProtectLdapFilterValue('')
-            $result | Should -Be ''
-        }
-
-        It 'Can be called from within a ScriptMethod (fixes scope issue)' {
-            # This verifies that the fix works: ProtectLdapFilterValue is accessible via $this
-            # from within another ScriptMethod (like GetUserBySam).
-            # The real integration test is that all the provider contract tests pass,
-            # which exercise GetUserBySam, GetUserByUpn, and ListUsers that all use ProtectLdapFilterValue.
-            # Here we just verify the method exists and is a ScriptMethod.
-            $script:TestEscapeAdapter.PSObject.Methods['ProtectLdapFilterValue'] | Should -Not -BeNullOrEmpty
-            $script:TestEscapeAdapter.PSObject.Methods['ProtectLdapFilterValue'].MemberType | Should -Be 'ScriptMethod'
         }
     }
 
@@ -696,7 +549,11 @@ Describe 'AD identity provider' {
             $adapter = New-FakeADAdapter
             $user = $adapter.NewUser('KeysUser', @{ SamAccountName = 'keysuser' }, $true)
             $adapter | Add-Member -NotePropertyName Changes -NotePropertyValue ([System.Collections.Generic.List[string]]::new())
-            $adapter | Add-Member -MemberType ScriptMethod -Name SetUser -Value { param($Identity, $Name, $Value, $CurrentValue) $this.Changes.Add($Name) } -Force
+            $adapter | Add-Member -MemberType ScriptMethod -Name Invoke -Force -Value {
+                param($CommandName, $Parameters)
+                if ($CommandName -eq 'Get-ADUser') { return $this.GetUserByGuid($Parameters.Identity) }
+                foreach ($entry in $Parameters.Replace.GetEnumerator()) { $this.Changes.Add($entry.Key) }
+            }
 
             $null = (New-IdleADIdentityProvider -Adapter $adapter).EnsureAttribute($user.ObjectGuid.ToString(), 'OtherAttributes', @{ Keys = 'a'; info = 'x' })
 
@@ -808,44 +665,6 @@ Describe 'AD identity provider' {
         }
     }
 
-    Context 'LDAP names of attributes' {
-        It 'maps every attribute of the EnsureAttributes contract, so that it can be cleared' {
-            InModuleScope 'IdLE.Provider.AD' {
-                $contract = Get-IdleADAttributeContract -Operation 'EnsureAttributes'
-                foreach ($name in @($contract.Keys | Where-Object { $contract[$_].Target -eq 'Parameter' })) {
-                    Get-IdleADAttributeLDAPField -AttributeName $name | Should -Not -BeNullOrEmpty -Because "$name is supported"
-                }
-                Get-IdleADAttributeLDAPField -AttributeName 'EmailAddress' | Should -Be 'mail'
-                Get-IdleADAttributeLDAPField -AttributeName 'Unknown' | Should -BeNullOrEmpty
-            }
-        }
-
-        It 'clears the same attribute that Set-ADUser -Country writes (regression)' {
-            InModuleScope 'IdLE.Provider.AD' {
-                # Stub for the ActiveDirectory cmdlet, which is not available in CI.
-                $script:SetADUserCalls = [System.Collections.Generic.List[hashtable]]::new()
-                function script:Set-ADUser {
-                    param($Identity, $Country, $Clear, $ErrorAction)
-                    $null = $Identity, $Country, $Clear, $ErrorAction
-                    $script:SetADUserCalls.Add($PSBoundParameters)
-                }
-
-                try {
-                    $adapter = New-IdleADAdapter
-                    $adapter.SetUser('CN=User', 'Country', 'DE', $null)
-                    $adapter.SetUser('CN=User', 'Country', $null, 'DE')
-
-                    $script:SetADUserCalls[0]['Country'] | Should -Be 'DE'
-                    $script:SetADUserCalls[1]['Clear'] | Should -BeExactly 'c'
-                }
-                finally {
-                    Remove-Item -Path 'Function:\Set-ADUser'
-                    Remove-Variable -Name SetADUserCalls -Scope Script
-                }
-            }
-        }
-    }
-
     Context 'ResolveEntitlement' {
         BeforeAll {
             $adapter = New-FakeADAdapter
@@ -913,26 +732,6 @@ Describe 'AD identity provider' {
         It 'ListEntitlements rejects an unsupported Kind' {
             { $script:KindProvider.ListEntitlements($script:KindUserId, $null, 'AdministrativeUnit') } |
                 Should -Throw -ExpectedMessage "*Kind 'AdministrativeUnit' is not supported by the AD provider*"
-        }
-    }
-
-    Context 'Auth session' {
-        BeforeAll {
-            $script:SessionAdapter = [pscustomobject]@{ Name = 'host process' }
-            $script:SessionTestProvider = New-IdleADIdentityProvider -Adapter $script:SessionAdapter -WarningAction SilentlyContinue
-        }
-
-        It 'uses the account of the host process for the session type HostProcess' {
-            $session = (New-IdleAuthSession -AuthSessionType 'HostProcess').AcquireAuthSession('', $null)
-
-            $script:SessionTestProvider.GetEffectiveAdapter($session).Name | Should -Be 'host process'
-        }
-
-        It 'rejects <Case>, and does not use the account of the host process' -ForEach @(
-            @{ Case = 'a token'; Session = 'token' }
-            @{ Case = 'an object with an empty credential'; Session = [pscustomobject]@{ Credential = $null } }
-        ) {
-            { $script:SessionTestProvider.GetEffectiveAdapter($Session) } | Should -Throw -ExpectedMessage '*AuthSession format not recognized*'
         }
     }
 
@@ -1123,10 +922,7 @@ Describe 'AD identity provider' {
             @{ Form = 'GUID'; Id = '22222222-2222-4222-8222-222222222222' }
             @{ Form = 'distinguished name'; Id = 'CN=Remove-A,OU=Groups,DC=domain,DC=local' }
         ) {
-            $script:ADProvider.Adapter | Add-Member -MemberType ScriptMethod -Name GetGroupById -Force -Value {
-                param([string] $Identity)
-                [pscustomobject]@{ DistinguishedName = 'CN=Remove-A,OU=Groups,DC=domain,DC=local' }
-            }
+            $script:ADProvider.Adapter.GroupNames[$Id] = 'CN=Remove-A,OU=Groups,DC=domain,DC=local'
             $step = [pscustomobject]@{
                 Name = 'Remove group'
                 Type = 'IdLE.Step.EnsureEntitlement'

@@ -199,6 +199,13 @@ Describe 'New-IdleADPassword - Policy-aware password generation' {
                 $result.PlainText | Should -Match '[!@#$%&*+\-_=?]'
             }
 
+            # Before, the empty set was replaced only if the option required special characters. Then creating the user failed.
+            It 'uses the default special characters if the domain requires them and the option is empty (regression)' {
+                Mock Get-ADDefaultDomainPasswordPolicy { [pscustomobject]@{ MinPasswordLength = 10; ComplexityEnabled = $true } }
+
+                (New-IdleADPassword -FallbackRequireSpecial $false -FallbackSpecialCharSet '').PlainText | Should -Match '[!@#$%&*+\-_=?]'
+            }
+
             It 'Respects domain policy minimum length when higher than fallback' {
                 Mock Get-ADDefaultDomainPasswordPolicy {
                     return [pscustomobject]@{
