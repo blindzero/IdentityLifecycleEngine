@@ -86,8 +86,7 @@ None.
 
 | Message | Cause |
 | --- | --- |
-| `'ExchangeOnlineManagement' is not available` | The module is not installed |
-| `'Get-EXOMailbox' is not available` | The module is not imported: `Import-Module ExchangeOnlineManagement` |
+| `'ExchangeOnlineManagement' is not available` | The module is not installed, or it is not imported: `Import-Module ExchangeOnlineManagement` |
 | `No active Exchange Online session detected` | Session type `HostProcess`, but the host did not call `Connect-ExchangeOnline` |
 | `the auth session has no access token`, `no Organization or UserPrincipalName` | The broker returned a session of another form |
 | `The command is not available for this auth session` | The Exchange roles of the account do not allow this command |

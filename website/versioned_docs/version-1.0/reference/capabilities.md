@@ -57,7 +57,8 @@ The page of each step type in the [step reference](./steps.md) lists the capabil
 
 | Message | Cause |
 | --- | --- |
-| `required provider capabilities are missing` | No provider in the provider map has the capability |
+| `provider ... was not supplied` | There is no provider with the alias of the step in the provider map |
+| `provider ... does not support` | The provider of the step does not have the capability |
 | `UnknownCapability` | The name starts with `IdLE.`, but it is not in the table |
 | `InvalidExtensionNamespace` | The name is not `<Owner>.IdLE.<Domain>.<Verb>`, for example `Contoso.Hr.Read` |
 

@@ -21,6 +21,9 @@ IdLE does not repeat the calls of [context resolvers](./context-resolver.md) dur
 | Entra Connect, Mock | None |
 | Other providers | Errors that the provider marks: `$exception.Data['Idle.IsTransient'] = $true` |
 
+Exception: if the creation of an account fails, IdLE runs the step again only after throttling. After all other errors, the
+account can exist already, and a second attempt would lose its generated password.
+
 ## Retry profile
 
 The host defines the retry profiles in `-ExecutionOptions` of [Invoke-IdlePlan](../../reference/cmdlets/Invoke-IdlePlan.md).
@@ -34,7 +37,9 @@ A profile is a hashtable with these keys. Without a profile, IdLE uses the defau
 | `MaxDelayMilliseconds` | Int | 5000 | 0 to 300000 | Longest delay before the jitter is applied. Not less than `InitialDelayMilliseconds`. |
 | `JitterRatio` | Number | 0.2 | 0.0 to 1.0 | Makes each delay longer or shorter by up to this ratio, so that parallel runs do not repeat at the same time |
 
-A profile with `InitialDelayMilliseconds` of more than 5000 also needs `MaxDelayMilliseconds`.
+A profile with `InitialDelayMilliseconds` of more than 5000 also needs `MaxDelayMilliseconds`. IdLE checks all profiles
+before the first step. For an unknown key, and for a `DefaultRetryProfile` without `RetryProfiles`, it writes a warning and
+uses the defaults.
 
 ## Selection of the profile
 

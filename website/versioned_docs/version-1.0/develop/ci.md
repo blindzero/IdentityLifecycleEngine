@@ -37,10 +37,14 @@ and for `main` also in the code scanning of GitHub. The files are in the artifac
 ## Claude review
 
 The workflow `.github/workflows/claude-review.yml` reviews every pull request that is not a draft and whose branch is in
-this repository.
+this repository. It starts when the pull request becomes ready, and again after every push. So open pull requests as drafts,
+and mark them as ready when no further push is planned.
 
 - Findings are `CRITICAL`, `MAJOR`, `MINOR` or `NIT`. Only `CRITICAL` fails the check.
-- If the review itself fails, for example because of a timeout, the check passes with a warning in the summary of the job.
+- If both attempts fail, for example because of a timeout, the check passes with a warning in the summary of the job.
+- The review uses the Claude plan of the maintainer (secret `CLAUDE_CODE_OAUTH_TOKEN`). If the secret does not exist or
+  this review gives no verdict, for example at a usage limit, a second step repeats it with API credits and the run shows a
+  warning.
 - Drafts, pull requests of Dependabot and from forks are skipped. A maintainer reviews forks.
 - The criteria are in `.claude/skills/idle-pr-review/SKILL.md`. The review uses the version of the base branch, so a change
   of the criteria works only after the merge.
@@ -59,6 +63,9 @@ The workflow `.github/workflows/claude.yml` answers if you write `@claude` in on
 - Comment or review of a pull request, but not its title or description
 
 In a pull request it can also commit changes to the branch. This works only for people with write access.
+
+It uses the Claude plan too if the secret exists, otherwise API credits. It does not change to API credits at a usage limit,
+because a second run could repeat changes.
 
 ## Release workflow
 
