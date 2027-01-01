@@ -6,6 +6,8 @@ function Invoke-IdleStepMailboxOutOfOfficeEnsure {
     .DESCRIPTION
     If the mailbox already has these settings, the step changes nothing.
 
+    Exchange Online replaces the line breaks of a text with spaces. Use `<br>` or `<p>` for a new line.
+
     The texts can be HTML, but the step cannot read them from a file. The host can read a file and put the text into the request,
     see [Set an automatic reply from an HTML file](../../use/how-to/set-an-automatic-reply-from-a-file.md).
 

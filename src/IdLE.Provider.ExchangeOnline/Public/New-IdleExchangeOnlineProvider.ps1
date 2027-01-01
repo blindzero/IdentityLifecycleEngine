@@ -207,9 +207,11 @@ function New-IdleExchangeOnlineProvider {
             $changed = $true
         }
         foreach ($name in 'InternalMessage', 'ExternalMessage') {
-            # Exchange Online changes the HTML of a message when it stores it.
-            if ($Config.ContainsKey($name) -and
-                (Format-IdleExchangeOnlineAutoReplyMessage -Message $current.$name) -ne (Format-IdleExchangeOnlineAutoReplyMessage -Message $Config[$name])) {
+            if (-not $Config.ContainsKey($name)) { continue }
+            # Exchange Online changes a text when it stores it. Not -ne, because it treats a non-breaking space like a space.
+            $stored = Format-IdleExchangeOnlineAutoReplyMessage -Message $current.$name
+            $desired = Format-IdleExchangeOnlineAutoReplyMessage -Message $Config[$name]
+            if (-not $stored.Equals($desired, [System.StringComparison]::OrdinalIgnoreCase)) {
                 $changed = $true
             }
         }

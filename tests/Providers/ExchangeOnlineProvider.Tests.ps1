@@ -359,119 +359,47 @@ Describe 'ExchangeOnline provider - Unit tests' {
             $oofConfig.ExternalAudience | Should -Be 'All'
         }
 
-        It 'handles HTML normalization for stable idempotency' {
-            Add-TestMailbox -PrimarySmtpAddress 'user12@contoso.com'
-            
-            # Set initial OOF with plain HTML message
-            $initialConfig = @{
-                Mode            = 'Enabled'
-                InternalMessage = '<p>Out of office</p>'
-                ExternalMessage = 'Currently unavailable'
+        # Texts that were sent to Exchange Online, and what it returned.
+        It 'reports no change if Exchange Online stored <Sent> as <Stored>' -ForEach @(
+            @{ Sent = 'Out of office'; Stored = 'Out of office' }
+            @{ Sent = 'Grüße, Łukasz – „Zitat“ … 5 €'; Stored = 'Grüße, Łukasz – „Zitat“ … 5 €' }
+            @{ Sent = "Line 1`nLine 2`r`nLine 3"; Stored = 'Line 1 Line 2 Line 3' }
+            @{ Sent = 'A & B < C > D "x" ''y'''; Stored = 'A &amp; B &lt; C &gt; D &quot;x&quot; ''y''' }
+            @{ Sent = '<p>Hallo</p>'; Stored = '<p>Hallo</p>' }
+            @{ Sent = '<p>Hallo<br>Welt</p>'; Stored = "<p>Hallo<br>`nWelt</p>" }
+            @{ Sent = '<p>Hallo<br/>Welt</p><p>Ende</p>'; Stored = "<p>Hallo<br>`nWelt</p>`n<p>Ende</p>" }
+            @{ Sent = '<p>5 &lt; 6 &amp; 7 &gt; 2 &quot;x&quot;</p>'; Stored = '<p>5 &lt; 6 &amp; 7 &gt; 2 &quot;x&quot;</p>' }
+            @{ Sent = '<p>A&nbsp;B &uuml; &#252; &#8211; &euro;</p>'; Stored = '<p>A&nbsp;B ü ü – €</p>' }
+            @{
+                Sent   = '<p>Bitte <strong>Maria</strong> <em>anrufen</em> oder <a href="mailto:maria@example.com">schreiben</a>.</p>'
+                Stored = "<p>Bitte <strong>Maria</strong> <em>anrufen</em> oder <a href=`"mailto:maria@example.com`">`nschreiben</a>.</p>"
             }
-            $provider.EnsureOutOfOffice('user12@contoso.com', $initialConfig, $null) | Out-Null
-            
-            # Simulate Exchange wrapping the message in HTML/body tags
-            $wrappedMessage = "<html><head></head><body>`r`n<p>Out of office</p>`r`n</body></html>"
-            $fakeAdapter.Store.AutoReply['user12@contoso.com']['InternalMessage'] = $wrappedMessage
-            
-            # Re-run with same logical message (should be idempotent)
-            $result = $provider.EnsureOutOfOffice('user12@contoso.com', $initialConfig, $null)
-            
-            # Should detect no change despite server-side wrapping
-            $result.Changed | Should -Be $false
-        }
+        ) {
+            Add-TestMailbox -PrimarySmtpAddress 'text@contoso.com'
+            $config = @{ Mode = 'Enabled'; InternalMessage = $Sent; ExternalMessage = $Sent }
+            $provider.EnsureOutOfOffice('text@contoso.com', $config, $null).Changed | Should -BeTrue
 
-        It 'handles line ending normalization for stable idempotency' {
-            Add-TestMailbox -PrimarySmtpAddress 'user13@contoso.com'
-            
-            # Set initial OOF with LF line endings
-            $messageWithLF = "Line 1`nLine 2`nLine 3"
-            $initialConfig = @{
-                Mode            = 'Enabled'
-                InternalMessage = $messageWithLF
-            }
-            $provider.EnsureOutOfOffice('user13@contoso.com', $initialConfig, $null) | Out-Null
-            
-            # Simulate Exchange returning CRLF line endings
-            $messageWithCRLF = "Line 1`r`nLine 2`r`nLine 3"
-            $fakeAdapter.Store.AutoReply['user13@contoso.com']['InternalMessage'] = $messageWithCRLF
-            
-            # Re-run with LF message (should be idempotent)
-            $result = $provider.EnsureOutOfOffice('user13@contoso.com', $initialConfig, $null)
-            
-            # Should detect no change despite line ending differences
-            $result.Changed | Should -Be $false
-        }
-    }
-
-    Context 'Format-IdleExchangeOnlineAutoReplyMessage' {
-        BeforeAll {
-            # Import the private auto-reply message normalization helper for direct testing.
-            # Named Format-* (approved PS verb) but performs normalization for idempotency comparison.
-            $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-            $formatHelperPath = Join-Path -Path $repoRoot -ChildPath 'src\IdLE.Provider.ExchangeOnline\Private\Format-IdleExchangeOnlineAutoReplyMessage.ps1'
-
-            if (-not (Test-Path -LiteralPath $formatHelperPath -PathType Leaf)) {
-                throw "Format-IdleExchangeOnlineAutoReplyMessage script not found at: $formatHelperPath"
+            foreach ($name in 'InternalMessage', 'ExternalMessage') {
+                $fakeAdapter.Store.AutoReply['text@contoso.com'][$name] = "<html>`n<body>`n$Stored`n</body>`n</html>`n"
             }
 
-            # Dot-source the private helper
-            . $formatHelperPath
-        }
-        
-        It 'removes HTML wrappers' {
-            $input = '<html><head></head><body><p>Test message</p></body></html>'
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be '<p>Test message</p>'
+            $provider.EnsureOutOfOffice('text@contoso.com', $config, $null).Changed | Should -BeFalse
         }
 
-        It 'normalizes CRLF to LF' {
-            $input = "Line 1`r`nLine 2`r`nLine 3"
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be "Line 1`nLine 2`nLine 3"
-        }
+        It 'reports a change from <Stored> to <Sent>' -ForEach @(
+            @{ Stored = '<p>Hallo</p>'; Sent = '<p>Hallo Welt</p>' }
+            @{ Stored = '<p>nichtim Haus</p>'; Sent = '<p>nicht im Haus</p>' }
+            @{ Stored = '<p>Hallo</p>'; Sent = '<p><b>Hallo</b></p>' }
+            @{ Stored = '&lt;p&gt;Hallo&lt;/p&gt;'; Sent = '<p>Hallo</p>' }
+            @{ Stored = '<p>A&nbsp;B</p>'; Sent = '<p>A B</p>' }
+            @{ Stored = '<p>Hallo</p>'; Sent = '' }
+        ) {
+            Add-TestMailbox -PrimarySmtpAddress 'text@contoso.com'
+            $config = @{ Mode = 'Enabled'; InternalMessage = $Sent }
+            $null = $provider.EnsureOutOfOffice('text@contoso.com', $config, $null)
+            $fakeAdapter.Store.AutoReply['text@contoso.com']['InternalMessage'] = "<html>`n<body>`n$Stored`n</body>`n</html>`n"
 
-        It 'trims leading and trailing whitespace' {
-            $input = "   <p>Test message</p>   `n`n"
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be '<p>Test message</p>'
-        }
-
-        It 'normalizes excessive spaces conservatively' {
-            $input = '<p>Test    message     here</p>'
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            # 3+ spaces become 2 spaces (conservative normalization)
-            $normalized | Should -Be '<p>Test  message  here</p>'
-        }
-
-        It 'handles empty string input' {
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message ''
-            
-            $normalized | Should -Be ''
-        }
-
-        It 'handles null input' {
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $null
-            
-            $normalized | Should -Be ''
-        }
-
-        It 'removes DOCTYPE declarations' {
-            $input = '<!DOCTYPE html><html><body><p>Test</p></body></html>'
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be '<p>Test</p>'
-        }
-
-        It 'preserves intentional HTML formatting' {
-            $input = '<p>This is <strong>important</strong> and <a href="mailto:test@example.com">contact us</a>.</p>'
-            $normalized = Format-IdleExchangeOnlineAutoReplyMessage -Message $input
-            
-            $normalized | Should -Be '<p>This is <strong>important</strong> and <a href="mailto:test@example.com">contact us</a>.</p>'
+            $provider.EnsureOutOfOffice('text@contoso.com', $config, $null).Changed | Should -BeTrue
         }
     }
 
